@@ -1,6 +1,12 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "stream",
+  "globalDependencies": [
+    "tsconfig.base.json",
+    "tsconfig.json",
+    "eslint.config.mjs",
+    "eslint.fleet.config.mjs"
+  ],
   "tasks": {
     "dev": {
       "cache": false,
@@ -10,11 +16,14 @@
       "dependsOn": ["^build"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
     "lint": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^transit"]
     },
     "typecheck": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^transit"]
     },
     "test": {
       "dependsOn": ["^build"]
