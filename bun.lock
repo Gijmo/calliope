@@ -23,7 +23,7 @@
         "calliope-mcp-http": "./src/mcp/http.ts",
       },
       "dependencies": {
-        "@forge/stellar-core-ts": "0.127.0",
+        "@forge/stellar-core-ts": "0.128.0",
         "@modelcontextprotocol/sdk": "^1.32.2",
         "@noble/hashes": "^2.4.0",
         "@opentelemetry/api": "^1.9.1",
@@ -210,7 +210,7 @@
 
     "@forge/calliope": ["@forge/calliope@workspace:apps/calliope"],
 
-    "@forge/stellar-core-ts": ["@forge/stellar-core-ts@0.127.0", "https://packages.notusmi.com/npm/@forge/stellar-core-ts/-/stellar-core-ts-0.127.0.tgz", { "dependencies": { "@opentelemetry/api": "^1.9.1", "@opentelemetry/exporter-metrics-otlp-http": "^0.223.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.223.0", "@opentelemetry/exporter-trace-otlp-http": "^0.223.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.223.0", "@opentelemetry/resources": "^2.11.0", "@opentelemetry/sampler-jaeger-remote": "^0.223.0", "@opentelemetry/sdk-metrics": "^2.11.0", "@opentelemetry/sdk-trace-base": "^2.11.0", "@opentelemetry/semantic-conventions": "^1.43.0", "@peculiar/x509": "^2.0.0", "@platformatic/kafka": "^2.11.0", "@platformatic/wasm-utils": "^0.3.0", "reflect-metadata": "^0.2.2", "spiffe": "0.5.1" }, "peerDependencies": { "@modelcontextprotocol/sdk": ">=1.20.0" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-KFnv8C4qNpoMJ0ESw60mI3ya7LeKK2hEsoGBv+FRZt60A7zKSu2qiAJGpzzTY9brzIzXmCfpKxcC9McPe55o/Q=="],
+    "@forge/stellar-core-ts": ["@forge/stellar-core-ts@0.128.0", "https://packages.notusmi.com/npm/@forge/stellar-core-ts/-/stellar-core-ts-0.128.0.tgz", { "dependencies": { "@opentelemetry/api": "^1.9.1", "@opentelemetry/exporter-metrics-otlp-http": "^0.223.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.223.0", "@opentelemetry/exporter-trace-otlp-http": "^0.223.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.223.0", "@opentelemetry/resources": "^2.11.0", "@opentelemetry/sampler-jaeger-remote": "^0.223.0", "@opentelemetry/sdk-metrics": "^2.11.0", "@opentelemetry/sdk-trace-base": "^2.11.0", "@opentelemetry/semantic-conventions": "^1.43.0", "@peculiar/x509": "^2.0.0", "@platformatic/kafka": "^2.11.0", "@platformatic/wasm-utils": "^0.3.0", "reflect-metadata": "^0.2.2", "spiffe": "0.5.1" }, "peerDependencies": { "@modelcontextprotocol/sdk": ">=1.20.0" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-F8XWkXG0gfSVB9Fx3jw2Ufw0yvxEKmYPzQsJqVqLYs3x1NzbhduhuuxPj4NRCsiCG7d+hk5go7+gIcbKdXzQng=="],
 
     "@grpc/grpc-js": ["@grpc/grpc-js@1.14.5", "", { "dependencies": { "@grpc/proto-loader": "^0.8.0", "@js-sdsl/ordered-map": "^4.4.2" } }, "sha512-7VZM+SVdEcUUqSQeNI3zM8Qs/BhQKZndPo2h5VkYkAM8Iz0wJIa8mKV5ekQGqG8UUsnkQ0NMxIxwkIHYvj0qOw=="],
 
