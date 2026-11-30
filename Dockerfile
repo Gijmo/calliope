@@ -17,7 +17,7 @@
 #
 # THE BASE is oven/bun slim (foundry/base-images/bun); its ENTRYPOINT is empty,
 # so this CMD is PID 1. Renovate moves the digest.
-FROM registry.notusmi.com/foundry/base-images/bun:stable@sha256:729f8b3c31abe3747c2944a36095d184befd5b6b5a7bdafee63960f064162776
+FROM registry.notusmi.com/foundry/base-images/bun:stable@sha256:355dec4c34817a6d572e75bf117d869ff80ff3e2604016fca1a0bce688356f24
 WORKDIR /app
 # Numeric, so the host and the kubelet can resolve it without the image's
 # /etc/passwd: the base's bun user, measured uid=1000 gid=1000 on the running pod.
