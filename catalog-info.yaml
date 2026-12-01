@@ -20,6 +20,5 @@ spec:
   type: "service"
   lifecycle: "production"
   owner: "group:default/rob"
-  system: "forge-fleet"
   dependsOn:
     - "component:default/chaos"
