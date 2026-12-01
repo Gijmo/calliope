@@ -1,5 +1,8 @@
 # The Body Facet — definition and ownership (C2, 2026-07-04)
 
+!!! note "Historical record"
+    This page records the C2 carve. The `sections` table and the five verbs it names were later migrated to the blob and tree model and dropped. Ownership still holds: Calliope owns every body. For the current model see [Architecture](architecture.md).
+
 The Wave-2 dissolution carve (`specs/002-facet-carve-sovereign-store`), binding
 Rob's two build-gate decisions.
 

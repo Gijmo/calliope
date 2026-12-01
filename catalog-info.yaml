@@ -13,6 +13,7 @@ metadata:
     backstage.io/kubernetes-label-selector: "app=calliope"
     forge.notusmi.com/openapi: "http://calliope.prime.svc.cluster.local:8207/openapi.json"
     forge.notusmi.com/verb-prefix: "calliope"
+    backstage.io/techdocs-ref: dir:.
   tags:
     - "typescript"
 spec:
