@@ -3,6 +3,7 @@ import { withSpan } from "@forge/stellar-core-ts";
 import {
   ROB_CLASS_HUMAN,
   ROB_TIER_ATTRIBUTED,
+  declarePersonalHistory,
   declareRobTier,
   mountRest,
 } from "@forge/stellar-core-ts/rest";
@@ -16,6 +17,14 @@ import type { ActGateOptions } from "../act-gate.js";
 
 /** The star's roster key: its X-Star, and its name on a staircase. */
 export const STAR = "calliope";
+
+/**
+ * Every calliope verb and route serves Rob's own writing (foundry-dies
+ * policy/personal_history lists calliope), so the door refuses 403
+ * personal_history_denied to any human who is not Rob, in the star itself;
+ * hades's floor row stays as the outer layer.
+ */
+declarePersonalHistory(STAR);
 
 const attributed: readonly RobTierRow[] = [
   { tier: ROB_TIER_ATTRIBUTED, class: ROB_CLASS_HUMAN },

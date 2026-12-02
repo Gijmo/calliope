@@ -138,7 +138,6 @@ describe("caller author: the waypoint-verified human, with no act assertion", ()
       "spiffe://notusmi.com/session/0b5c8f0e-1111-4222-8333-444455556666",
       "spiffe://notusmi.com/star/charon",
       "spiffe://evil.example/human/robfischer1",
-      `${ROB}/extra`,
     ]) {
       const r = await call(
         "create_note",
@@ -147,6 +146,12 @@ describe("caller author: the waypoint-verified human, with no act assertion", ()
       );
       expect(r.status, r.text).toBe(200);
     }
+    const lookalike = await call(
+      "create_note",
+      { title: "S" },
+      { extra: waypoint(`${ROB}/extra`) },
+    );
+    expect(lookalike.status, lookalike.text).toBe(403);
     expect(rows).toHaveLength(0);
   });
 });

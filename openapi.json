@@ -3299,5 +3299,6 @@
         "description": "The batch the broker took, one message per event. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
       }
     }
-  }
+  },
+  "x-personal-history": true
 }

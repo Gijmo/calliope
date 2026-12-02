@@ -1,6 +1,6 @@
 {
   "name": "calliope",
-  "version": "0.19.4",
+  "version": "0.20.0",
   "private": true,
   "description": "The Notes & Prose Muse's MCP body service",
   "packageManager": "bun@1.4.4",
