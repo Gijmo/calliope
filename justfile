@@ -17,11 +17,6 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 star := file_name(justfile_directory())
 
-# The two stages a commit and a push must pass (CA F15): `just check` at
-# commit, `just gate` at push. Both recipes live in stages.just, rendered by
-# the spec-kit override template; the hooks under hooks/ call them.
-import 'stages.just'
-
 # List available recipes
 default:
     @just --list
