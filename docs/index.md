@@ -13,7 +13,7 @@ The same engine also ships as the Grace desktop sidecar (a bundled PostgreSQL pl
 | Listener | the REST door on port `8207` (Service port `80` forwards to it). There is no `/mcp` listener. |
 | Store | database `calliope` on the `aether` Postgres, authenticated with the pod's SPIFFE SVID |
 | Image | `registry.notusmi.com/rob/calliope` |
-| Catalog | Component `calliope`, System `forge-fleet`, owner `group:default/rob` |
+| Catalog | Component `calliope`, System `memory`, owner `group:default/rob` |
 
 ## Who calls it, what it calls
 
