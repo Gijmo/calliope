@@ -7,6 +7,7 @@
 
 import { existsSync } from "node:fs";
 import js from "@eslint/js";
+import jsxA11y from "eslint-plugin-jsx-a11y";
 import tseslint from "typescript-eslint";
 
 const gijmoInstalled = existsSync(
@@ -53,6 +54,18 @@ export default tseslint.config(
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
   ...gijmoConfigs,
+  {
+    files: ["**/*.{jsx,tsx}"],
+    ...jsxA11y.flatConfigs.recommended,
+  },
+  {
+    // ignoreNonDOM: a component's autoFocus prop is that component's own focus
+    // contract (Edison, gijmo-ui: React Aria's collection focus manager owns focus
+    // into Select, Combobox, TargetPicker and Menu on open); a raw DOM element's
+    // autoFocus attribute is still flagged.
+    files: ["**/*.{jsx,tsx}"],
+    rules: { "jsx-a11y/no-autofocus": ["error", { ignoreNonDOM: true }] },
+  },
   {
     languageOptions: {
       parserOptions: {
