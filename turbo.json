@@ -5,8 +5,10 @@
     "tsconfig.base.json",
     "tsconfig.json",
     "eslint.config.mjs",
-    "eslint.fleet.config.mjs"
+    "eslint.fleet.config.mjs",
+    "openapi.json"
   ],
+  "globalEnv": ["FORGE_TOOLCHAIN"],
   "tasks": {
     "dev": {
       "cache": false,
