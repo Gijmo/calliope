@@ -75,10 +75,8 @@ describe("calliope refuses a human who is not Rob, in the star itself", () => {
 
   it("the document carries x-personal-history", async () => {
     const { base } = await door();
-    const doc = (await (await fetch(`${base}/openapi.json`)).json()) as Record<
-      string,
-      unknown
-    >;
+    const spec = await fetch(`${base}/openapi.json`);
+    const doc = (await spec.json()) as Record<string, unknown>;
     expect(doc["x-personal-history"]).toBe(true);
   });
 
@@ -86,10 +84,8 @@ describe("calliope refuses a human who is not Rob, in the star itself", () => {
     const { base } = await door({ [ENV_PERSONAL_HISTORY_GUARD]: "off" });
     const res = await fetch(`${base}/v1/list_tags`, { headers: GUEST });
     expect(res.status).toBe(200);
-    const doc = (await (await fetch(`${base}/openapi.json`)).json()) as Record<
-      string,
-      unknown
-    >;
+    const spec = await fetch(`${base}/openapi.json`);
+    const doc = (await spec.json()) as Record<string, unknown>;
     expect(doc["x-personal-history"]).toBe(true);
   });
 });
