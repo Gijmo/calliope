@@ -1,12 +1,11 @@
 # justfile — frontend repo local gate.
 #
-# `check` is the fast edit loop. `gate` is the full mirror of
-# the Dagger ts lane (foundry-tools) — run it before you push and CI holds no
-# surprises. `just` with no argument lists everything.
+# The gate is the push: commit, `git push`, and the door runs the branch's lanes on the
+# cluster, and repo_ci_logs reads them. `just` with no argument lists everything.
 #
 # Thin over package.json: turbo already owns the task graph and its cache, so
 # these recipes name the entry points rather than re-implementing them. The
-# value here is one vocabulary (`just check` / `just gate`) across all four
+# value here is one vocabulary across all four
 # language templates, not a second build system.
 #
 # Poured verbatim by copier (no .jinja suffix): just's {{ }} interpolation and
