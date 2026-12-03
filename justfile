@@ -1,16 +1,21 @@
-# justfile — frontend repo local gate.
+# justfile — frontend repo recipes.
 #
 # The gate is the push: commit, `git push`, and the door runs the branch's lanes on the
-# cluster, and repo_ci_logs reads them. `just` with no argument lists everything.
+# cluster, and repo_ci_logs reads them. Nothing builds or tests on this machine.
 #
 # Thin over package.json: turbo already owns the task graph and its cache, so
 # these recipes name the entry points rather than re-implementing them. The
-# value here is one vocabulary across all four
-# language templates, not a second build system.
+# value here is one vocabulary across all four language templates, not a second
+# build system.
 #
 # Poured verbatim by copier (no .jinja suffix): just's {{ }} interpolation and
 # Jinja's {{ }} are the same delimiters, so a .jinja suffix here would have Jinja
 # eat every recipe parameter at pour time.
+#
+# THE TEMPLATE OWNS THIS FILE, and every repo carries the same bytes. `copier
+# update` rewrites it, so an edit here is lost at the next update. There is no
+# per-repo recipe: a recipe that only one repo needs is either generic enough to
+# live here for every repo, or it belongs in CI or in the repo's own scripts.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
