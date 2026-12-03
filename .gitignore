@@ -1,37 +1,8 @@
-node_modules/
-dist/
-*.tsbuildinfo
-apps/calliope/models/
-.turbo/
-coverage/
-
-# Stryker (the mutation gate) — run output and its sandbox.
-reports/
-.stryker-tmp/
-.DS_Store
-
-# furnace-provisioned (regenerable via `furnace pour`; do not commit)
-AGENTS.md
-CLAUDE.md
-.claude/
-.specify/
-# furnace local state — regenerated on each deploy / stoke, never authored.
-# `.furnace/pin.toml` is NOT here: the template pin is real config and stays tracked.
-.furnace/deployed.json
-.furnace/spans.json
-
-# furnace-provisioned (regenerable via `furnace pour`; do not commit)
-.furnace/base/
-
-# The Gate's release artifact, staged by the build lane; never tracked.
-/release/
-
 # >>> frontend-repo-template — managed block, edits here are overwritten >>>
 # Dependencies
 node_modules/
 
 # Build output
-.next/
 dist/
 out/
 .turbo/
@@ -66,18 +37,15 @@ CLAUDE.md
 .furnace/base/
 
 # Tool-poured surfaces: laid down at stamp time and regenerable by the tool that
-# poured them, so they are not this repo's source. `.specify/` comes from
-# `specify init` (a copier task); `.claude/` from furnace. The gate never reads
-# either.
+# poured them, so they are not this repo's source. `.claude/` comes from furnace;
+# the gate never reads it.
 #
-# .specify/ was tracked anyway across 42 repos -- 1,005 files, ~24 each -- which
-# was never a decision anybody wrote down: only .specify/feature.json was ignored,
-# while .claude/ was ignored wholesale. Same category, opposite treatment.
-#
-# An existing repo needs `git rm -r --cached .specify` as well; a gitignore rule
-# does not evict what is already in the index.
+# `.specify/` is not ignored: nothing lays it into a checkout any more, and a repo
+# that opts into spec-kit (Backstage's forge-enable-speckit) commits the
+# foundry-stocks speckit layer there. Only spec-kit's per-checkout feature
+# pointer stays out.
 .claude/
-.specify/
+.specify/feature.json
 
 # Agent session locks. .claude/hooks/agent_lock.py writes .agent-locks/<session>.json
 # at SessionStart and unlinks it at SessionEnd; a dead pid's lock is reaped on the
@@ -94,4 +62,40 @@ CLAUDE.md
 # Stryker (ts:mutation): its sandbox and reports, never tracked.
 .stryker-tmp/
 reports/
+
+# Builder scratch (logs, red evidence) under .work/, written in whatever repo a
+# builder works in and never committed. The templates' own repos ignored it; the
+# rules they lay did not, so consumers showed it as untracked (2026-11-30).
+.work/
+
+# Agent and patch leftovers (2026-11-30 churn survey). Playwright MCP writes
+# .playwright-mcp/ into whatever directory it runs in; *.orig and *.rej are what a
+# conflicted merge or a failed patch apply leaves behind.
+.playwright-mcp/
+*.orig
+*.rej
+
+# Playwright's test output.
+test-results/
+playwright-report/
+
+# Other agents' local state, beside .playwright-mcp/: the Gemini CLI writes .gemini/.
+.gemini/
+
+# OS litter beside .DS_Store.
+Thumbs.db
+desktop.ini
+
+# MkDocs' build output: `mkdocs build` writes the TechDocs site to site/.
+/site/
+
+# Next.js build output.
+.next/
+
+# Miniflare's local persistence (wrangler dev / miniflare default .mf/).
+.mf/
 # <<< frontend-repo-template <<<
+
+# Local to this repo (outside the template's block): the search sidecar's
+# model assets, fetched by scripts/fetch-search-assets.ts.
+apps/calliope/models/

@@ -1,17 +1,7 @@
 site_name: calliope
-site_description: "The Notes & Prose Muse's wire: the MCP body service over the section body model."
+site_description: "The Notes \u0026 Prose Muse\u0027s wire: the MCP body service over the section body model."
 repo_url: https://git.notusmi.com/rob/calliope
 edit_uri: src/branch/main/docs/
 docs_dir: docs
 plugins:
   - techdocs-core
-nav:
-  - Overview: index.md
-  - Architecture: architecture.md
-  - Operations: operations.md
-  - Reference: reference.md
-  - Development: development.md
-  - Design records:
-      - Body facet: body-facet.md
-      - Search architecture: search-architecture.md
-      - Consciousness producer: consciousness-producer.md
