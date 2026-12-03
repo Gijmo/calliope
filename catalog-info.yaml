@@ -1,6 +1,5 @@
-# Seeded once from foundry-dies (fleet/repos, capabilities/served, orbits) and
-# the live cluster by rob/backstage scripts/migrate; this file is the record
-# now. Backstage reads it from every repo on ourea (catalog-info.yaml).
+# Rendered by copier from the catalog answers in .copier-answers.yml; do not edit
+# by hand. Change an answer there and run `copier update`.
 apiVersion: "backstage.io/v1alpha1"
 kind: "Component"
 metadata:
@@ -8,12 +7,12 @@ metadata:
   description: "The Notes & Prose Muse's wire: the MCP body service over the section body model."
   annotations:
     backstage.io/source-location: "url:https://git.notusmi.com/rob/calliope"
+    backstage.io/techdocs-ref: "dir:."
     backstage.io/kubernetes-id: "calliope"
     backstage.io/kubernetes-namespace: "prime"
     backstage.io/kubernetes-label-selector: "app=calliope"
     forge.notusmi.com/openapi: "http://calliope.prime.svc.cluster.local:8207/openapi.json"
     forge.notusmi.com/verb-prefix: "calliope"
-    backstage.io/techdocs-ref: dir:.
   tags:
     - "typescript"
 spec:
