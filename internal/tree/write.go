@@ -1,0 +1,294 @@
+package tree
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"git.notusmi.com/rob/calliope/internal/chaosdial"
+)
+
+var opKinds = []string{KindAdd, KindUpdate, KindReorder, KindRemove}
+
+// survivor is an op that survived netting and rides the batch.
+type survivor struct {
+	index  int
+	op     Op
+	blobID string
+	// factsOnly marks an update whose text is unchanged but which carries
+	// facts: only the facts ride the batch.
+	factsOnly bool
+	facts     []SlotFact
+}
+
+// WriteContainer executes one save. Phase one mints every add and update blob,
+// idempotently, and drops updates whose content is already the slot's content.
+// Phase two composes the survivors into one admit batch at the tenant's scope.
+// A refused batch answers a *chaosdial.Error carrying the gate's violations
+// verbatim, and any blobs minted in phase one stay behind as orphans for the
+// census. The author of the write rides ctx.
+func WriteContainer(ctx context.Context, facet *Facet, container string, ops []Op, tenant string) (WriteResult, error) {
+	tenant = tenantOrDefault(tenant)
+	routing, err := PlanRouting(ctx, facet, container, ops, tenant)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	scope := facet.scopeOf(routing.Tenant)
+	blobIDs := map[int]string{}
+
+	checked := map[int][]SlotFact{}
+	for index, op := range ops {
+		if !slices.Contains(opKinds, op.Kind) {
+			return WriteResult{}, placementErr(CodeBadArgs, "write_container: ops[%d]: unknown op %s", index, jsString(op.Kind))
+		}
+		if op.Kind == KindAdd && op.Ref != nil {
+			continue
+		}
+		if (op.Kind == KindAdd || op.Kind == KindUpdate) && op.Facts != nil {
+			facts, err := ValidateSlotFacts(op.Facts, op.Text, op.Kind)
+			if err != nil {
+				return WriteResult{}, err
+			}
+			checked[index] = facts
+		}
+	}
+
+	surviving := []survivor{}
+	for index, op := range ops {
+		if place, ok := routing.Places[index]; ok {
+			blobIDs[index] = place.BlobID
+			surviving = append(surviving, survivor{index: index, op: op, blobID: place.BlobID})
+			continue
+		}
+		switch op.Kind {
+		case KindAdd:
+			blobID, err := facet.Blobs.Mint(ctx, op.Text)
+			if err != nil {
+				return WriteResult{}, err
+			}
+			blobIDs[index] = blobID
+			surviving = append(surviving, survivor{index: index, op: op, blobID: blobID, facts: checked[index]})
+		case KindUpdate:
+			blobID, err := facet.Blobs.Mint(ctx, op.Text)
+			if err != nil {
+				return WriteResult{}, err
+			}
+			blobIDs[index] = blobID
+			facts := checked[index]
+			if blobID == op.OldBlobID {
+				if len(facts) > 0 {
+					surviving = append(surviving, survivor{index: index, op: op, blobID: blobID, factsOnly: true, facts: facts})
+				}
+				continue
+			}
+			surviving = append(surviving, survivor{index: index, op: op, blobID: blobID, facts: facts})
+		default:
+			surviving = append(surviving, survivor{index: index, op: op})
+		}
+	}
+	if len(surviving) == 0 {
+		return noopResult(blobIDs), nil
+	}
+
+	batch := []chaosdial.Op{}
+	expects := []chaosdial.Expect{}
+	addSlots := []int{}
+	for _, s := range surviving {
+		ops, exps, isAdd, err := composeOp(ctx, facet, container, routing, s)
+		if err != nil {
+			return WriteResult{}, err
+		}
+		batch = append(batch, ops...)
+		expects = append(expects, exps...)
+		if isAdd {
+			addSlots = append(addSlots, s.index)
+		}
+	}
+	if len(batch) == 0 {
+		return noopResult(blobIDs), nil
+	}
+
+	res, err := facet.Dial.Admit(ctx, batch, scope, expects)
+	if chaosdial.IsConflict(err) {
+		return WriteResult{}, conflictError(err, expects)
+	}
+	if err != nil {
+		return WriteResult{}, err
+	}
+	if !res.Admitted {
+		return WriteResult{}, &chaosdial.Error{
+			Code: chaosdial.CodeAdmitRefused,
+			Msg: "write_container: the gate refused the batch (minted blobs remain as " +
+				"orphans for the census; no tree change landed)",
+			Violations: res.Violations,
+		}
+	}
+	minted := map[int]string{}
+	for ord, index := range addSlots {
+		if ord < len(res.Minted) {
+			minted[index] = res.Minted[ord]
+		}
+	}
+	removedOrigins := []string{}
+	for i, op := range ops {
+		if _, unplaced := routing.Unplaces[i]; op.Kind == KindRemove && !unplaced {
+			removedOrigins = append(removedOrigins, op.Slot)
+		}
+	}
+	out := WriteResult{Applied: []int{}, Minted: minted, BlobIDs: blobIDs, Tx: res.Tx}
+	for _, s := range surviving {
+		out.Applied = append(out.Applied, s.index)
+	}
+	if len(routing.Routed) > 0 {
+		out.Routed = routing.Routed
+	}
+	if len(removedOrigins) > 0 {
+		orphaned, err := OrphanedPlacements(ctx, facet.Dial, removedOrigins)
+		if err != nil {
+			return WriteResult{}, err
+		}
+		if len(orphaned) > 0 {
+			out.Orphaned = orphaned
+		}
+	}
+	return out, nil
+}
+
+func noopResult(blobIDs map[int]string) WriteResult {
+	return WriteResult{Noop: true, Applied: []int{}, Minted: map[int]string{}, BlobIDs: blobIDs}
+}
+
+func expectRef(slot, origin string) chaosdial.Expect {
+	return chaosdial.Expect{S: slot, Predicate: PredRef, Held: []chaosdial.Held{chaosdial.HeldNode(origin)}}
+}
+
+// placedOrPlain is a slot's edges with the graph each is held in, falling back
+// to the plain edges, which carry none, on a dial that cannot say.
+func placedOrPlain(ctx context.Context, dial chaosdial.Dial, slot string) ([]chaosdial.PlacedEdge, error) {
+	if placed, ok := chaosdial.AsPlaced(dial); ok {
+		return placed.PlacedEdges(ctx, slot)
+	}
+	edges, err := dial.Edges(ctx, slot)
+	out := make([]chaosdial.PlacedEdge, 0, len(edges))
+	for _, e := range edges {
+		out = append(out, chaosdial.PlacedEdge{Subject: slot, Predicate: e.Predicate, Value: e.Value, IsNode: e.IsNode, Domain: e.Domain})
+	}
+	return out, err
+}
+
+// composeOp is the admit ops and expectations of one surviving op; isAdd marks
+// an op that mints a slot.
+func composeOp(ctx context.Context, facet *Facet, container string, routing *Routing, s survivor) (ops []chaosdial.Op, expects []chaosdial.Expect, isAdd bool, err error) {
+	dial, op := facet.Dial, s.op
+	if place, ok := routing.Places[s.index]; ok {
+		label := "b:" + op.Position
+		expects = []chaosdial.Expect{chaosdial.ExpectHeldBlob(place.Origin, PredContent, place.BlobID)}
+		return BirthOps(container, label, op.Position, RefFact(place.Origin)), expects, true, nil
+	}
+	switch op.Kind {
+	case KindAdd:
+		label := "b:" + op.Position
+		return BirthOps(container, label, op.Position, ContentFact(s.blobID), SlotFactOps(label, s.facts)...), nil, true, nil
+	case KindUpdate:
+		ops, expects, err = composeUpdate(ctx, facet, routing, s)
+		return ops, expects, false, err
+	case KindReorder:
+		if op.Guard {
+			expects = []chaosdial.Expect{{S: op.Slot, Predicate: PredPosition, Held: []chaosdial.Held{chaosdial.HeldLiteral(op.OldPosition)}}}
+		}
+		return RepositionOps(op.Slot, op.OldPosition, op.Position), expects, false, nil
+	}
+	if origin, ok := routing.Unplaces[s.index]; ok {
+		expects = []chaosdial.Expect{expectRef(op.Slot, origin)}
+		if op.BlobID != "" {
+			expects = append(expects, chaosdial.ExpectHeldBlob(origin, PredContent, op.BlobID))
+		}
+		held, err := HeldGraphs(ctx, dial, op.Slot, container, op.Position, RefFact(origin))
+		return RemoveOps(op.Slot, container, op.Position, RefFact(origin), held), expects, false, err
+	}
+	expects = []chaosdial.Expect{chaosdial.ExpectHeldBlob(op.Slot, PredContent, op.BlobID)}
+	held, err := HeldGraphs(ctx, dial, op.Slot, container, op.Position, ContentFact(op.BlobID))
+	return RemoveOps(op.Slot, container, op.Position, ContentFact(op.BlobID), held), expects, false, err
+}
+
+// composeUpdate is the ops and expectations of an update: the repoint, the
+// replaced contentHash and turn window, and the carried facts.
+func composeUpdate(ctx context.Context, facet *Facet, routing *Routing, s survivor) ([]chaosdial.Op, []chaosdial.Expect, error) {
+	dial, op := facet.Dial, s.op
+	ops := []chaosdial.Op{}
+	expects := []chaosdial.Expect{}
+	target := op.Slot
+	if origin, ok := routing.Routed[s.index]; ok {
+		target = origin
+		expects = append(expects, expectRef(op.Slot, origin))
+	}
+	if !s.factsOnly {
+		expects = append(expects, chaosdial.ExpectHeldBlob(target, PredContent, op.OldBlobID))
+		heldIn, err := ContentHeldGraphs(ctx, dial, target, op.OldBlobID)
+		if err != nil {
+			return nil, nil, err
+		}
+		ops = append(ops, RepointOps(target, op.OldBlobID, s.blobID, heldIn)...)
+	}
+	sent := slices.ContainsFunc(s.facts, func(f SlotFact) bool { return f.Predicate == "contentHash" })
+	carried := slices.Clone(s.facts)
+	heldHash := false
+	if sent || !s.factsOnly {
+		edges, err := placedOrPlain(ctx, dial, target)
+		if err != nil {
+			return nil, nil, err
+		}
+		old := RetractContentHashOps(target, edges)
+		heldHash = len(old) > 0
+		if sent || heldHash {
+			ops = append(ops, old...)
+		}
+	}
+	if !sent && heldHash {
+		carried = append(carried, LiteralFact("contentHash", TextHash(op.Text)))
+	}
+	if slices.ContainsFunc(carried, func(f SlotFact) bool { return f.Predicate == "spanFrom" || f.Predicate == "spanTo" }) {
+		edges, err := dial.Edges(ctx, target)
+		if err != nil {
+			return nil, nil, err
+		}
+		ops = append(ops, RetractSpanOps(target, edges, carried)...)
+		same := HeldSpanFacts(edges, carried)
+		carried = slices.DeleteFunc(carried, func(f SlotFact) bool {
+			return slices.ContainsFunc(same, func(h SlotFact) bool { return h.Predicate == f.Predicate && literalOf(h) == literalOf(f) })
+		})
+	}
+	return append(ops, SlotFactOps(target, carried)...), expects, nil
+}
+
+var expectIndexRe = regexp.MustCompile(`expect\[(\d+)\]`)
+
+// conflictError is a failed expectation said in calliope's words and naming the
+// slot. The store's detail leads expect[i] s=slot ...; the index picks the
+// slot, and an unreadable detail names every slot the batch was conditional on
+// rather than none.
+func conflictError(err error, expects []chaosdial.Expect) error {
+	slots := []string{}
+	for _, x := range expects {
+		if !slices.Contains(slots, x.S) {
+			slots = append(slots, x.S)
+		}
+	}
+	if m := expectIndexRe.FindStringSubmatch(err.Error()); m != nil {
+		if i, convErr := strconv.Atoi(m[1]); convErr == nil && i < len(expects) {
+			slots = []string{expects[i].S}
+		}
+	}
+	return &chaosdial.Error{
+		Code: chaosdial.CodeConflict,
+		Msg: fmt.Sprintf("write_container: conflict — slot %s no longer holds "+
+			"the content the update was based on (another writer changed it "+
+			"after oldBlobId was read); re-read the container and retry. "+
+			"Nothing was written (blobs minted for this save remain as orphans "+
+			"for the census). [%s]", strings.Join(slots, ", "), err.Error()),
+		Violations: []any{},
+	}
+}
