@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -64,23 +63,7 @@ func subcommand(args []string) (code int, handled bool) {
 // healthcheck is the liveness probe: GET /live on the REST door
 // (STELLAR_REST_PLAINTEXT_PORT), calliope's only listener, over loopback.
 func healthcheck() int {
-	port := strings.TrimSpace(os.Getenv(rest.EnvPlaintextPort))
-	if port == "" {
-		fmt.Fprintf(os.Stderr, "calliope healthcheck: %s is unset: calliope has no other door\n", rest.EnvPlaintextPort)
-		return 1
-	}
-	c := &http.Client{Timeout: 5 * time.Second}
-	resp, err := c.Get("http://127.0.0.1:" + port + "/live")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "calliope healthcheck: %v\n", err)
-		return 1
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		fmt.Fprintf(os.Stderr, "calliope healthcheck: /live answered %d\n", resp.StatusCode)
-		return 1
-	}
-	return 0
+	return probe.Live("", rest.EnvPlaintextPort)
 }
 
 // readycheck is the Kubernetes readiness probe: /ready answers 200 on the REST
