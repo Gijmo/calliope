@@ -1,0 +1,672 @@
+package chaosdial
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+
+	"git.notusmi.com/rob/calliope/internal/instant"
+)
+
+// FixtureAuthor is the transaction author of every Fixture history entry (the
+// door's are themis-resolved).
+const FixtureAuthor = "fixture"
+
+// AdmitCall is one batch a Fixture was asked to admit.
+type AdmitCall struct {
+	Ops   []Op
+	Scope string
+}
+
+// FactEntry is one line of a Fixture's append-only edge log: every applied edge
+// op stamped with its admit's transaction, so as-of reads and history answer the
+// questions the door does.
+type FactEntry struct {
+	Tx        int64
+	S         string
+	Predicate string
+	Value     string
+	Domain    string
+	Added     bool
+	// Graph is the scope token the fact was asserted or retracted in.
+	Graph string
+}
+
+// typedLiteral is the stored form of a typed scalar, as chaos holds it: the
+// edge's Value is what a read answers (an instant's Eastern rendering), while
+// the identity a retract must hit is dtype and canonical value.
+type typedLiteral struct {
+	dtype  string
+	stored string
+}
+
+type fixtureEdge struct {
+	NodeEdge
+	typed *typedLiteral
+	graph string
+}
+
+// ordered is a map that keeps first-insertion order the way a JavaScript Map
+// does: setting an existing key keeps its place, deleting removes it.
+type ordered[V any] struct {
+	keys []string
+	vals map[string]V
+}
+
+func newOrdered[V any]() *ordered[V] { return &ordered[V]{vals: map[string]V{}} }
+
+func (o *ordered[V]) set(key string, v V) {
+	if _, ok := o.vals[key]; !ok {
+		o.keys = append(o.keys, key)
+	}
+	o.vals[key] = v
+}
+
+func (o *ordered[V]) del(key string) {
+	if _, ok := o.vals[key]; !ok {
+		return
+	}
+	delete(o.vals, key)
+	o.keys = slices.DeleteFunc(o.keys, func(k string) bool { return k == key })
+}
+
+func (o *ordered[V]) values() []V {
+	out := make([]V, 0, len(o.keys))
+	for _, k := range o.keys {
+		out = append(out, o.vals[k])
+	}
+	return out
+}
+
+// Fixture is the in-memory, deterministic Dial. Node tokens are minted as 64-hex
+// counters (1, 2, ... zero-padded) and transactions count from 1, which is what
+// the contract tape was recorded against. The zero value is not ready; use
+// NewFixture.
+type Fixture struct {
+	mu sync.Mutex
+
+	// Admits records every Admit call, refused or not.
+	Admits []AdmitCall
+	// Graphs are the names RegisterGraph was given.
+	Graphs map[string]struct{}
+	// FactLog is the append-only edge log.
+	FactLog []FactEntry
+	// GraphScoped makes a removeEdge retract only a fact held in its own graph
+	// (the op's graph, else the batch scope), as chaos does.
+	GraphScoped bool
+	// FailHeldBlobs makes HeldBlobs fail: an incomplete census.
+	FailHeldBlobs bool
+
+	refuse     bool
+	refuseWith []any
+	txSeq      int64
+	seq        int64
+	byName     map[string]string
+	labels     map[string]string
+	kinds      map[string]string
+	nodeEdges  map[string][]*fixtureEdge
+	styxOf     map[string]string
+	styxOrder  []string
+}
+
+// NewFixture is an empty Fixture.
+func NewFixture() *Fixture {
+	return &Fixture{
+		Graphs:    map[string]struct{}{},
+		byName:    map[string]string{},
+		labels:    map[string]string{},
+		kinds:     map[string]string{},
+		nodeEdges: map[string][]*fixtureEdge{},
+		styxOf:    map[string]string{},
+	}
+}
+
+// RefuseAll makes every following Admit refuse with these violations.
+func (f *Fixture) RefuseAll(violations []any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.refuse, f.refuseWith = true, violations
+}
+
+// AcceptAll lifts RefuseAll.
+func (f *Fixture) AcceptAll() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.refuse, f.refuseWith = false, nil
+}
+
+func nameKey(kind, label string) string {
+	return kind + "\x1f" + strings.ToLower(strings.TrimSpace(label))
+}
+
+func jsonText(s string) string {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(s)
+	return strings.TrimRight(buf.String(), "\n")
+}
+
+// storedLiteral is what chaos stores for a typed literal (the fixture's
+// normaliser).
+func storedLiteral(value, dtype string) (string, error) {
+	var canonical string
+	var ok bool
+	switch dtype {
+	case instant.DtypeInstant:
+		canonical, ok = instant.CanonicalInstant(value)
+	case instant.DtypeWallclock:
+		canonical, ok = instant.CanonicalWallclock(value)
+	}
+	if !ok {
+		return "", newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", jsonText(value), dtype))
+	}
+	return canonical, nil
+}
+
+// expectFailure answers "" when the slot holds exactly expect.held (themis's set
+// semantics: order-free, duplicates collapse; the fixture is single-graph, so g
+// is not consulted), else the failure detail in chaos's pinned shape.
+func (f *Fixture) expectFailure(i int, x Expect) string {
+	key := func(domain, value string) string { return domain + "\x00" + value }
+	want := map[string]struct{}{}
+	for _, h := range x.Held {
+		switch {
+		case h.Blob != nil:
+			want[key(DomainBlob, *h.Blob)] = struct{}{}
+		case h.Node != nil:
+			want[key(DomainNode, *h.Node)] = struct{}{}
+		default:
+			value := ""
+			if h.Literal != nil {
+				value = *h.Literal
+			}
+			want[key(DomainScalar, value)] = struct{}{}
+		}
+	}
+	have := map[string]struct{}{}
+	for _, e := range f.nodeEdges[x.S] {
+		if e.Predicate == x.Predicate {
+			have[key(e.Domain, e.Value)] = struct{}{}
+		}
+	}
+	held := len(want) == len(have)
+	for k := range want {
+		if _, ok := have[k]; !ok {
+			held = false
+		}
+	}
+	if held {
+		return ""
+	}
+	rev := 0
+	for _, e := range f.FactLog {
+		if e.S == x.S && e.Predicate == x.Predicate {
+			rev++
+		}
+	}
+	g := "*"
+	if x.G != nil {
+		g = *x.G
+	}
+	return fmt.Sprintf("expect[%d] s=%s predicate=%s g=%s want=held have=rev:%d", i, x.S, x.Predicate, g, rev)
+}
+
+// Admit applies the batch: it mints a node per createNode, then applies each
+// addEdge and removeEdge in order under one transaction. A batch that fails
+// partway keeps what it applied, as the fixture has always done.
+func (f *Fixture) Admit(_ context.Context, ops []Op, scope string, expect []Expect) (AdmitResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Admits = append(f.Admits, AdmitCall{Ops: ops, Scope: scope})
+	for i, x := range expect {
+		if failure := f.expectFailure(i, x); failure != "" {
+			return AdmitResult{}, newError(CodeConflict, "admit: conflict: "+failure)
+		}
+	}
+	if f.refuse {
+		return AdmitResult{Admitted: false, Minted: []string{}, Violations: f.refuseWith}, nil
+	}
+	batchLabels := map[string]string{}
+	minted := []string{}
+	for _, op := range ops {
+		if op.Name() != "createNode" {
+			continue
+		}
+		f.seq++
+		token := fmt.Sprintf("%064x", f.seq)
+		kind, label := asStr(op["kind"]), asStr(op["label"])
+		f.byName[nameKey(kind, label)] = token
+		f.labels[token] = label
+		f.kinds[token] = kind
+		if _, taken := batchLabels[label]; label != "" && !taken {
+			batchLabels[label] = token
+		}
+		minted = append(minted, token)
+	}
+	resolveRef := func(v any) string {
+		raw := asStr(v)
+		if token, ok := batchLabels[raw]; ok {
+			return token
+		}
+		return raw
+	}
+	f.txSeq++
+	tx := f.txSeq
+	graph := ScopeHash(scope)
+	for _, op := range ops {
+		switch op.Name() {
+		case "addEdge":
+			if err := f.applyAdd(op, graph, tx, resolveRef); err != nil {
+				return AdmitResult{}, err
+			}
+		case "removeEdge":
+			if err := f.applyRemove(op, graph, tx, resolveRef); err != nil {
+				return AdmitResult{}, err
+			}
+		}
+	}
+	return AdmitResult{Admitted: true, Minted: minted, Violations: []any{}, Tx: &tx}, nil
+}
+
+func (f *Fixture) applyAdd(op Op, graph string, tx int64, resolveRef func(any) string) error {
+	from := resolveRef(op["from_id"])
+	toNode, toBlob := op["to_node"], op["to_blob"]
+	hasBlob := toBlob != nil
+	isNode := !hasBlob && toNode != nil
+	edge := &fixtureEdge{graph: graph}
+	edge.Predicate = asStr(op["predicate"])
+	edge.IsNode = isNode
+	switch {
+	case hasBlob:
+		edge.Value, edge.Domain = asStr(toBlob), DomainBlob
+	case isNode:
+		edge.Value, edge.Domain = resolveRef(toNode), DomainNode
+	default:
+		edge.Value, edge.Domain = asStr(op["to_literal"]), DomainScalar
+	}
+	dtype, _ := op["dtype"].(string)
+	if !isNode && !hasBlob && dtype != "" {
+		stored, err := storedLiteral(asStr(op["to_literal"]), dtype)
+		if err != nil {
+			return err
+		}
+		edge.typed = &typedLiteral{dtype: dtype, stored: stored}
+		edge.Value = stored
+		if dtype == instant.DtypeInstant {
+			micros, perr := strconv.ParseInt(stored, 10, 64)
+			if perr != nil {
+				return newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", jsonText(stored), dtype))
+			}
+			text, rerr := instant.RenderEastern(micros)
+			if rerr != nil {
+				return newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", jsonText(stored), dtype))
+			}
+			edge.Value = text
+		}
+	}
+	f.nodeEdges[from] = append(f.nodeEdges[from], edge)
+	f.FactLog = append(f.FactLog, FactEntry{
+		Tx: tx, S: from, Predicate: edge.Predicate, Value: edge.Value,
+		Domain: edge.Domain, Added: true, Graph: graph,
+	})
+	return nil
+}
+
+func (f *Fixture) applyRemove(op Op, graph string, tx int64, resolveRef func(any) string) error {
+	from := resolveRef(op["from_id"])
+	toBlob := op["to_blob"]
+	hasBlob := toBlob != nil
+	var value string
+	if hasBlob {
+		value = asStr(toBlob)
+	} else if value = resolveRef(op["to_node"]); value == "" {
+		value = asStr(op["to_literal"])
+	}
+	rdtype, _ := op["dtype"].(string)
+	rstored := ""
+	if rdtype != "" && !hasBlob {
+		var err error
+		if rstored, err = storedLiteral(value, rdtype); err != nil {
+			return err
+		}
+	}
+	inGraph := graph
+	if pin, ok := op["graph"].(string); ok {
+		inGraph = pin
+	}
+	predicate := asStr(op["predicate"])
+	hits := func(e *fixtureEdge) bool {
+		if e.Predicate != predicate {
+			return false
+		}
+		if f.GraphScoped && e.graph != inGraph {
+			return false
+		}
+		if rdtype == "" {
+			return e.typed == nil && e.Value == value
+		}
+		return e.typed != nil && e.typed.dtype == rdtype && e.typed.stored == rstored
+	}
+	var removed *fixtureEdge
+	kept := []*fixtureEdge{}
+	for _, e := range f.nodeEdges[from] {
+		if hits(e) {
+			if removed == nil {
+				removed = e
+			}
+			continue
+		}
+		kept = append(kept, e)
+	}
+	f.nodeEdges[from] = kept
+	if removed != nil {
+		f.FactLog = append(f.FactLog, FactEntry{
+			Tx: tx, S: from, Predicate: removed.Predicate, Value: removed.Value,
+			Domain: removed.Domain, Added: false, Graph: removed.graph,
+		})
+	}
+	return nil
+}
+
+// FindByName is the node minted (or seeded) under (kind, label), ignoring case
+// and surrounding space in the label.
+func (f *Fixture) FindByName(_ context.Context, kind, label string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if hit, ok := f.byName[nameKey(kind, label)]; ok {
+		return []string{hit}, nil
+	}
+	return []string{}, nil
+}
+
+// ResolveNodes maps minted tokens to their labels.
+func (f *Fixture) ResolveNodes(_ context.Context, tokens []string) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]string{}
+	for _, t := range tokens {
+		if label, ok := f.labels[t]; ok {
+			out[t] = label
+		}
+	}
+	return out, nil
+}
+
+// AssignStyx gives a fixture node a styx address (bare body): what chaos mints
+// and the dial resolves.
+func (f *Fixture) AssignStyx(token, styx string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.styxOf[token]; !ok {
+		f.styxOrder = append(f.styxOrder, token)
+	}
+	f.styxOf[token] = styx
+}
+
+// tokenOf is a ref as sent (hex, bare styx or styx://) to the token it names, or
+// "" when it names no node.
+func (f *Fixture) tokenOf(ref string) string {
+	body := strings.TrimPrefix(ref, "styx://")
+	if IsNodeToken(body) {
+		if _, ok := f.kinds[body]; ok {
+			return body
+		}
+		return ""
+	}
+	for _, token := range f.styxOrder {
+		if f.styxOf[token] == body {
+			return token
+		}
+	}
+	return ""
+}
+
+// ResolveNodeRefs answers the dictionary row of each ref that names a node: an
+// unknown hex token is omitted, an unknown address refuses the call.
+func (f *Fixture) ResolveNodeRefs(_ context.Context, tokens []string) (map[string]NodeRefRow, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]NodeRefRow{}
+	for _, t := range tokens {
+		token := f.tokenOf(t)
+		if token == "" {
+			if !IsNodeToken(t) {
+				return nil, newError(CodeWireError, fmt.Sprintf("resolve_node_refs: bad_args: %s resolves to no live node", t))
+			}
+			continue
+		}
+		if kind, ok := f.kinds[token]; ok {
+			if _, dup := out[token]; !dup {
+				out[token] = NodeRefRow{Ref: t, Label: f.labels[token], Kind: kind}
+			}
+		}
+	}
+	return out, nil
+}
+
+// ResolveRefsEcho answers rows in input order, each echoing its ref; refs
+// naming no node land in Missing.
+func (f *Fixture) ResolveRefsEcho(_ context.Context, refs []string) (RefsEcho, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := RefsEcho{Refs: []NodeRefRow{}, Missing: []string{}}
+	for _, ref := range refs {
+		token := f.tokenOf(ref)
+		kind, ok := f.kinds[token]
+		if token == "" || !ok {
+			out.Missing = append(out.Missing, ref)
+			continue
+		}
+		out.Refs = append(out.Refs, NodeRefRow{Ref: ref, Label: f.labels[token], Kind: kind})
+	}
+	return out, nil
+}
+
+// Edges is the node's current outbound edges.
+func (f *Fixture) Edges(_ context.Context, token string) ([]NodeEdge, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]NodeEdge, 0, len(f.nodeEdges[token]))
+	for _, e := range f.nodeEdges[token] {
+		out = append(out, e.NodeEdge)
+	}
+	return out, nil
+}
+
+// RegisterGraph records the graph name.
+func (f *Fixture) RegisterGraph(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Graphs[name] = struct{}{}
+	return nil
+}
+
+// placed replays the log into the current facts, each with its scope, in
+// first-assertion order.
+func (f *Fixture) placed(keep func(PlacedEdge) bool) []PlacedEdge {
+	live := newOrdered[PlacedEdge]()
+	for _, e := range f.FactLog {
+		key := fmt.Sprintf("%q|%q|%q", e.S, e.Predicate, e.Value)
+		if !e.Added {
+			live.del(key)
+			continue
+		}
+		live.set(key, PlacedEdge{
+			Subject: e.S, Predicate: e.Predicate, Value: e.Value,
+			IsNode: e.Domain == DomainNode, Domain: e.Domain, Graph: e.Graph,
+		})
+	}
+	out := []PlacedEdge{}
+	for _, p := range live.values() {
+		if keep(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// PlacedEdges is every current outbound fact of a node with its scope.
+func (f *Fixture) PlacedEdges(_ context.Context, token string) ([]PlacedEdge, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.placed(func(p PlacedEdge) bool { return p.Subject == token }), nil
+}
+
+// Referrers is every current inbound node fact onto a node with its scope.
+func (f *Fixture) Referrers(_ context.Context, token string) ([]PlacedEdge, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.placed(func(p PlacedEdge) bool { return p.IsNode && p.Value == token }), nil
+}
+
+// QuadsFrom answers the facts of subjects in wire form, as of tx when asOfTx is
+// set. It ignores graph: the fixture is single-graph.
+func (f *Fixture) QuadsFrom(_ context.Context, subjects []string, asOfTx *int64, predicateNames []string, _ string) ([]QuadRow, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	live := newOrdered[FactEntry]()
+	for _, e := range f.FactLog {
+		if asOfTx != nil && e.Tx > *asOfTx {
+			continue
+		}
+		key := e.S + "\x1f" + e.Predicate + "\x1f" + e.Value
+		if e.Added {
+			live.set(key, e)
+		} else {
+			live.del(key)
+		}
+	}
+	out := []QuadRow{}
+	for _, e := range live.values() {
+		if !slices.Contains(subjects, e.S) {
+			continue
+		}
+		if predicateNames != nil && !slices.Contains(predicateNames, e.Predicate) {
+			continue
+		}
+		o := ScopeHash(e.Value)
+		switch e.Domain {
+		case DomainBlob:
+			o = "blob:" + e.Value
+		case DomainNode:
+			o = e.Value
+		}
+		out = append(out, QuadRow{S: e.S, P: ScopeHash(e.Predicate), O: o, G: "00"})
+	}
+	return out, nil
+}
+
+// ResolveScalars inverts only the requested scalar hashes.
+func (f *Fixture) ResolveScalars(_ context.Context, hashes []string) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]string{}
+	for _, e := range f.FactLog {
+		if e.Domain != DomainScalar {
+			continue
+		}
+		if h := ScopeHash(e.Value); slices.Contains(hashes, h) {
+			out[h] = e.Value
+		}
+	}
+	return out, nil
+}
+
+// HeldBlobs lists every blob id the fact log names, in numeric order; it fails
+// when FailHeldBlobs is set.
+func (f *Fixture) HeldBlobs(_ context.Context, _ string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.FailHeldBlobs {
+		return nil, newError(CodeWireError, "held_blobs: fixture refuses")
+	}
+	held := map[string]struct{}{}
+	for _, e := range f.FactLog {
+		if e.Domain == DomainBlob {
+			held[e.Value] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(held))
+	for id := range held {
+		out = append(out, id)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if len(out[i]) != len(out[j]) {
+			return len(out[i]) < len(out[j])
+		}
+		return out[i] < out[j]
+	})
+	return out, nil
+}
+
+// History is the distinct transactions touching subjects and the node objects
+// ever asserted under a follow predicate, ascending, with no timestamp.
+func (f *Fixture) History(_ context.Context, subjects, follow []string, _ string) ([]HistoryEntry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	closure := map[string]struct{}{}
+	for _, s := range subjects {
+		closure[s] = struct{}{}
+	}
+	for _, e := range f.FactLog {
+		if _, in := closure[e.S]; in && e.Added && e.Domain == DomainNode && slices.Contains(follow, e.Predicate) {
+			closure[e.Value] = struct{}{}
+		}
+	}
+	seen := map[int64]struct{}{}
+	out := []HistoryEntry{}
+	for _, e := range f.FactLog {
+		if _, in := closure[e.S]; !in {
+			continue
+		}
+		if _, dup := seen[e.Tx]; dup {
+			continue
+		}
+		seen[e.Tx] = struct{}{}
+		out = append(out, HistoryEntry{Tx: e.Tx, Author: FixtureAuthor})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Tx < out[j].Tx })
+	return out, nil
+}
+
+// FindByValue is the scoped literal point lookup as the door answers it: only
+// literal facts asserted in scope (by name or by token) match.
+func (f *Fixture) FindByValue(_ context.Context, scope, predicate, value string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	scopes := []string{ScopeHash(scope), GraphToken(scope)}
+	hits := f.placed(func(p PlacedEdge) bool {
+		return !p.IsNode && p.Predicate == predicate && p.Value == value && slices.Contains(scopes, p.Graph)
+	})
+	seen := map[string]struct{}{}
+	out := []string{}
+	for _, p := range hits {
+		if _, dup := seen[p.Subject]; !dup {
+			seen[p.Subject] = struct{}{}
+			out = append(out, p.Subject)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// Seed pre-registers a node as if it existed on the dictionary.
+func (f *Fixture) Seed(kind, label, token string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.byName[nameKey(kind, label)] = token
+	f.labels[token] = label
+	f.kinds[token] = kind
+}
+
+var (
+	_ Dial         = (*Fixture)(nil)
+	_ PlacedReader = (*Fixture)(nil)
+)
