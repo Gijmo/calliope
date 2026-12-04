@@ -55,7 +55,11 @@ describe("look resolves pointers through the container tree", () => {
     const { mcp, focus, note, slot } = await rig();
     expect(slot).not.toBe("");
     focus.set(pointer(note, slot), "2026-12-03T00:00:01Z");
-    focus.pin("gone-pin", pointer(note, "0".repeat(64)), "2026-12-03T00:00:02Z");
+    focus.pin(
+      "gone-pin",
+      pointer(note, "0".repeat(64)),
+      "2026-12-03T00:00:02Z",
+    );
     const res = await mcp.callTool({ name: "look", arguments: {} });
     expect(res.isError).toBeFalsy();
     const out = res.structuredContent as {
