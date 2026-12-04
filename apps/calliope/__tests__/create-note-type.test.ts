@@ -11,7 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial } from "../src/chaos-client.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
+import { MemoryBodies } from "./helpers/memory-bodies.js";
 import { createServer } from "../src/mcp/server.js";
 import {
   createNote,
@@ -78,7 +78,7 @@ describe("a Memory-typed node is not a note", () => {
     const dial = new FixtureChaosDial();
     const store = new FixtureTagStore();
     const { node_id } = await mint(dial, "memory:m:t", "Memory");
-    const client = new FixtureBodyClient({
+    const client = new MemoryBodies({
       [node_id]: [{ text: "has #inline tags" }],
     });
     expect(
@@ -118,7 +118,7 @@ describe("the create_note verb's type", () => {
   async function rig() {
     const dial = new FixtureChaosDial();
     const tags = new FixtureTagStore();
-    const server = createServer(new FixtureBodyClient(), {
+    const server = createServer({
       chaos: { dial, scope: SCOPE },
       containers: { blobs: new FixtureBlobStore(), dial },
       tags,

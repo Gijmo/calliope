@@ -1,24 +1,8 @@
 /**
  * @forge/calliope — the Notes & Prose Muse's wire. The body service behind
- * `calliope-mcp` (:8204, via Hades): the section body model
- * (note --hasPart--> section --text/order_key--> …) and its transports.
+ * `calliope-mcp`: the container body model and its stores.
  */
-export type {
-  Section,
-  SectionInput,
-  BodyClient,
-  BlockOp,
-  BlockOpEmitter,
-} from "./types.js";
-export { FixtureBodyClient } from "./fixture-client.js";
-export {
-  UraniaBodyClient,
-  SECTION_TYPE,
-  HAS_PART,
-  TEXT,
-  ORDER_KEY,
-} from "./urania-client.js";
-export type { UraniaCapture, UraniaOp, UraniaTriple } from "./urania-client.js";
+export type { Section, SectionInput, BodyClient } from "./types.js";
 export { between, compareKeys, sequence } from "./order-key.js";
 
 export {

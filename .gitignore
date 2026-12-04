@@ -95,7 +95,3 @@ desktop.ini
 # Miniflare's local persistence (wrangler dev / miniflare default .mf/).
 .mf/
 # <<< frontend-repo-template <<<
-
-# Local to this repo (outside the template's block): the search sidecar's
-# model assets, fetched by scripts/fetch-search-assets.ts.
-apps/calliope/models/

@@ -11,7 +11,6 @@ import {
   opRemove,
   scopeHash,
 } from "../src/chaos-client.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { FocusRegister } from "../src/focus-register.js";
 import { createServer } from "../src/mcp/server.js";
 import { createNote } from "../src/mcp/tools.js";
@@ -57,7 +56,7 @@ async function rig(): Promise<Rig> {
         armsDark: [],
       }),
   };
-  const server = createServer(new FixtureBodyClient(), {
+  const server = createServer({
     chaos: { dial, scope: SCOPE },
     containers: { blobs: new FixtureBlobStore(), dial },
     tags,
@@ -779,7 +778,7 @@ describe("the listings' published surface", () => {
   });
 
   it("search answers on a server built with no options at all", async () => {
-    const server = createServer(new FixtureBodyClient());
+    const server = createServer();
     const [ct, st] = InMemoryTransport.createLinkedPair();
     const mcp = new Client({ name: "test", version: "0" });
     await Promise.all([server.connect(st), mcp.connect(ct)]);

@@ -10,7 +10,6 @@ import {
   opCreate,
   scopeHash,
 } from "../src/chaos-client.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { createServer } from "../src/mcp/server.js";
 import {
   DELETE_NOTE_MAX,
@@ -35,7 +34,7 @@ async function rig(): Promise<Rig> {
   const dial = new FixtureChaosDial();
   const blobs = new FixtureBlobStore();
   const tags = new FixtureTagStore();
-  const server = createServer(new FixtureBodyClient(), {
+  const server = createServer({
     chaos: { dial, scope: SCOPE },
     containers: { blobs, dial },
     tags,

@@ -6,100 +6,59 @@ import { afterAll, describe, expect, it } from "vitest";
 import {
   type Backend,
   backendKind,
-  initBodyClient,
+  initBackend,
   makeBackend,
-  makeBodyClient,
   pgPool,
   prepareBackend,
 } from "../src/mcp/backend.js";
-import {
-  IndexingBodyClient,
-  UraniaIndexClient,
-} from "../src/mcp/index-push.js";
-import { PgBodyClient } from "../src/pg-client.js";
+import { BlobStore } from "../src/blob-store.js";
+import { FixtureChaosDial } from "../src/chaos-client.js";
 
 describe("backendKind — backend selection from env", () => {
   it("returns 'fixture' when CALLIOPE_MCP_BACKEND=fixture", () => {
     expect(backendKind({ CALLIOPE_MCP_BACKEND: "fixture" })).toBe("fixture");
   });
 
-  it("returns 'hades' when CALLIOPE_MCP_BACKEND=hades", () => {
-    expect(backendKind({ CALLIOPE_MCP_BACKEND: "hades" })).toBe("hades");
-  });
-
-  it("returns 'urania' when CALLIOPE_MCP_BACKEND=urania (explicit)", () => {
-    expect(backendKind({ CALLIOPE_MCP_BACKEND: "urania" })).toBe("urania");
-  });
-
-  it("auto-selects 'hades' when CALLIOPE_WRITE_VIA_HADES=1", () => {
-    expect(backendKind({ CALLIOPE_WRITE_VIA_HADES: "1" })).toBe("hades");
-  });
-
-  it("auto-selects 'hades' when CALLIOPE_WRITE_VIA_HADES=true", () => {
-    expect(backendKind({ CALLIOPE_WRITE_VIA_HADES: "true" })).toBe("hades");
-  });
-
-  it("auto-selects 'hades' when CHARON_URL is set (non-empty)", () => {
-    expect(backendKind({ CHARON_URL: "http://charon:8300" })).toBe("hades");
-  });
-
-  it("defaults to 'pg' when no relevant env vars are set (F2 — the flip)", () => {
+  it("defaults to 'pg' when no relevant env vars are set", () => {
     expect(backendKind({})).toBe("pg");
   });
 
-  it("still auto-selects 'pg' when DATABASE_URL is set", () => {
+  it("selects 'pg' when DATABASE_URL is set", () => {
     expect(backendKind({ DATABASE_URL: "postgresql://x/y" })).toBe("pg");
   });
 
-  it("CALLIOPE_MCP_BACKEND=fixture takes priority over CALLIOPE_WRITE_VIA_HADES", () => {
-    expect(
-      backendKind({
-        CALLIOPE_MCP_BACKEND: "fixture",
-        CALLIOPE_WRITE_VIA_HADES: "1",
-      }),
-    ).toBe("fixture");
-  });
-
-  it("CALLIOPE_MCP_BACKEND=urania takes priority over CALLIOPE_WRITE_VIA_HADES", () => {
-    expect(
-      backendKind({
-        CALLIOPE_MCP_BACKEND: "urania",
-        CALLIOPE_WRITE_VIA_HADES: "1",
-      }),
-    ).toBe("urania");
+  it("CALLIOPE_MCP_BACKEND=pg selects 'pg'", () => {
+    expect(backendKind({ CALLIOPE_MCP_BACKEND: "pg" })).toBe("pg");
   });
 });
 
 describe("pg fail-fast — a missing DATABASE_URL refuses the boot (F2)", () => {
-  it("makeBodyClient('pg') throws naming DATABASE_URL when it is absent", () => {
-    expect(() => makeBodyClient("pg", {})).toThrow(/DATABASE_URL/);
-  });
-
-  it("makeBodyClient('pg') throws when DATABASE_URL is empty", () => {
-    expect(() => makeBodyClient("pg", { DATABASE_URL: "" })).toThrow(
-      /DATABASE_URL/,
-    );
-  });
-
   it("makeBackend('pg') throws naming DATABASE_URL when it is absent", () => {
     expect(() => makeBackend("pg", {})).toThrow(/DATABASE_URL/);
   });
+
+  it("makeBackend('pg') throws when DATABASE_URL is empty", () => {
+    expect(() => makeBackend("pg", { DATABASE_URL: "" })).toThrow(
+      /DATABASE_URL/,
+    );
+  });
 });
 
-describe("initBodyClient", () => {
-  it("unwraps the index-push decorator so ensureSchema reaches the pg store", async () => {
+describe("initBackend", () => {
+  it("bootstraps the blobs schema on the pg blob store, and no legacy tables", async () => {
     const queries: string[] = [];
     const fakePool = {
       query: (sql: string) => {
         queries.push(sql);
         return Promise.resolve({ rows: [] });
       },
-    } as unknown as ConstructorParameters<typeof PgBodyClient>[0];
-    const wrapped = new IndexingBodyClient(
-      new PgBodyClient(fakePool),
-      new UraniaIndexClient("http://127.0.0.1:9"),
-    );
-    await initBodyClient(wrapped);
+    } as unknown as ConstructorParameters<typeof BlobStore>[0];
+    await initBackend({
+      containers: {
+        blobs: new BlobStore(fakePool),
+        dial: new FixtureChaosDial(),
+      },
+    });
     expect(
       queries.some((q) => q.includes("CREATE TABLE IF NOT EXISTS blobs")),
     ).toBe(true);
@@ -213,7 +172,7 @@ describe("F7 — the pg login follows STELLAR_DB_AUTH", () => {
         },
       },
     );
-    expect(backend.documents).toBeDefined();
+    expect(backend.containers).toBeDefined();
     expect(opened).toBe(0);
   });
 });

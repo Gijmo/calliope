@@ -1,4 +1,3 @@
-// ESLint flat config — the strict Forge baseline (typescript-eslint strict +
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import jsxA11y from "eslint-plugin-jsx-a11y";

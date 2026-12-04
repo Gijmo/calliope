@@ -3,7 +3,6 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial } from "../src/chaos-client.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import type {
   NoteProjection,
   NotePublisher,
@@ -37,7 +36,7 @@ async function rig() {
   const blobs = new FixtureBlobStore();
   const tags = new FixtureTagStore();
   const publisher = new RecordingPublisher();
-  const server = createServer(new FixtureBodyClient(), {
+  const server = createServer({
     chaos: { dial, scope: "notes" },
     containers: { blobs, dial },
     tags,

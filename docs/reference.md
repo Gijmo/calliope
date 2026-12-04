@@ -52,7 +52,7 @@ The HTTP method for a verb follows the door's read, write and dangerous classifi
 | `file_revisions`, `revision_deltas` | frozen git-for-ideas archive |
 | `tag_seed_read`, `writing_deltas_ingest` | aglaia support verbs |
 
-Verbs are registered only when their facet exists. Path-addressed body verbs (`read_body`, `write_body`, `apply_section_ops`, `read_body_revisions`, `read_body_at`, `has_body`) are served only by the desktop sidecar.
+Verbs are registered only when their facet exists. Path-addressed body verbs (`read_body`, `write_body`, `apply_section_ops`, `read_body_revisions`, `read_body_at`) are served only by the desktop sidecar. `look` also needs the containers facet.
 
 ## Facts on a slot
 
@@ -60,7 +60,7 @@ An `add` op, and an `update` for `contentHash`, `quotes` and `links`, may carry 
 
 ## Library export
 
-`@forge/calliope` (`apps/calliope/src/index.ts`) exports the `Section` and `BodyClient` contract, the Urania and Fixture clients, order-key helpers and the document and revision store classes. `PgBodyClient` is internal to `mcp/backend.ts`.
+`@forge/calliope` (`apps/calliope/src/index.ts`) exports the `Section`, `SectionInput` and `BodyClient` types, order-key helpers and the document and revision store classes.
 
 ## Bins
 

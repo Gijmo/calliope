@@ -11,7 +11,7 @@ vi.mock("../src/converge-witness.js", async (orig) => ({
 }));
 
 const { sha256 } = await import("../src/document-store.js");
-const { FixtureBodyClient } = await import("../src/fixture-client.js");
+const { MemoryBodies } = await import("./helpers/memory-bodies.js");
 const { FixtureChaosDial } = await import("../src/chaos-client.js");
 const { FixtureTagStore } = await import("../src/tag-store.js");
 const { dissolveContainer, NotesSinkError, sinkNoteVersion } =
@@ -21,7 +21,7 @@ const SCOPE = "notes";
 
 function rig() {
   return {
-    client: new FixtureBodyClient(),
+    client: new MemoryBodies(),
     dial: new FixtureChaosDial(),
     tags: new FixtureTagStore(),
   };

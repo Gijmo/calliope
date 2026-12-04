@@ -9,7 +9,6 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { FixtureBlobGc, FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial } from "../src/chaos-client.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { FocusRegister } from "../src/focus-register.js";
 import { FixtureRevisionStore } from "../src/revision-store.js";
 import { createServer } from "../src/mcp/server.js";
@@ -103,7 +102,7 @@ async function rig(): Promise<Client> {
   const focus = new FocusRegister();
   focus.set(POINTER, "2026-10-07T00:00:01Z");
   focus.pin("pin-1", POINTER, "2026-10-07T00:00:02Z");
-  const server = createServer(new FixtureBodyClient(), {
+  const server = createServer({
     chaos: { dial, scope: "notes" },
     containers: { blobs, dial, gc: new FixtureBlobGc(blobs) },
     tags: new FixtureTagStore(),

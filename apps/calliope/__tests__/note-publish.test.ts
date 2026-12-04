@@ -4,7 +4,6 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial } from "../src/chaos-client.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import type {
   NoteProjection,
   NotePublisher,
@@ -33,7 +32,7 @@ async function rig(): Promise<{ mcp: Client; publisher: RecordingPublisher }> {
   const dial = new FixtureChaosDial();
   const blobs = new FixtureBlobStore();
   const publisher = new RecordingPublisher();
-  const server = createServer(new FixtureBodyClient(), {
+  const server = createServer({
     chaos: { dial, scope: "notes" },
     containers: { blobs, dial },
     tags: new FixtureTagStore(),
@@ -177,7 +176,7 @@ describe("the write verbs publish the note (pass 4)", () => {
 
   it("without a publisher the verbs behave exactly as before", async () => {
     const dial = new FixtureChaosDial();
-    const server = createServer(new FixtureBodyClient(), {
+    const server = createServer({
       chaos: { dial, scope: "notes" },
       containers: { blobs: new FixtureBlobStore(), dial },
       tags: new FixtureTagStore(),
@@ -294,7 +293,7 @@ describe("the delete verbs keep the index in step (eros)", () => {
   it("restore without a container facet publishes nothing and logs nothing", async () => {
     const dial = new FixtureChaosDial();
     const publisher = new RecordingPublisher();
-    const server = createServer(new FixtureBodyClient(), {
+    const server = createServer({
       chaos: { dial, scope: "notes" },
       tags: new FixtureTagStore(),
       consciousness: publisher,
@@ -321,7 +320,7 @@ describe("the delete verbs keep the index in step (eros)", () => {
 
   it("without a publisher the delete verbs still answer", async () => {
     const dial = new FixtureChaosDial();
-    const server = createServer(new FixtureBodyClient(), {
+    const server = createServer({
       chaos: { dial, scope: "notes" },
       containers: { blobs: new FixtureBlobStore(), dial },
       tags: new FixtureTagStore(),

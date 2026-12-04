@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { FixtureBodyClient } from "../src/fixture-client.js";
+import { MemoryBodies } from "./helpers/memory-bodies.js";
 import { FixtureChaosDial, opAdd, opRemove } from "../src/chaos-client.js";
 import { FixtureTagStore } from "../src/tag-store.js";
 import { sinkNoteVersion } from "../src/notes-sink.js";
-import { NotesDocumentStore } from "../src/notes-document-store.js";
 import { setProperties } from "../src/properties.js";
 import { contentHash, toCaptureOps } from "../src/local-admit.js";
 import { createNote, isCreateNoteError } from "../src/mcp/tools.js";
@@ -15,7 +14,7 @@ const MICROS = "1792275105188000";
 
 function rig() {
   return {
-    client: new FixtureBodyClient(),
+    client: new MemoryBodies(),
     dial: new FixtureChaosDial(),
     tags: new FixtureTagStore(),
   };
@@ -247,36 +246,6 @@ describe("the fixture models the retract hazard", () => {
       SCOPE,
     );
     expect(await valuesOf(dial, r.node_id, "mtime")).toEqual([]);
-  });
-});
-
-describe("NotesDocumentStore orders by instant", () => {
-  it("newest dissolved_at first, across offsets", async () => {
-    const client = new FixtureBodyClient();
-    const dial = new FixtureChaosDial();
-    const store = new NotesDocumentStore(client, dial, SCOPE);
-    const when = new Map([
-      ["Notes/x.md", "2026-10-17T23:00:00+05:00"],
-      ["Notes/y.md", "2026-10-17T15:00:00-04:00"],
-      ["Notes/z.md", "2026-10-17T12:00:00Z"],
-    ]);
-    for (const [path, at] of when) {
-      await sinkNoteVersion(
-        client,
-        dial,
-        SCOPE,
-        undefined,
-        { source_path: path, body_text: path },
-        at,
-      );
-    }
-    const rows = await store.list({ limit: 10 });
-    expect(rows.map((r) => r.source_path)).toEqual([
-      "Notes/y.md",
-      "Notes/x.md",
-      "Notes/z.md",
-    ]);
-    expect(rows[0]?.created_at).toBe("2026-10-17T15:00:00-04:00");
   });
 });
 

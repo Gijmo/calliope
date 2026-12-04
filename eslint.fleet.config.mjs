@@ -59,10 +59,6 @@ export default tseslint.config(
     ...jsxA11y.flatConfigs.recommended,
   },
   {
-    // ignoreNonDOM: a component's autoFocus prop is that component's own focus
-    // contract (Edison, gijmo-ui: React Aria's collection focus manager owns focus
-    // into Select, Combobox, TargetPicker and Menu on open); a raw DOM element's
-    // autoFocus attribute is still flagged.
     files: ["**/*.{jsx,tsx}"],
     rules: { "jsx-a11y/no-autofocus": ["error", { ignoreNonDOM: true }] },
   },

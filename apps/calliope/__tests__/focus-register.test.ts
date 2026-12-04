@@ -7,7 +7,7 @@ import {
 } from "../src/focus-register.js";
 import { look as lookVerb, unpin } from "../src/mcp/tools.js";
 import { isBodyPointer, type BodyPointer } from "../src/types.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
+import { MemoryBodies } from "./helpers/memory-bodies.js";
 import { look } from "../src/mcp/tools.js";
 
 const pointer = (over?: Partial<BodyPointer>): BodyPointer => ({
@@ -161,7 +161,7 @@ describe("handleTelemetryMessage — the pure fold", () => {
 
 describe("look — read the register, verify the witness", () => {
   it("answers { focus: null } on an empty register — not an error", async () => {
-    const client = new FixtureBodyClient();
+    const client = new MemoryBodies();
     expect(await look(client, new FocusRegister())).toEqual({
       focus: null,
       pins: [],
@@ -169,7 +169,7 @@ describe("look — read the register, verify the witness", () => {
   });
 
   it("drift none: the excerpt still exists in the live block", async () => {
-    const client = new FixtureBodyClient({
+    const client = new MemoryBodies({
       n1: [{ text: "stable prose here" }],
     });
     const body = await client.readBody("n1");
@@ -184,7 +184,7 @@ describe("look — read the register, verify the witness", () => {
   });
 
   it("drift drifted: the excerpt is gone from the block — current text included", async () => {
-    const client = new FixtureBodyClient({
+    const client = new MemoryBodies({
       n1: [{ text: "totally rewritten paragraph" }],
     });
     const body = await client.readBody("n1");
@@ -198,7 +198,7 @@ describe("look — read the register, verify the witness", () => {
   });
 
   it("drift gone: the block no longer resolves", async () => {
-    const client = new FixtureBodyClient({ n1: [{ text: "anything" }] });
+    const client = new MemoryBodies({ n1: [{ text: "anything" }] });
     const reg = new FocusRegister();
     reg.set(pointer({ section: "no-such-block" }), "t1");
     const r = await look(client, reg);
@@ -207,7 +207,7 @@ describe("look — read the register, verify the witness", () => {
   });
 
   it("reading the verb does not consume the focus", async () => {
-    const client = new FixtureBodyClient({ n1: [{ text: "stable" }] });
+    const client = new MemoryBodies({ n1: [{ text: "stable" }] });
     const body = await client.readBody("n1");
     const sec = body[0];
     if (sec === undefined) throw new Error("seed failed");
@@ -290,7 +290,7 @@ describe("the pin store — stack, dedupe, unpin", () => {
 
 describe("look with pins + the unpin verb", () => {
   it("three pins all resolve, arrival order, per-pin drift", async () => {
-    const client = new FixtureBodyClient({
+    const client = new MemoryBodies({
       n1: [{ text: "stable prose here" }],
     });
     const body = await client.readBody("n1");

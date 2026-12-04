@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createServer } from "../src/mcp/server.js";
 import { makeWitness } from "../src/mcp/witness.js";
-import { bareClient } from "./helpers/bare-client.js";
 import { recordingWitness, serveDoor, toolRecords } from "./rest-door.js";
 
 const closers: (() => Promise<void>)[] = [];
@@ -77,7 +76,7 @@ describe("the served door leaves one tool record per call", () => {
 
 describe("createServer", () => {
   it("builds with no options at all — the witness is optional and absence is not a fault", () => {
-    expect(() => createServer(bareClient({}))).not.toThrow();
+    expect(() => createServer()).not.toThrow();
   });
 });
 

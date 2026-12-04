@@ -2,7 +2,6 @@
 
 import { argv } from "node:process";
 import { pathToFileURL } from "node:url";
-import type { BodyClient } from "../types.js";
 import type { ContainerFacet } from "../container-write.js";
 import type { RevisionStore } from "../revision-store.js";
 import {
@@ -63,9 +62,9 @@ export function serverOptions(deps: ServerDeps): ServerOptions {
 
 /** What {@link serveCalliope} is built from: the backend facets and the mesh. */
 export interface ServeOptions extends Omit<ServerDeps, "witness"> {
+  /** Builds that backend's facets for any the caller left out; absent with
+   *  `containers` given serves the caller's facets as built. */
   readonly kind?: ReturnType<typeof backendKind>;
-  /** A built, initialised client (the pg backend); absent builds `kind`'s full backend. */
-  readonly client?: BodyClient | undefined;
   /** The witness: its log records every call, and it is closed with the door. */
   readonly witness: Witness;
   /** Reads the environment (the REST port, the act config). Default: `process.env`. */
@@ -81,10 +80,8 @@ export interface ServeOptions extends Omit<ServerDeps, "witness"> {
  */
 export async function serveCalliope(o: ServeOptions): Promise<RestMount> {
   let deps: ServerDeps = { ...o, witness: o.witness.log };
-  let client = o.client;
-  if (client === undefined) {
+  if (o.kind !== undefined || o.containers === undefined) {
     const backend = makeBackend(o.kind ?? backendKind());
-    client = backend.client;
     deps = {
       ...deps,
       revisions: o.revisions ?? backend.revisions,
@@ -94,21 +91,17 @@ export async function serveCalliope(o: ServeOptions): Promise<RestMount> {
     };
   }
   const focus = o.focus ?? new FocusRegister();
-  const body = client;
   const env = o.getenv ?? ((k: string) => process.env[k]);
   const act = {
     jti: deps.revisions ?? new MemoryJtiStore(),
     config: actConfigFromEnv({
-      CALLIOPE_ACT_JWKS_URL: env("CALLIOPE_ACT_JWKS_URL"),
-      STELLAR_KAIROS_JWKS_URL: env("STELLAR_KAIROS_JWKS_URL"),
-      CALLIOPE_ACT_ISSUER: env("CALLIOPE_ACT_ISSUER"),
       CALLIOPE_ACT_TRUST_DOMAIN: env("CALLIOPE_ACT_TRUST_DOMAIN"),
     }),
   };
   let rest: RestMount;
   try {
     rest = await mountRestFace({
-      build: () => createServer(body, serverOptions({ ...deps, focus })),
+      build: () => createServer(serverOptions({ ...deps, focus })),
       getenv: o.getenv,
       act,
     });
@@ -136,8 +129,6 @@ async function main(): Promise<void> {
   const focusConsumer = startFocusConsumer(focusRegister);
   const witness = makeWitness();
   const rest = await serveCalliope({
-    kind,
-    client: backend.client,
     revisions: backend.revisions,
     chaos: backend.chaos,
     tags: backend.tags,

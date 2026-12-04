@@ -11,7 +11,6 @@ import {
   withCallerSubject,
 } from "./act-assertion.js";
 import type { ActAuthor, ActConfig, JtiStore } from "./act-assertion.js";
-import { DigestError } from "./args-digest.js";
 import { callerAuthor, callerSubject, xfccService } from "./caller-author.js";
 import {
   TOOL_PREFIX,
@@ -23,6 +22,13 @@ import {
 import type { WaypointAssertion } from "./waypoint-assertion.js";
 
 const MAX_BODY = 8 << 20;
+
+class DigestError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DigestError";
+  }
+}
 
 function refusal(e: ActRefusal): RestResponse {
   return {

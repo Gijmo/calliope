@@ -6,25 +6,13 @@ import { FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial } from "../src/chaos-client.js";
 import { bodyDiffOps, containerBodies } from "../src/container-body.js";
 import type { ContainerBlock } from "../src/container-read.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { createServer } from "../src/mcp/server.js";
 import { FixtureTagStore } from "../src/tag-store.js";
-
-/** The post-cut pg body client, as the fleet sees it: every body read or
- *  write reaches a table that is gone. */
-class DroppedTableClient extends FixtureBodyClient {
-  override readBody(): Promise<never> {
-    return Promise.reject(new Error('relation "sections" does not exist'));
-  }
-  override saveBody(): Promise<never> {
-    return Promise.reject(new Error('relation "sections" does not exist'));
-  }
-}
 
 async function rig(): Promise<{ mcp: Client; dial: FixtureChaosDial }> {
   const dial = new FixtureChaosDial();
   const blobs = new FixtureBlobStore();
-  const server = createServer(new DroppedTableClient(), {
+  const server = createServer({
     chaos: { dial, scope: "notes" },
     containers: { blobs, dial },
     tags: new FixtureTagStore(),
@@ -37,7 +25,7 @@ async function rig(): Promise<{ mcp: Client; dial: FixtureChaosDial }> {
 
 type Blocks = { id: string; text: string; orderKey: string }[];
 
-describe("the note verbs over a dropped-table body client (calliope#5290)", () => {
+describe("the note verbs over the container tree (calliope#5290)", () => {
   it("dissolve lands the tree; materialize by id and by path read it back", async () => {
     const { mcp } = await rig();
     const dissolved = await mcp.callTool({
@@ -209,30 +197,6 @@ describe("the note verbs over a dropped-table body client (calliope#5290)", () =
       detail: unknown,
     });
     expect(reads).toContain(unknown);
-  });
-
-  it("without a containers facet the note verbs ride the body client (the fixture-only shape)", async () => {
-    const dial = new FixtureChaosDial();
-    const server = createServer(new FixtureBodyClient(), {
-      chaos: { dial, scope: "notes" },
-    });
-    const [ct, st] = InMemoryTransport.createLinkedPair();
-    const mcp = new Client({ name: "test", version: "0" });
-    await Promise.all([server.connect(st), mcp.connect(ct)]);
-    const dissolved = await mcp.callTool({
-      name: "dissolve_note",
-      arguments: { source_path: "c.md", blocks: [{ text: "client-backed" }] },
-    });
-    expect(dissolved.isError).toBeFalsy();
-    const { node_id } = dissolved.structuredContent as { node_id: string };
-    const exported = await mcp.callTool({
-      name: "export_note",
-      arguments: { container_id: node_id },
-    });
-    expect(exported.structuredContent).toMatchObject({
-      markdown: "client-backed",
-      block_count: 1,
-    });
   });
 
   it("write_container scopes the admit to each tenant, issues included", async () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FixtureBodyClient } from "../src/fixture-client.js";
+import { MemoryBodies } from "./helpers/memory-bodies.js";
 import {
   FixtureChaosDial,
   graphToken,
@@ -25,7 +25,7 @@ const SCOPE = "notes";
 
 function rig() {
   return {
-    client: new FixtureBodyClient(),
+    client: new MemoryBodies(),
     dial: new FixtureChaosDial(),
     tags: new FixtureTagStore(),
   };

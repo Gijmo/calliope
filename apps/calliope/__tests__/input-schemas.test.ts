@@ -1,8 +1,7 @@
 /**
  * Dispatch 283 — every calliope verb's advertised input schema is closed,
  * described and handler-true, held by the stellar-core-ts schematest kit over a
- * real MCP session, a fresh seeded server per call. The desktop's path-body
- * verbs are served here too, so the kit covers every verb calliope has.
+ * real MCP session, a fresh seeded server per call.
  */
 import { describe, expect, it } from "vitest";
 import { runKit, refusalOf } from "@forge/stellar-core-ts/schematest";
@@ -10,7 +9,6 @@ import type { CallResult, Case } from "@forge/stellar-core-ts/schematest";
 import { FixtureBlobGc, FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial, TENANTS } from "../src/chaos-client.js";
 import { writeContainer } from "../src/container-write.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { FocusRegister } from "../src/focus-register.js";
 import { createNote } from "../src/mcp/tools.js";
 import { createServer } from "../src/mcp/server.js";
@@ -27,9 +25,7 @@ const POINTER = {
   ts: "2026-10-07T00:00:00Z",
 };
 
-const BODY = "n1";
-
-/** A fresh world: one note with one block, one path body with one section,
+/** A fresh world: one note with one block,
  *  one archived revision, one focus pin. Every id it mints is deterministic. */
 async function world() {
   const dial = new FixtureChaosDial();
@@ -43,9 +39,6 @@ async function world() {
     [{ op: "add", text: "alpha #beta", position: "a0" }],
     "notes",
   );
-  const client = new FixtureBodyClient();
-  await client.saveBody(BODY, [{ text: "one" }]);
-  const body = await client.readBody(BODY);
   const revisions = new FixtureRevisionStore();
   await revisions.importRevision({
     id: 1,
@@ -66,8 +59,7 @@ async function world() {
   const focus = new FocusRegister();
   focus.set(POINTER, "2026-10-07T00:00:01Z");
   focus.pin("pin-1", POINTER, "2026-10-07T00:00:02Z");
-  const server = createServer(client, {
-    pathBodies: true,
+  const server = createServer({
     chaos: { dial, scope: "notes" },
     containers: { blobs, dial, gc: new FixtureBlobGc(blobs) },
     tags,
@@ -75,7 +67,7 @@ async function world() {
     focus,
     telemetry: { send: () => Promise.resolve() },
   });
-  return { server, note, body };
+  return { server, note };
 }
 
 /** World answers: the call was well-formed and the world said no (no such
@@ -92,51 +84,8 @@ const token = (i: number): string => i.toString(16).padStart(64, "f");
 const NOTE = "0".repeat(63) + "2";
 const SLOT = "0".repeat(63) + "3";
 const DEST = "0".repeat(63) + "4";
-const SESSION =
-  "spiffe://notusmi.com/session/00000000-0000-4000-8000-000000000000";
 
 const CASES: Record<string, Case> = {
-  read_body: { valid: { node_id: BODY } },
-  write_body: {
-    valid: { node_id: BODY, sections: [{ text: "two" }] },
-    alternates: [
-      {
-        node_id: BODY,
-        sections: [{ text: "two" }],
-        authored_by: SESSION,
-        kafka_offset: 3,
-      },
-    ],
-  },
-  apply_section_ops: {
-    valid: {
-      node_id: BODY,
-      ops: [{ op: "add", text: "two", order_key: "b0" }],
-    },
-    alternates: [
-      {
-        node_id: BODY,
-        ops: [
-          {
-            op: "update",
-            section_id: `${BODY}#0`,
-            text: "uno",
-            order_key: "c0",
-          },
-        ],
-        authored_by: SESSION,
-        kafka_offset: 3,
-      },
-      { node_id: BODY, ops: [{ op: "delete", section_id: `${BODY}#0` }] },
-      {
-        node_id: BODY,
-        ops: [{ op: "reorder", section_id: `${BODY}#0`, order_key: "d0" }],
-      },
-    ],
-  },
-  read_body_revisions: { valid: { node_id: BODY, limit: 5 } },
-  read_body_at: { valid: { node_id: BODY, revision: "2026-10-07T00:00:00Z" } },
-  has_body: { valid: { node_ids: [BODY] } },
   search: {
     valid: { query: "alpha" },
     alternates: [{ query: "alpha", scope: "", k: 20 }],
@@ -287,9 +236,8 @@ const CASES: Record<string, Case> = {
 
 describe("dispatch 283 — calliope's typed input schemas", () => {
   it("seeds the ids the cases name", async () => {
-    const { note, body } = await world();
+    const { note } = await world();
     expect(note).toBe(NOTE);
-    expect(body.map((s) => s.id)).toEqual([`${BODY}#0`]);
   });
 
   it("holds every verb's advertised schema to its handler (schematest)", async () => {

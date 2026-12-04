@@ -5,7 +5,6 @@ import { FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial, opCreate } from "../src/chaos-client.js";
 import { readContainers } from "../src/container-read.js";
 import { writeContainer } from "../src/container-write.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { createServer } from "../src/mcp/server.js";
 import { NODE_REF_RE, STYX_RE, resolveStyx } from "../src/styx.js";
 
@@ -84,7 +83,7 @@ async function world(n = 2) {
     ]);
     nodes.push({ token, styx });
   }
-  const server = createServer(new FixtureBodyClient(), {
+  const server = createServer({
     chaos: { dial, scope: "notes" },
     containers: facet,
   });

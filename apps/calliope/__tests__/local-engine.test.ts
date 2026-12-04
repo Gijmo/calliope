@@ -7,7 +7,6 @@ import { BlobStore } from "../src/blob-store.js";
 import { readContainer, containerHistory } from "../src/container-read.js";
 import { writeContainer } from "../src/container-write.js";
 import { LocalChaosDial } from "../src/local-admit.js";
-import { PgBodyClient } from "../src/pg-client.js";
 import { opCreate } from "../src/chaos-client.js";
 
 function dockerAvailable(): boolean {
@@ -96,8 +95,8 @@ describe.skipIf(!RUN)("baby chaos: the local engine end to end", () => {
       password: "test",
       database: "calliope",
     });
-    await new PgBodyClient(pool).ensureSchema();
     blobs = new BlobStore(pool);
+    await blobs.ensureSchema();
     dial = new LocalChaosDial(chaosUrl);
     await dial.registerGraph("notes");
   }, 120_000);

@@ -21,7 +21,6 @@ const doored = (): (() => McpServer) => {
   const backend = makeBackend("fixture");
   return () =>
     createServer(
-      backend.client,
       serverOptions({ witness: witness.log, containers: backend.containers }),
     );
 };
@@ -41,7 +40,6 @@ describe("the REST door", () => {
     const rest = await mountRestFace({
       build: () =>
         createServer(
-          backend.client,
           serverOptions({
             witness: witness.log,
             containers: backend.containers,

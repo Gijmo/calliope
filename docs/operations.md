@@ -15,12 +15,12 @@ Set by flux; unlisted variables use their defaults.
 | `STELLAR_REST_PLAINTEXT_PORT` | the REST door port (`8207`); the process refuses to start without it |
 | `DATABASE_URL` | the sovereign store DSN (without a password in svid mode) |
 | `STELLAR_DB_AUTH` | `svid` presents the pod's SPIFFE SVID as the DB credential |
-| `CALLIOPE_MCP_BACKEND` | `pg`, `hades`, `urania` or `fixture`; unset picks `pg` when `DATABASE_URL` is set |
+| `CALLIOPE_MCP_BACKEND` | `fixture` selects the in-memory backend; anything else is `pg` |
 | `CALLIOPE_CHAOS_REST_URL`, `CALLIOPE_CHAOS_URL` | the chaos endpoints |
 | `CALLIOPE_THEMIS_REST_URL`, `CALLIOPE_THEMIS_URL` | the themis endpoints for `admit` |
 | `CALLIOPE_DIRECT_CAPTURE` | exactly `on` sends graph writes as one chaos `capture`; anything else uses themis `admit` |
 | `CALLIOPE_EROS_URL` | the eros endpoint behind `search` |
-| `CALLIOPE_ACT_JWKS_URL`, `STELLAR_KAIROS_JWKS_URL`, `CALLIOPE_ACT_ISSUER`, `CALLIOPE_ACT_TRUST_DOMAIN` | act-assertion verification |
+| `CALLIOPE_ACT_TRUST_DOMAIN` | the SPIFFE trust domain a caller's identity must live in |
 | `CALLIOPE_CONSCIOUSNESS_EMIT` | `0` turns note-event publishing off |
 | `KAFKA_BOOTSTRAP` | the Redpanda broker; empty keeps the witness on the log stream |
 | `STELLAR_CALLS_SINK` | `stdout` writes call records to the log only |
@@ -46,14 +46,7 @@ Set by flux; unlisted variables use their defaults.
 
 ## Operator CLIs
 
-Run from a checkout that can reach the stores. The deployed image ships only the bundled server, so these cannot run inside it. Each supports `--probe` or `--dry-run` for a count-only pass; read the script header before using a flag you have not used.
-
-| Script | Purpose |
-| :--- | :--- |
-| `mcp/backfill-notes.ts` | publishes every existing note to the consciousness bus. Idempotent. Needs `DATABASE_URL`, `CHAOS_URL`, `KAFKA_BOOTSTRAP`. |
-| `mcp/backfill-index.ts` | pushes bodies to the similarity index (`CALLIOPE_INDEX_URL`) |
-| `mcp/migrate*.ts` | the one-off carve and archive migrations, parity-gated, nonzero exit on mismatch |
-| `scripts/census-doubled-slots.ts` | census of doubled slots |
+The migration, backfill and cleanup CLIs are retired. The 043 parity report stays archived under `specs/043-migrate-tree/`. The one operator script left is `scripts/census-doubled-slots.ts` (census of doubled slots); run it from a checkout that can reach the stores.
 
 ## Failure modes
 

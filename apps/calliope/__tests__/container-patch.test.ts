@@ -16,7 +16,6 @@ import {
 } from "../src/container-patch.js";
 import { type ContainerBlock, readContainer } from "../src/container-read.js";
 import { writeContainer } from "../src/container-write.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { createServer } from "../src/mcp/server.js";
 import { FixtureTagStore } from "../src/tag-store.js";
 import { fillOps } from "./helpers/born-block.js";
@@ -271,7 +270,7 @@ async function rig() {
   const dial = new FixtureChaosDial();
   const blobs = new FixtureBlobStore();
   const tags = new FixtureTagStore();
-  const server = createServer(new FixtureBodyClient(), {
+  const server = createServer({
     chaos: { dial, scope: "notes" },
     containers: { blobs, dial },
     tags,
