@@ -1,11 +1,6 @@
 // Package instant reads and compares the time spellings calliope meets on the
 // chaos wire: offset-bearing date-times, naive wall clocks, the canonical
 // decimal-microsecond instant, and chaos's Eastern rendering.
-//
-// The parsing and rendering are stellar-core-go's (timefmt, chaosid); this
-// package adds the lenient grammar calliope accepts on input (an offset with no
-// colon, a fraction of any length) and the predicate rules that decide which
-// writes carry a time dtype.
 package instant
 
 import (

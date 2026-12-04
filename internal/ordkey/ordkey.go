@@ -2,10 +2,6 @@
 // blocks: short digit strings compared as raw bytes (COLLATE "C"), with a key
 // always available strictly between two existing keys, below the first or
 // above the last.
-//
-// Keys are plain digit strings (01, 5, 95), not the length-headed keys of
-// aiws-lib id/fracindex (a0, a1, Zz), which refuse a key ending in zero and
-// would not reproduce Between(nil, nil) = "5" or Between("9", nil) = "95".
 package ordkey
 
 import (
