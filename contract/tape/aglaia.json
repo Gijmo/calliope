@@ -1,0 +1,4051 @@
+{
+  "cases": [
+    {
+      "id": "tag_seed_read/configured",
+      "note": "the seed is read per call from the environment",
+      "env": {
+        "AGLAIA_TAG_SEED": " a=red:star,b=blue:moon \n"
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/tag_seed_read",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "a=red:star,b=blue:moon",
+              "structuredContent": {
+                "tag_styles": "a=red:star,b=blue:moon"
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/tag_seed_read",
+            "query": {
+              "x": "1"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "unknown query parameter \"x\""
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/tag_seed_read",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "GET"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "POST is not served on this path"
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "tag_seed_read/blank",
+      "note": "a blank seed is no seed",
+      "env": {
+        "AGLAIA_TAG_SEED": "   "
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/tag_seed_read",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "not_found: no tag seed configured (AGLAIA_TAG_SEED is unset)",
+              "structuredContent": {
+                "code": "not_found",
+                "detail": "no tag seed configured (AGLAIA_TAG_SEED is unset)"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "tag_seed_read/unset",
+      "note": "no seed configured refuses not_found",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/tag_seed_read",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "not_found: no tag seed configured (AGLAIA_TAG_SEED is unset)",
+              "structuredContent": {
+                "code": "not_found",
+                "detail": "no tag seed configured (AGLAIA_TAG_SEED is unset)"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "writing_deltas_ingest/accepts",
+      "note": "a batch is produced all-or-nothing onto the telemetry topic",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/writing_deltas_ingest",
+            "query": {},
+            "headers": {},
+            "body": {
+              "events": [
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e1"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "",
+                  "eventId": "e2"
+                },
+                {
+                  "v": 1,
+                  "type": "future-kind",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e3"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "accepted 3 onto aglaia.writing.deltas.v1",
+              "structuredContent": {
+                "accepted": 3,
+                "topic": "aglaia.writing.deltas.v1"
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "aglaia.writing.deltas.v1",
+              "key": "n1",
+              "value": {
+                "added": null,
+                "charsIn": null,
+                "charsOut": null,
+                "durationMs": null,
+                "eventId": "e1",
+                "from": null,
+                "fromNodeId": null,
+                "nodeId": "n1",
+                "pauses": null,
+                "pinId": null,
+                "pointer": null,
+                "removed": null,
+                "removedText": null,
+                "rewriteRatio": null,
+                "to": null,
+                "ts": "2026-09-16T00:00:00.000Z",
+                "type": "doc-change",
+                "v": 1
+              }
+            },
+            {
+              "topic": "aglaia.writing.deltas.v1",
+              "key": "e2",
+              "value": {
+                "added": null,
+                "charsIn": null,
+                "charsOut": null,
+                "durationMs": null,
+                "eventId": "e2",
+                "from": null,
+                "fromNodeId": null,
+                "nodeId": "",
+                "pauses": null,
+                "pinId": null,
+                "pointer": null,
+                "removed": null,
+                "removedText": null,
+                "rewriteRatio": null,
+                "to": null,
+                "ts": "2026-09-16T00:00:00.000Z",
+                "type": "doc-change",
+                "v": 1
+              }
+            },
+            {
+              "topic": "aglaia.writing.deltas.v1",
+              "key": "n1",
+              "value": {
+                "added": null,
+                "charsIn": null,
+                "charsOut": null,
+                "durationMs": null,
+                "eventId": "e3",
+                "from": null,
+                "fromNodeId": null,
+                "nodeId": "n1",
+                "pauses": null,
+                "pinId": null,
+                "pointer": null,
+                "removed": null,
+                "removedText": null,
+                "rewriteRatio": null,
+                "to": null,
+                "ts": "2026-09-16T00:00:00.000Z",
+                "type": "future-kind",
+                "v": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "writing_deltas_ingest/refusals",
+      "note": "contract breaks drop the batch; shape refusals at the door",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/writing_deltas_ingest",
+            "query": {},
+            "headers": {},
+            "body": {
+              "events": [
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e1"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/writing_deltas_ingest",
+            "query": {},
+            "headers": {},
+            "body": {
+              "events": [
+                {
+                  "nodeId": "n1"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/writing_deltas_ingest",
+            "query": {},
+            "headers": {},
+            "body": {
+              "events": []
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Too small: expected array to have >=1 items at events",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Too small: expected array to have >=1 items at events"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/writing_deltas_ingest",
+            "query": {},
+            "headers": {},
+            "body": {
+              "events": [
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e0"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e1"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e2"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e3"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e4"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e5"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e6"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e7"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e8"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e9"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e10"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e11"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e12"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e13"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e14"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e15"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e16"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e17"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e18"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e19"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e20"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e21"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e22"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e23"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e24"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e25"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e26"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e27"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e28"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e29"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e30"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e31"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e32"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e33"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e34"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e35"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e36"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e37"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e38"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e39"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e40"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e41"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e42"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e43"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e44"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e45"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e46"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e47"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e48"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e49"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e50"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e51"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e52"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e53"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e54"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e55"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e56"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e57"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e58"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e59"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e60"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e61"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e62"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e63"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e64"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e65"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e66"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e67"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e68"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e69"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e70"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e71"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e72"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e73"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e74"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e75"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e76"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e77"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e78"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e79"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e80"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e81"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e82"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e83"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e84"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e85"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e86"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e87"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e88"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e89"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e90"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e91"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e92"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e93"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e94"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e95"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e96"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e97"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e98"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e99"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e100"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e101"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e102"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e103"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e104"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e105"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e106"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e107"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e108"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e109"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e110"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e111"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e112"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e113"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e114"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e115"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e116"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e117"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e118"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e119"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e120"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e121"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e122"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e123"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e124"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e125"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e126"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e127"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e128"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e129"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e130"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e131"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e132"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e133"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e134"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e135"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e136"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e137"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e138"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e139"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e140"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e141"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e142"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e143"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e144"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e145"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e146"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e147"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e148"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e149"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e150"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e151"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e152"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e153"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e154"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e155"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e156"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e157"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e158"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e159"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e160"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e161"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e162"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e163"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e164"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e165"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e166"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e167"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e168"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e169"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e170"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e171"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e172"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e173"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e174"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e175"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e176"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e177"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e178"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e179"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e180"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e181"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e182"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e183"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e184"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e185"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e186"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e187"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e188"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e189"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e190"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e191"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e192"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e193"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e194"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e195"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e196"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e197"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e198"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e199"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e200"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e201"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e202"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e203"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e204"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e205"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e206"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e207"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e208"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e209"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e210"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e211"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e212"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e213"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e214"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e215"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e216"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e217"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e218"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e219"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e220"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e221"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e222"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e223"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e224"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e225"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e226"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e227"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e228"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e229"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e230"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e231"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e232"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e233"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e234"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e235"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e236"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e237"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e238"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e239"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e240"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e241"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e242"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e243"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e244"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e245"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e246"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e247"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e248"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e249"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e250"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e251"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e252"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e253"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e254"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e255"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e256"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e257"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e258"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e259"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e260"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e261"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e262"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e263"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e264"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e265"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e266"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e267"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e268"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e269"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e270"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e271"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e272"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e273"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e274"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e275"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e276"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e277"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e278"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e279"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e280"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e281"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e282"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e283"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e284"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e285"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e286"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e287"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e288"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e289"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e290"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e291"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e292"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e293"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e294"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e295"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e296"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e297"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e298"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e299"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e300"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e301"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e302"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e303"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e304"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e305"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e306"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e307"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e308"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e309"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e310"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e311"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e312"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e313"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e314"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e315"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e316"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e317"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e318"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e319"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e320"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e321"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e322"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e323"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e324"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e325"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e326"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e327"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e328"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e329"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e330"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e331"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e332"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e333"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e334"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e335"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e336"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e337"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e338"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e339"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e340"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e341"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e342"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e343"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e344"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e345"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e346"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e347"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e348"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e349"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e350"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e351"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e352"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e353"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e354"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e355"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e356"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e357"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e358"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e359"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e360"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e361"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e362"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e363"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e364"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e365"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e366"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e367"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e368"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e369"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e370"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e371"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e372"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e373"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e374"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e375"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e376"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e377"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e378"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e379"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e380"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e381"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e382"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e383"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e384"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e385"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e386"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e387"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e388"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e389"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e390"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e391"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e392"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e393"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e394"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e395"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e396"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e397"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e398"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e399"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e400"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e401"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e402"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e403"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e404"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e405"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e406"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e407"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e408"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e409"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e410"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e411"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e412"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e413"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e414"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e415"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e416"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e417"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e418"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e419"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e420"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e421"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e422"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e423"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e424"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e425"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e426"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e427"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e428"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e429"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e430"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e431"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e432"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e433"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e434"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e435"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e436"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e437"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e438"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e439"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e440"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e441"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e442"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e443"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e444"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e445"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e446"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e447"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e448"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e449"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e450"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e451"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e452"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e453"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e454"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e455"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e456"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e457"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e458"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e459"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e460"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e461"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e462"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e463"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e464"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e465"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e466"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e467"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e468"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e469"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e470"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e471"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e472"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e473"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e474"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e475"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e476"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e477"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e478"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e479"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e480"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e481"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e482"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e483"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e484"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e485"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e486"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e487"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e488"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e489"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e490"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e491"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e492"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e493"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e494"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e495"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e496"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e497"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e498"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e499"
+                },
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e500"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Too big: expected array to have <=500 items at events",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Too big: expected array to have <=500 items at events"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/writing_deltas_ingest",
+            "query": {},
+            "headers": {},
+            "body": {
+              "events": "x"
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Invalid input: expected array, received string at events",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Invalid input: expected array, received string at events"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/writing_deltas_ingest",
+            "query": {},
+            "headers": {},
+            "body": {
+              "events": [1]
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Invalid input: expected record, received number at events[0]",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Invalid input: expected record, received number at events[0]"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/writing_deltas_ingest",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: required: events",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "required: events"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/writing_deltas_ingest",
+            "query": {},
+            "headers": {},
+            "body": {
+              "events": [
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e1"
+                }
+              ],
+              "extra": 1
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: no such field: extra",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "no such field: extra"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/writing_deltas_ingest",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "POST"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "GET is not served on this path"
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "writing_deltas_ingest/broker-down",
+      "note": "a broker fault answers backend_unavailable: keep and replay",
+      "env": {},
+      "setup": {
+        "faults": {
+          "telemetry": "connection refused"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/writing_deltas_ingest",
+            "query": {},
+            "headers": {},
+            "body": {
+              "events": [
+                {
+                  "v": 1,
+                  "type": "doc-change",
+                  "ts": "2026-09-16T00:00:00.000Z",
+                  "nodeId": "n1",
+                  "eventId": "e1"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "backend_unavailable: broker unavailable, keep the batch and replay: connection refused",
+              "structuredContent": {
+                "code": "backend_unavailable",
+                "detail": "broker unavailable, keep the batch and replay: connection refused"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        }
+      ]
+    }
+  ]
+}

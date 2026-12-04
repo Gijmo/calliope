@@ -1,0 +1,1518 @@
+{
+  "door": "sidecar",
+  "cases": [
+    {
+      "id": "sidecar/health",
+      "note": "ready, booting and failed engines",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/health",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "root": "<<string>>",
+              "backend": "engine",
+              "engine": "ready",
+              "engine_ports": {
+                "pg": 1,
+                "chaos": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sidecar/health-booting",
+      "note": "the engine is still booting",
+      "env": {},
+      "setup": {
+        "state": "booting"
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/health",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "root": "<<string>>",
+              "backend": "engine",
+              "engine": "booting",
+              "engine_ports": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sidecar/health-failed",
+      "note": "a failed boot reports not ok and refuses every body verb",
+      "env": {},
+      "setup": {
+        "state": "failed"
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/health",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": false,
+              "root": "<<string>>",
+              "backend": "engine",
+              "engine": "failed",
+              "engine_ports": null
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body",
+              "args": {
+                "node_id": "a.md"
+              }
+            }
+          },
+          "response": {
+            "status": 500,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "store_error: the engine failed to boot: refused"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sidecar/routing",
+      "note": "paths and methods the sidecar does not serve; CORS",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/mcp",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "not found"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/mcp",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "not found"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/body",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "not found"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/health",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "not found"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "OPTIONS",
+            "path": "/body",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 204,
+            "content_type": "",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": ""
+          }
+        },
+        {
+          "request": {
+            "method": "OPTIONS",
+            "path": "/body",
+            "query": {},
+            "headers": {
+              "Origin": "http://tauri.localhost",
+              "Access-Control-Request-Method": "POST",
+              "Access-Control-Request-Private-Network": "true"
+            }
+          },
+          "response": {
+            "status": 204,
+            "content_type": "",
+            "headers": {
+              "access-control-allow-origin": "http://tauri.localhost",
+              "access-control-allow-private-network": "true",
+              "vary": "Origin"
+            },
+            "body": ""
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/health",
+            "query": {},
+            "headers": {
+              "Origin": "http://tauri.localhost"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "http://tauri.localhost",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "root": "<<string>>",
+              "backend": "engine",
+              "engine": "ready",
+              "engine_ports": {
+                "pg": 1,
+                "chaos": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sidecar/body-read-write",
+      "note": "write_body, read_body, section ops and the revision reads",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "write_body",
+              "args": {
+                "node_id": "note.md",
+                "sections": [
+                  {
+                    "text": "alpha"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body",
+              "args": {
+                "node_id": "note.md"
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "sections": [
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "text": "alpha",
+                  "orderKey": "5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body",
+              "args": {
+                "node_id": "missing.md"
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "sections": []
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "write_body",
+              "args": {
+                "node_id": "note.md",
+                "sections": [
+                  {
+                    "text": "beta"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body_revisions",
+              "args": {
+                "node_id": "note.md"
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "revisions": [
+                {
+                  "revision": "4",
+                  "kind": "save",
+                  "authoredBy": "fixture",
+                  "kafkaOffset": null,
+                  "sections": 1
+                },
+                {
+                  "revision": "2",
+                  "kind": "save",
+                  "authoredBy": "fixture",
+                  "kafkaOffset": null,
+                  "sections": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body_revisions",
+              "args": {
+                "node_id": "note.md",
+                "limit": 1
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "revisions": [
+                {
+                  "revision": "4",
+                  "kind": "save",
+                  "authoredBy": "fixture",
+                  "kafkaOffset": null,
+                  "sections": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body_at",
+              "args": {
+                "node_id": "note.md",
+                "revision": ""
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "revision": "",
+              "sections": []
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body_at",
+              "args": {
+                "node_id": "note.md",
+                "revision": "nonesuch"
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "revision": "nonesuch",
+              "sections": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sidecar/section-ops",
+      "note": "apply_section_ops and its stale refusal",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "write_body",
+              "args": {
+                "node_id": "note.md",
+                "sections": [
+                  {
+                    "text": "alpha"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "apply_section_ops",
+              "args": {
+                "node_id": "note.md",
+                "ops": [
+                  {
+                    "op": "add",
+                    "text": "beta",
+                    "order_key": "zz"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "sections": [
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "text": "alpha",
+                  "orderKey": "5"
+                },
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "text": "beta",
+                  "orderKey": "zz"
+                }
+              ],
+              "applied": [
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "orderKey": "zz"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "apply_section_ops",
+              "args": {
+                "node_id": "note.md",
+                "ops": [
+                  {
+                    "op": "update",
+                    "section_id": "nonesuch",
+                    "text": "x"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 409,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "stale_section: section nonesuch is not part of node note.md."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "apply_section_ops",
+              "args": {
+                "node_id": "note.md",
+                "ops": [
+                  {
+                    "op": "update",
+                    "text": "x"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 500,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "apply_section_ops: op[0] (update) is missing section_id."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "apply_section_ops",
+              "args": {
+                "node_id": "note.md",
+                "ops": [
+                  {
+                    "op": "delete"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 500,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "apply_section_ops: op[0] (delete) is missing section_id."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "apply_section_ops",
+              "args": {
+                "node_id": "note.md",
+                "ops": [
+                  {
+                    "op": "reorder",
+                    "section_id": "nonesuch"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 500,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "apply_section_ops: op[0] (reorder) is missing order_key."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "apply_section_ops",
+              "args": {
+                "node_id": "note.md",
+                "ops": [
+                  {
+                    "op": "add",
+                    "text": "x"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 500,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "apply_section_ops: op[0] (add) is missing order_key."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body",
+              "args": {
+                "node_id": "note.md"
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "sections": [
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "text": "alpha",
+                  "orderKey": "5"
+                },
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "text": "beta",
+                  "orderKey": "zz"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sidecar/copy-reference",
+      "note": "path-addressed compound references",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "write_body",
+              "args": {
+                "node_id": "Brain Soup/idea.md",
+                "sections": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "copy_reference",
+              "args": {
+                "node_id": "Brain Soup/idea.md"
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "compound": "[[idea]] (Brain Soup/idea.md)",
+              "wikilink": "[[idea]]",
+              "id": "Brain Soup/idea.md",
+              "title": "idea",
+              "address_form": "path"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "copy_reference",
+              "args": {
+                "node_id": "fresh.markdown"
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "compound": "[[fresh]] (fresh.markdown)",
+              "wikilink": "[[fresh]]",
+              "id": "fresh.markdown",
+              "title": "fresh",
+              "address_form": "path"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "copy_reference",
+              "args": {
+                "node_id": "../out.md"
+              }
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "invalid_path: ../out.md escapes the served root."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "copy_reference",
+              "args": {
+                "node_id": "binary.png"
+              }
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "unsupported_file: binary.png is not a markdown body (.md/.markdown)."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sidecar/tags-and-search",
+      "note": "list_tags, list_by_tag, mentions, search over the projected tree",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "write_body",
+              "args": {
+                "node_id": "a.md",
+                "sections": [
+                  {
+                    "text": "hello #focus world"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "write_body",
+              "args": {
+                "node_id": "b.md",
+                "sections": [
+                  {
+                    "text": "#focus and #calm"
+                  }
+                ]
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "list_tags",
+              "args": {}
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "tags": [
+                {
+                  "tag": "#calm",
+                  "count": 1
+                },
+                {
+                  "tag": "#focus",
+                  "count": 2
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "list_by_tag",
+              "args": {
+                "tag": "#calm"
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "tag": "#calm",
+              "node_ids": ["b.md"]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "list_by_tag",
+              "args": {}
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "tag": "#",
+              "node_ids": []
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "mentions",
+              "args": {
+                "id": "a.md"
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "linked": [],
+              "unlinked": []
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "mentions",
+              "args": {
+                "id": " "
+              }
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: mentions needs a node id."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "mentions",
+              "args": {}
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: mentions needs a node id."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "search",
+              "args": {
+                "query": "anything"
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "hits": [],
+              "armsQueried": [],
+              "armsDark": ["fts", "semantic"]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "search",
+              "args": {
+                "query": " "
+              }
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: search needs a non-empty query."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "search",
+              "args": {}
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: search needs a non-empty query."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sidecar/verb-refusals",
+      "note": "unknown verbs, missing envelope, escaping paths",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "no_such_verb",
+              "args": {}
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "unsupported_verb: no_such_verb"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: expected {verb, args}."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": 5
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: expected {verb, args}."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body"
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "invalid_path: empty or malformed node id."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "raw_body": ""
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: expected {verb, args}."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "raw_body": "[]"
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: expected {verb, args}."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body",
+              "args": {
+                "node_id": "../escape.md"
+              }
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "invalid_path: ../escape.md escapes the served root."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body",
+              "args": {
+                "node_id": "binary.png"
+              }
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "unsupported_file: binary.png is not a markdown body (.md/.markdown)."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "write_body",
+              "args": {
+                "node_id": "/abs.md",
+                "sections": []
+              }
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "invalid_path: /abs.md escapes the served root."
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "write_body",
+              "args": {
+                "node_id": "empty.md",
+                "sections": []
+              }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 0
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/body",
+            "query": {},
+            "headers": {},
+            "body": {
+              "verb": "read_body",
+              "args": {}
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "invalid_path: empty or malformed node id."
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
