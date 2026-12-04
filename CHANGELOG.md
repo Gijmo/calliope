@@ -17,6 +17,8 @@ project adheres to [Semantic Versioning](https://semver.org).
 - **go** — Add the Go module and the instant package `572fd9ec`
 - **go** — Add the ordkey package `3df3f62f`
 - **go** — Add the chaosdial package `8414aad2`
+- **go** — Port the blob store, its GC and the census to internal/blobs `77a810a6`
+- **go** — Port the container tree, writes, reads, moves and patches to internal/tree `ca275eeb`
 
 ### Fixed
 
