@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
+## [Unreleased]
+
 ## [0.21.0] - 2026-12-04
 
 ### Added
