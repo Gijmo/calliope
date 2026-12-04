@@ -1,8 +1,6 @@
 // Command calliope-payload assembles the babychaos payload the desktop sidecar
 // boots beside its executable: the embedded Postgres binaries under pg/ and a
 // chaosstore binary built from the chaos repository.
-//
-//	calliope-payload --platform linux|windows [--out DIR] [--chaos DIR]
 package main
 
 import (
