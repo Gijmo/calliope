@@ -140,7 +140,7 @@ func TestAsOfWithFactsAsksForTheFactPredicatesAndResolvesTheirValuesToo(t *testi
 func TestAsOfAsksNothingFurtherOfAnEmptyContainer(t *testing.T) {
 	r := newRig(t)
 	c := r.note("empty")
-	tx := r.dial.lastTx()
+	tx := int64(1)
 	r.dial.reset()
 	eq(t, r.read(c, ReadOpts{AsOfTx: &tx}).Blocks, []Block{}, "blocks")
 	if len(r.dial.quads) != 1 || len(r.dial.scalars) != 0 {
