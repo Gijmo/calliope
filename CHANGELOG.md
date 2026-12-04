@@ -10,6 +10,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
+## [Unreleased]
+
+### Added
+
+- **go** — Add the Go module and the instant package `572fd9ec`
+- **go** — Add the ordkey package `3df3f62f`
+- **go** — Add the chaosdial package `8414aad2`
+
 ## [0.20.1] - 2026-12-04
 
 ### Changed
