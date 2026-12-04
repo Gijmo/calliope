@@ -19,7 +19,10 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
-const tapeDir = "../../contract/tape"
+const (
+	tapeDir      = "../../contract/tape"
+	sidecarCases = 9
+)
 
 type tapeFile struct {
 	Door  string     `json:"door"`
@@ -106,8 +109,8 @@ func loadSidecarTape(t *testing.T) tapeFile {
 	if err := json.Unmarshal(raw, &tape); err != nil {
 		t.Fatal(err)
 	}
-	if tape.Door != "sidecar" || len(tape.Cases) == 0 {
-		t.Fatalf("door %q with %d cases", tape.Door, len(tape.Cases))
+	if tape.Door != "sidecar" || len(tape.Cases) != sidecarCases {
+		t.Fatalf("door %q with %d cases, want %d", tape.Door, len(tape.Cases), sidecarCases)
 	}
 	return tape
 }

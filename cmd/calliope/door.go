@@ -105,9 +105,9 @@ func (w *refusalWriter) Write(b []byte) (int, error) {
 func (w *refusalWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // edge is what the door answers before a verb or the gate is reached: it names
-// the caller's peer on the context the witness reads, and refuses a query repo.
+// the caller's peer on the context the witness reads.
 func edge(next http.Handler) http.Handler {
-	return witness.PeerContext(refuseQueryRepo(next))
+	return witness.PeerContext(next)
 }
 
 // refuseNonObjectBody refuses a body that is valid JSON and not an object with
@@ -132,22 +132,6 @@ func refuseNonObjectBody(next http.Handler) http.Handler {
 			w.Header().Set("X-Star", Star)
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"code":"bad_args","detail":"the body is not a JSON object"}`))
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-// refuseQueryRepo refuses a repo named in a query string: repo is an
-// authorization argument, read from the path (/v1/file_revisions/repo/{repo})
-// and nowhere else.
-func refuseQueryRepo(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && r.URL.Path == "/v1/file_revisions" && r.URL.Query().Has("repo") {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("X-Star", Star)
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"code":"bad_args","detail":"repo is an authorization argument and is never read from the query string"}`))
 			return
 		}
 		next.ServeHTTP(w, r)

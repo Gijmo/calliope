@@ -117,8 +117,8 @@ var openapiAllowances = []allowance{
 		},
 	},
 	{
-		name:   "file-revisions-query-repo",
-		reason: "the door derives GET /v1/file_revisions's optional repo query parameter and its x-mcp-repo mark from the tool's optional repo property; the TypeScript door left both out. calliope refuses a query repo at its edge (contract/tape/revisions.json) so the call answers the same.",
+		name:   "door-advertises-query-repo",
+		reason: "the Go door adds the query form of file_revisions: it derives an optional repo query parameter and its x-mcp-repo mark on GET /v1/file_revisions from the tool's optional repo property, and calliope serves that form beside the /v1/file_revisions/repo/{repo} path form; the TypeScript door advertised the path form alone.",
 		apply: func(doc map[string]any) int {
 			op, ok := objects(doc["paths"])["/v1/file_revisions"]["get"].(map[string]any)
 			if !ok {

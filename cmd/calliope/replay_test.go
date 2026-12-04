@@ -31,6 +31,7 @@ import (
 )
 
 const (
+	restCases    = 72
 	tapeDir      = "../../contract/tape"
 	schemaFile   = "tape.schema.json"
 	witnessTopic = "calliope._ops.calls"
@@ -561,20 +562,52 @@ func TestContractTape(t *testing.T) {
 			t.Run(c.ID, func(t *testing.T) { replay(t, c, logs) })
 		}
 	}
-	if cases == 0 {
-		t.Fatal("the tape holds no rest case")
+	if cases != restCases {
+		t.Fatalf("the tape holds %d rest cases, want %d", cases, restCases)
 	}
 	t.Logf("replayed %d rest cases", cases)
 }
 
-// unreproducible are the recorded steps the Go door answers differently on the
-// packages it is built from, keyed by case and step. The replayer holds each to
-// the status it does answer instead of the recorded response. A bare GET /v1 is
-// redirected to /v1/ by the dedicated listener's own mux in stellar-core-go's
-// rest package, which no Options field, Wrap or PlainRoute can shadow; the
-// recorded text 404 is the TypeScript door's.
-var unreproducible = map[string]int{
-	"door.json: door/routing-refusals#16": http.StatusNotFound,
+// hold is a recorded step the Go door answers differently on the packages it is
+// built from. status is the status the step is held to; zero holds it to
+// nothing.
+type hold struct {
+	status int
+	reason string
+}
+
+// unreproducible are the held steps, keyed by case and step index.
+var unreproducible = map[string]hold{
+	"door.json: door/routing-refusals#16": {
+		status: http.StatusNotFound,
+		reason: "a bare GET /v1 is redirected to /v1/ by the dedicated listener's own mux in stellar-core-go's rest package, which no Options field, Wrap or PlainRoute can shadow; the recorded text 404 is the TypeScript door's.",
+	},
+	"revisions.json: file_revisions/reads#4": {
+		reason: "the Go door advertises the query form of file_revisions and serves it: GET /v1/file_revisions?repo=other answers 200, where the TypeScript door refused it 400 bad_args.",
+	},
+	"revisions.json: file_revisions/reads#9": {
+		reason: "the Go door advertises the query form of file_revisions and serves it: GET /v1/file_revisions?repo=vault&file_path=b.md answers 200, where the TypeScript door refused it 400 bad_args.",
+	},
+}
+
+func TestHeldStepsExist(t *testing.T) {
+	steps := map[string]*tapeStep{}
+	for _, file := range loadTapes(t) {
+		for _, c := range file.Cases {
+			for i := range c.Steps {
+				steps[fmt.Sprintf("%s#%d", c.ID, i)] = &c.Steps[i]
+			}
+		}
+	}
+	for key, h := range unreproducible {
+		step, ok := steps[key]
+		if !ok || step.Request == nil {
+			t.Errorf("hold %q names no recorded request step", key)
+		}
+		if h.reason == "" {
+			t.Errorf("hold %q gives no reason", key)
+		}
+	}
 }
 
 func replay(t *testing.T, c tapeCase, logs *logBuffer) {
@@ -596,9 +629,9 @@ func replay(t *testing.T, c tapeCase, logs *logBuffer) {
 			r.emitted.take()
 			logs.reset()
 			got := r.observe(t, step.Request)
-			if status, ok := unreproducible[fmt.Sprintf("%s#%d", c.ID, i)]; ok {
-				if got.Status != status {
-					t.Errorf("step %d answered %d, want %d", i, got.Status, status)
+			if h, ok := unreproducible[fmt.Sprintf("%s#%d", c.ID, i)]; ok {
+				if h.status != 0 && got.Status != h.status {
+					t.Errorf("step %d answered %d, want %d", i, got.Status, h.status)
 				}
 				continue
 			}
