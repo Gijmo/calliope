@@ -23,7 +23,6 @@ import {
   type ChaosOp,
 } from "../src/chaos-client.js";
 import { ChaosRest } from "../src/chaos-rest.js";
-import { MemoryBodies } from "./helpers/memory-bodies.js";
 import { recordingWitness, serveDoor } from "./rest-door.js";
 
 const ENVELOPE = "application/vnd.stellar.result+json";
@@ -121,7 +120,6 @@ async function rig() {
   );
   const { rest, base } = await serveDoor({
     witness: recordingWitness().witness,
-    client: new MemoryBodies(),
     chaos: { dial, scope: "notes" },
     containers: { blobs: new FixtureBlobStore(), dial },
   });
