@@ -20,6 +20,7 @@ project adheres to [Semantic Versioning](https://semver.org).
 - **go** — Port the blob store, its GC and the census to internal/blobs `77a810a6`
 - **go** — Port the container tree, writes, reads, moves and patches to internal/tree `ca275eeb`
 - **go** — Port the notes package and the bus to Go `d1b1bdcc`
+- **go** — Port the desktop sidecar to Go `11da5cb2`
 
 ### Fixed
 
