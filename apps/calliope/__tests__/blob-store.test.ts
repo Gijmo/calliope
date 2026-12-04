@@ -1,7 +1,6 @@
 import { execSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
-import { PgBodyClient } from "../src/pg-client.js";
 import { BlobStore } from "../src/blob-store.js";
 
 function dockerAvailable(): boolean {
@@ -54,10 +53,9 @@ describe.skipIf(!HAVE_DOCKER)("BlobStore (real postgres)", () => {
         await new Promise((r) => setTimeout(r, 500));
       }
     }
-    const schema = new PgBodyClient(pool);
-    await schema.ensureSchema();
-    await schema.ensureSchema();
     store = new BlobStore(pool);
+    await store.ensureSchema();
+    await store.ensureSchema();
   }, 120_000);
 
   afterAll(async () => {

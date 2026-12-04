@@ -12,7 +12,6 @@ import { TENANTS, tenantScope } from "../chaos-client.js";
 import type { ContainerFacet } from "../container-write.js";
 import { LocalChaosDial } from "../local-admit.js";
 import { LocalEngineStore } from "../local-store.js";
-import { PgBodyClient } from "../pg-client.js";
 import { type Engine, resolvePayload, startEngine } from "./babychaos.js";
 import type { SectionInput } from "../types.js";
 import {
@@ -261,12 +260,13 @@ function main(): void {
     });
     state.engine = engine;
     const pool = new Pool({ connectionString: engine.databaseUrl });
-    await new PgBodyClient(pool).ensureSchema();
+    const blobs = new BlobStore(pool);
+    await blobs.ensureSchema();
     const dial = new LocalChaosDial(engine.chaosUrl);
     for (const tenant of TENANTS) {
       await dial.registerGraph(tenantScope(tenant));
     }
-    const facet: ContainerFacet = { blobs: new BlobStore(pool), dial };
+    const facet: ContainerFacet = { blobs, dial };
     const store = new LocalEngineStore(root, facet, { pool });
     state.store = store;
     state.status = "ready";

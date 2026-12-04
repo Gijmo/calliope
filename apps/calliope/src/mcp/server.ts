@@ -740,8 +740,9 @@ export function createServer(
     );
   }
 
-  if (options?.focus !== undefined) {
+  if (options?.focus !== undefined && options.containers !== undefined) {
     const register = options.focus;
+    const bodies = containerBodies(options.containers);
     server.registerTool(
       "look",
       {
@@ -761,7 +762,7 @@ export function createServer(
         inputSchema: z.strictObject({}),
       },
       async () => {
-        const result = await look(client, register, await hiddenNotes());
+        const result = await look(bodies, register, await hiddenNotes());
         return {
           content: [
             {
@@ -777,7 +778,10 @@ export function createServer(
         };
       },
     );
+  }
 
+  if (options?.focus !== undefined) {
+    const register = options.focus;
     server.registerTool(
       "unpin",
       {
@@ -807,12 +811,9 @@ export function createServer(
     );
   }
 
-  if (options?.chaos !== undefined) {
+  if (options?.chaos !== undefined && options.containers !== undefined) {
     const { dial, scope } = options.chaos;
-    const bodies =
-      options.containers !== undefined
-        ? containerBodies(options.containers)
-        : client;
+    const bodies = containerBodies(options.containers);
 
     server.registerTool(
       "dissolve_note",
@@ -1079,6 +1080,10 @@ export function createServer(
         };
       },
     );
+  }
+
+  if (options?.chaos !== undefined) {
+    const { dial, scope } = options.chaos;
 
     server.registerTool(
       "create_note",

@@ -240,6 +240,9 @@ export async function prepareBackend(
 /** Async init for a {@link Backend}: bootstrap every pg-backed schema. */
 export async function initBackend(backend: Backend): Promise<void> {
   await initBodyClient(backend.client);
+  if (backend.containers?.blobs instanceof BlobStore) {
+    await backend.containers.blobs.ensureSchema();
+  }
   if (backend.documents instanceof PgDocumentStore) {
     await backend.documents.ensureSchema();
   }

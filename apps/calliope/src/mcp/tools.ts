@@ -720,7 +720,7 @@ export interface ResolvedPin extends ResolvedPointer {
  * drift.
  */
 async function resolvePointerAgainstBody(
-  client: BodyClient,
+  client: NoteBodies,
   pointer: BodyPointer,
   receivedAt: string,
 ): Promise<ResolvedPointer> {
@@ -749,7 +749,7 @@ async function resolvePointerAgainstBody(
  * blocks through the same client every other read verb uses.
  */
 export async function look(
-  client: BodyClient,
+  client: NoteBodies,
   register: FocusRegister,
   hidden: ReadonlySet<string> = new Set(),
 ): Promise<LookResult> {
