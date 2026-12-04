@@ -4,6 +4,7 @@ package desktop
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -253,4 +254,9 @@ func TestTheSidecarBootsTheBundledEngineAndServesBodies(t *testing.T) {
 	if code := <-exited; code != 0 {
 		t.Fatalf("exit = %d: %s", code, stderr.String())
 	}
+}
+
+func jsonDecode(resp *http.Response, into any) error {
+	defer resp.Body.Close()
+	return json.NewDecoder(resp.Body).Decode(into)
 }

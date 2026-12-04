@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -158,10 +157,4 @@ func newLoopback(t *testing.T, h http.HandlerFunc) string {
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return srv.URL
-}
-
-// jsonDecode decodes a response body into into and closes it.
-func jsonDecode(resp *http.Response, into any) error {
-	defer resp.Body.Close()
-	return json.NewDecoder(resp.Body).Decode(into)
 }
