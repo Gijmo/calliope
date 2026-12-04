@@ -232,7 +232,7 @@ func doorCheck(s *schema, call map[string]any) string {
 func candidates(s *schema, value map[string]any) []*schema {
 	var out []*schema
 	for _, b := range s.branches {
-		if !slices.Contains(b.types, "object") && b.hasProps == false {
+		if !slices.Contains(b.types, "object") && !b.hasProps {
 			continue
 		}
 		fits := true
