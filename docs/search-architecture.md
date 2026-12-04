@@ -12,9 +12,12 @@ fusion over whatever subset of arms answers. The desktop decomposition:
 
 | Arm | Engine | Runs | Provenance |
 | :--- | :--- | :--- | :--- |
-| `fts` | SQLite **FTS5** via `bun:sqlite`, in-process in the sidecar | always (offline included) | [Claude, verified live on bun 1.3.14] |
-| `semantic` | **small int8 encoder on a wasm ONNX runtime**, embedded in the compiled sidecar | always for search; generation needs the embedding endpoint | [Claude · Rob approved; ships in v1 — Rob reversed the deferral] |
-| `eros` | **`eros_search`** (bge-m3, hybrid + decay + engagement) | when the remote is reachable | [Fable recommended · Claude concurred; pg arm is Eros — Claude, measured] |
+| `fts` | Postgres **`tsvector`** in the engine's own database (`local-store.ts` `local_search`, a stored `to_tsvector('english', …)` column behind a gin index; `websearch_to_tsquery` + `ts_rank` + `ts_headline`) | whenever the engine's pool is up (offline included) | [Claude] |
+| `semantic` | none: **permanently dark** — `LocalEngineStore.search` always answers `armsDark: ["semantic"]`; no encoder, no ONNX runtime, no model assets ship | never | [Claude] |
+| `eros` | **`eros_search`** (bge-m3, hybrid + decay + engagement), through `eros-provider.ts` | when the remote is reachable | [Fable recommended · Claude concurred; pg arm is Eros — Claude, measured] |
+
+The blob store's own full-text index is `blobs_text_fts` (gin over
+`to_tsvector('english', text)`, `blob-store.ts`).
 
 ## The fusion — RRF as the degradation mechanism
 
@@ -42,37 +45,22 @@ Decided edge behavior [Default, plan 032]:
 
 [Claude, TURN 220] Eros stays fresh by Kafka-CQRS; the desktop's equivalent is the
 **existing fs watcher**: same role, different bus. Block grain pays the incremental
-bill — one edited block moves exactly one row, so re-indexing an edit is **one
-forward pass per edited block** (FTS5 row replace + one re-embed).
+bill — one edited note moves exactly one `local_search` row (an upsert keyed on the
+node path, with its `local_links` rows replaced), so re-indexing an edit is one
+statement pair, never a rebuild.
 
-## The spike result — wasm survives the compile
-
-**Verified 2026-08-13** (spike at `apps/calliope/spikes/wasm-compile-spike/`, removed
-2026-09-13 once recorded here — recover it with
-`git show 6e74329:apps/calliope/spikes/wasm-compile-spike/`): a `.wasm`
-asset imported `with { type: "file" }` embeds under the sidecar's exact build
-(`bun build --compile --target=bun-{linux,windows}-x64`, bun 1.3.14), reads back
-inside the single-file binary, instantiates, and executes — linux binary run to
-PASS; windows target compiled clean. **The int8 wasm-ONNX encoder stands** as the
-semantic engine. Contingency (not selected, kept recorded): **static embeddings**
-(model2vec/potion class, ~15–30 MB lookup tables, no inference runtime) if a real
-ONNX runtime's asset shape diverges from this proof at F2 build time. Model sizes
-quoted from training are **unverified** — F2 verifies against current releases
-before downloading anything [Claude].
-
-## The measurements that decided this (do not re-derive)
+## The measurements that decided the Eros arm (do not re-derive)
 
 ```
 corpus:  4,524 markdown files · 28.8 MB · ~92,800 paragraph blocks (~75 tokens each)
-         → 384-dim int8 ≈ 36 MB resident; brute-force cosine ≈ 36M MACs → tens of ms
-bun:sqlite ships working FTS5 (verified, bun 1.3.14)
-build:sidecar = bun build --compile --target=bun-{windows,linux}-x64 (verbatim)
+the pg arm IS Eros — calliope_documents is already indexed there
+         (36,432 chunks, 100% embedded)
 ```
 
 ## The prohibitions (inherited, immovable)
 
-1. **No ANN index locally.** Brute-force cosine at this corpus size; HNSW is
-   machinery for Eros's 1.3M chunks, not 92.8k. [Claude, measured]
+1. **No vector index locally.** There is no local semantic arm: the dark arm is
+   named, never filled. [Claude]
 2. **No second FTS against the remote store.** The pg arm IS Eros —
    `calliope_documents` is already indexed there (36,432 chunks, 100% embedded).
    A third FTS implementation is the programme's measured failure mode. [Claude,
@@ -80,14 +68,13 @@ build:sidecar = bun build --compile --target=bun-{windows,linux}-x64 (verbatim)
 3. **Nothing that breaks `bun build --compile`.** No Rust/tantivy in the sidecar —
    it breaks the compile target or forks the verbs into a second implementation.
    [Claude, verified]
-4. **Vector spaces never cross the seam.** Local 384-dim int8 and Eros's bge-m3
-   1024-dim are different spaces: the local index is never warmed from Eros; a
-   dissolved note is re-embedded on the other side. Consistent with local/remote
-   never syncing. [Claude]
+4. **The local index is never warmed from Eros, and the reverse.** Local and remote
+   never sync; a dissolved note is indexed on the other side by that side.
+   [Claude]
 
 ## What consumes this
 
-- **F2** implements the verb, both local arms, the fusion, and the envelope.
+- **F2** implements the verb, the local `fts` arm, the fusion, and the envelope.
 - **F3/F7** render `armsDark` — the UI *states* degraded fidelity, never hides it.
 - **F4** routes the `eros` arm at `eros_search` with a source filter.
 - Search is a **Calliope verb** — one interface, both backends, phone included;

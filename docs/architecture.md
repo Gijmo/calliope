@@ -10,7 +10,7 @@ All source is under `apps/calliope/src/`.
 | `mcp/main.ts` | stdio MCP entry for local use |
 | `mcp/server.ts` | `createServer`: registers each verb, gated by which facets the backend supplied |
 | `mcp/rest.ts`, `act-gate.ts`, `act-assertion.ts` | the REST door, and the authorship gate in front of write verbs |
-| `mcp/backend.ts` | picks the backend (`pg`, `hades`, `urania`, `fixture`) from the environment |
+| `mcp/backend.ts` | picks the backend (`pg` or `fixture`) from the environment |
 | `blob-store.ts`, `blob-census.ts` | immutable deduplicated prose blobs, and the mark-and-sweep GC |
 | `tree.ts`, `container-write.ts`, `container-read.ts`, `container-move.ts` | the tree vocabulary and the write, read and move paths |
 | `chaos-client.ts`, `direct-capture.ts` | the dial to `chaos` and `themis` (`admit`, or a direct `capture`) |
@@ -18,7 +18,6 @@ All source is under `apps/calliope/src/`.
 | `mcp/consciousness-emit.ts`, `note-projection.ts` | one event per note write on the fleet bus |
 | `eros-provider.ts` | the search provider behind `search` |
 | `local-store.ts`, `local-admit.ts`, `mcp/sidecar.ts`, `mcp/babychaos.ts` | the desktop engine: one local store, in-process admit, bundled Postgres |
-| `mcp/migrate*.ts`, `mcp/backfill-*.ts` | operator-run one-off CLIs (see [Operations](operations.md)) |
 
 ## The save path
 
@@ -53,7 +52,7 @@ Tenant scopes are `notes`, `documents`, `comments`, `governance`, `issues` and `
 ## Identity and access
 
 - ServiceAccount `calliope-sa`; the pod gets its SPIFFE identity from the CSI socket at `/run/spire/agent/public`, and `STELLAR_DB_AUTH=svid` makes each Postgres connection present the current SVID.
-- Write verbs (`create_note`, `delete_note`, `move_blocks`, `restore_note`, `set_properties`, `write_container`) are declared rob-tier `attributed`: a human caller is required. The act gate accepts a `calliope_write` act-assertion JWT (audience `calliope`, signed through the kairos JWKS, 120 s maximum life, replay-protected by `jti`) or a waypoint-verified human caller.
+- Write verbs (`create_note`, `delete_note`, `move_blocks`, `restore_note`, `set_properties`, `write_container`) are declared rob-tier `attributed`: a human caller is required. The act gate accepts a waypoint-verified `calliope_write` act assertion (the waypoint verifies the signature; the gate checks the act name and the arguments digest, and spends the `jti` once) or a waypoint-verified human caller.
 - `deploy/ouranos/contract.yaml` restricts who may call each write verb; other verbs are open.
 
 ## Design decisions visible in the code
