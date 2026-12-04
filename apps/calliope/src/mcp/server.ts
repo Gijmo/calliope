@@ -7,12 +7,7 @@ import {
   withHeartbeat,
 } from "@forge/stellar-core-ts";
 import type { RevisionStore } from "../revision-store.js";
-import {
-  copyReference,
-  isCopyReferenceError,
-  look,
-  unpin,
-} from "./tools.js";
+import { copyReference, isCopyReferenceError, look, unpin } from "./tools.js";
 import { dissolveContainer } from "../notes-sink.js";
 import { registerDeleteVerbs } from "./delete-verbs.js";
 import { registerAglaiaVerbs } from "./aglaia-verbs.js";
