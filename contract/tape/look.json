@@ -1,0 +1,320 @@
+{
+  "cases": [
+    {
+      "id": "look/focus-and-pins",
+      "note": "an empty register; a focus; drift; pins; unpin; live-clear",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "stable text",
+                  "position": "a1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "selection-change",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e1",
+            "pointer": {
+              "kind": "body",
+              "node": "0000000000000000000000000000000000000000000000000000000000000002",
+              "section": "0000000000000000000000000000000000000000000000000000000000000004",
+              "offsetFrom": 0,
+              "offsetTo": 6,
+              "text": "stable",
+              "ts": "2026-12-03T11:00:00.000Z"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "pointer-pin",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e2",
+            "pinId": "pin-1",
+            "pointer": {
+              "kind": "body",
+              "node": "0000000000000000000000000000000000000000000000000000000000000002",
+              "section": "0000000000000000000000000000000000000000000000000000000000000004",
+              "offsetFrom": 0,
+              "offsetTo": 6,
+              "text": "stable",
+              "ts": "2026-12-03T11:00:00.000Z"
+            }
+          }
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "pointer-pin",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e3",
+            "pinId": "pin-2",
+            "pointer": {
+              "kind": "body",
+              "node": "0000000000000000000000000000000000000000000000000000000000000002",
+              "section": "0000000000000000000000000000000000000000000000000000000000000004",
+              "offsetFrom": 0,
+              "offsetTo": 10,
+              "text": "gone words",
+              "ts": "2026-12-03T11:00:00.000Z"
+            }
+          }
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "pointer-pin",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e4",
+            "pinId": "pin-3",
+            "pointer": {
+              "kind": "body",
+              "node": "0000000000000000000000000000000000000000000000000000000000000002",
+              "section": "000000000000000000000000000000000000000000000000000000000000004d",
+              "offsetFrom": 0,
+              "offsetTo": 1,
+              "text": "x",
+              "ts": "2026-12-03T11:00:00.000Z"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/unpin",
+            "query": {},
+            "headers": {},
+            "body": {
+              "pin_id": "pin-1"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/unpin",
+            "query": {},
+            "headers": {},
+            "body": {
+              "pin_id": "pin-1"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/unpin",
+            "query": {},
+            "headers": {},
+            "body": {
+              "pin_id": ""
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/unpin",
+            "query": {},
+            "headers": {},
+            "body": {}
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/unpin",
+            "query": {},
+            "headers": {},
+            "body": {
+              "pin_id": "pin-2",
+              "extra": 1
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "pointer-live-clear",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e5"
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {
+              "x": "1"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {},
+            "body": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "look/suppressed-note-hidden",
+      "note": "a suppressed note's focus and pins leave look",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "stable text",
+                  "position": "a1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "selection-change",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e1",
+            "pointer": {
+              "kind": "body",
+              "node": "0000000000000000000000000000000000000000000000000000000000000002",
+              "section": "0000000000000000000000000000000000000000000000000000000000000004",
+              "offsetFrom": 0,
+              "offsetTo": 6,
+              "text": "stable",
+              "ts": "2026-12-03T11:00:00.000Z"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          }
+        }
+      ]
+    }
+  ]
+}

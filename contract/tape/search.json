@@ -1,0 +1,106 @@
+{
+  "cases": [
+    {
+      "id": "search/dark",
+      "note": "no provider on the fixture backend: honest darkness, never an error",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "hello"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "hello",
+              "scope": "Brain Soup",
+              "k": "5"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "hello",
+              "k": "0"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "hello",
+              "k": "101"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "hello",
+              "k": "1.5"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": ""
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "x",
+              "bogus": "1"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/search",
+            "query": {},
+            "headers": {},
+            "body": {
+              "query": "x"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,180 @@
+{
+  "cases": [
+    {
+      "id": "tags/empty",
+      "note": "no tag has been written",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "nothing"
+            },
+            "headers": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "tags/explicit-and-inline",
+      "note": "explicit tags, inline tags reconciled on a write, normalisation",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha",
+              "tags": ["Topic", "#other/"]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000004",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "text with #inline and #Topic",
+                  "position": "a1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "#TOPIC"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "inline"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000004",
+              "ops": [
+                {
+                  "op": "update",
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000006",
+                  "oldBlobId": "2",
+                  "text": "no tags now"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": ""
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "t",
+              "include_suppressed": "maybe"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {
+              "x": "1"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {},
+            "body": {}
+          }
+        }
+      ]
+    }
+  ]
+}

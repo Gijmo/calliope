@@ -1,0 +1,1933 @@
+{
+  "cases": [
+    {
+      "id": "create_note/mint-and-reuse",
+      "note": "mint, reuse on the title, parent, type",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha",
+              "tags": ["x"]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta",
+              "parent": "0000000000000000000000000000000000000000000000000000000000000002"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Gamma",
+              "type": "Law"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/read_container",
+            "query": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "create_note/refusals",
+      "note": "bad_args from the verb and from the input schema",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "   "
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": ""
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Delta",
+              "parent": "0000000000000000000000000000000000000000000000000000000000000063"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Delta",
+              "parent": "nothex"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Delta",
+              "tags": ["#ff00ff"]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Delta",
+              "tags": [" "]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Delta",
+              "type": "1bad"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Delta",
+              "bogus": 1
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {}
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": 5
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "x"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "create_note/suppressed-exists",
+      "note": "a suppressed title is not minted twice",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "dissolve_note/generations",
+      "note": "dissolve: created, noop, superseding generation, then materialize",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/dissolve_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "source_path": "Brain Soup/idea.md",
+              "blocks": [
+                {
+                  "text": "alpha #focus"
+                },
+                {
+                  "text": "beta"
+                }
+              ],
+              "title": "Idea",
+              "schema_type": "Note",
+              "mtime": "2026-01-02T03:04:05-05:00"
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/dissolve_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "source_path": "Brain Soup/idea.md",
+              "blocks": [
+                {
+                  "text": "alpha #focus"
+                },
+                {
+                  "text": "beta"
+                }
+              ],
+              "title": "Idea",
+              "schema_type": "Note",
+              "mtime": "2026-01-02T03:04:05-05:00"
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/dissolve_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "source_path": "Brain Soup/idea.md",
+              "blocks": [
+                {
+                  "text": "alpha changed #focus"
+                }
+              ],
+              "title": "Idea"
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/materialize_note",
+            "query": {
+              "source_path": "Brain Soup/idea.md"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/export_note",
+            "query": {
+              "source_path": "Brain Soup/idea.md"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "focus"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/dissolve_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "source_path": "",
+              "blocks": []
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/dissolve_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "source_path": "x.md"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/dissolve_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "source_path": "x.md",
+              "blocks": [
+                {
+                  "text": "a",
+                  "extra": 1
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "export_note/exports",
+      "note": "export by id and by path; each miss; no handle",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "hello",
+                  "position": "a1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/export_note",
+            "query": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/export_note",
+            "query": {
+              "source_path": "Alpha"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/export_note",
+            "query": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000063"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/export_note",
+            "query": {
+              "source_path": "nothing"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/export_note",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/export_note",
+            "query": {
+              "container_id": ""
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/export_note",
+            "query": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "source_path": "Alpha"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/export_note",
+            "query": {
+              "bogus": "1"
+            },
+            "headers": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "materialize_note/materializes",
+      "note": "materialize by id and by path; each miss; no handle",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha",
+              "tags": ["Seed"]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "hello",
+                  "position": "a1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/materialize_note",
+            "query": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/materialize_note",
+            "query": {
+              "source_path": "Alpha"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/materialize_note",
+            "query": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000063"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/materialize_note",
+            "query": {
+              "source_path": "nothing"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/materialize_note",
+            "query": {},
+            "headers": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "copy_reference/references",
+      "note": "the compound reference and its miss",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/copy_reference",
+            "query": {
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/copy_reference",
+            "query": {
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000063"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/copy_reference",
+            "query": {
+              "node_id": "anything"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/copy_reference",
+            "query": {},
+            "headers": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "set_properties/sets",
+      "note": "values, retraction, tags, frontmatter; set is idempotent",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "status",
+                  "values": [
+                    {
+                      "literal": "open"
+                    }
+                  ]
+                },
+                {
+                  "predicate": "related",
+                  "values": [
+                    {
+                      "node": "0000000000000000000000000000000000000000000000000000000000000004"
+                    }
+                  ]
+                }
+              ],
+              "tags": ["Topic"],
+              "frontmatter": "status: open"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "status",
+                  "values": [
+                    {
+                      "literal": "open"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/read_container",
+            "query": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/materialize_note",
+            "query": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "status",
+                  "values": [
+                    {
+                      "literal": "open"
+                    }
+                  ]
+                }
+              ],
+              "retract": true
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "status",
+                  "values": [
+                    {
+                      "literal": "closed"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "status",
+                  "values": []
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "set_properties/refusals",
+      "note": "not_a_note, bad_args and the input schema",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000001",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [
+                    {
+                      "literal": "v"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000063",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [
+                    {
+                      "literal": "v"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000003",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [
+                    {
+                      "literal": "v"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": " p",
+                  "values": [
+                    {
+                      "literal": "v"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "hasName",
+                  "values": [
+                    {
+                      "literal": "v"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [
+                    {
+                      "literal": ""
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [
+                    {
+                      "node": "0000000000000000000000000000000000000000000000000000000000000063"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [
+                    {
+                      "literal": "v",
+                      "node": "0000000000000000000000000000000000000000000000000000000000000002"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [{}]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [
+                    {
+                      "node": "nothex"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "nothex"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {}
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "tags": ["#ff00ff"]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete_note/suppress",
+      "note": "dry run by default, live suppress, already suppressed, hidden from listings, restore",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha",
+              "tags": ["t"]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "dry_run": true
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "t"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002",
+                "0000000000000000000000000000000000000000000000000000000000000063"
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "t"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "t",
+              "include_suppressed": "true"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/read_container",
+            "query": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002",
+                "0000000000000000000000000000000000000000000000000000000000000004",
+                "0000000000000000000000000000000000000000000000000000000000000063"
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "t"
+            },
+            "headers": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete_note/purge",
+      "note": "purge dry and live; a purged note answers not_found and cannot be restored",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha",
+              "tags": ["t"]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "body",
+                  "position": "a1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "purge": true
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "purge": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "purge": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/read_container",
+            "query": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete_note/refusals",
+      "note": "children, non-notes, shape and the door's dangerous-argument rule",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta",
+              "parent": "0000000000000000000000000000000000000000000000000000000000000002"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002",
+                "0000000000000000000000000000000000000000000000000000000000000004"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000003"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000001"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002",
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": []
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": ["nothex"]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "dry_run": false
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "dry_run": true
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "purge": true,
+              "placements": "other"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "bogus": 1
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {}
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000064",
+                "0000000000000000000000000000000000000000000000000000000000000065",
+                "0000000000000000000000000000000000000000000000000000000000000066",
+                "0000000000000000000000000000000000000000000000000000000000000067",
+                "0000000000000000000000000000000000000000000000000000000000000068",
+                "0000000000000000000000000000000000000000000000000000000000000069",
+                "000000000000000000000000000000000000000000000000000000000000006a",
+                "000000000000000000000000000000000000000000000000000000000000006b",
+                "000000000000000000000000000000000000000000000000000000000000006c",
+                "000000000000000000000000000000000000000000000000000000000000006d",
+                "000000000000000000000000000000000000000000000000000000000000006e",
+                "000000000000000000000000000000000000000000000000000000000000006f",
+                "0000000000000000000000000000000000000000000000000000000000000070",
+                "0000000000000000000000000000000000000000000000000000000000000071",
+                "0000000000000000000000000000000000000000000000000000000000000072",
+                "0000000000000000000000000000000000000000000000000000000000000073",
+                "0000000000000000000000000000000000000000000000000000000000000074",
+                "0000000000000000000000000000000000000000000000000000000000000075",
+                "0000000000000000000000000000000000000000000000000000000000000076",
+                "0000000000000000000000000000000000000000000000000000000000000077",
+                "0000000000000000000000000000000000000000000000000000000000000078",
+                "0000000000000000000000000000000000000000000000000000000000000079",
+                "000000000000000000000000000000000000000000000000000000000000007a",
+                "000000000000000000000000000000000000000000000000000000000000007b",
+                "000000000000000000000000000000000000000000000000000000000000007c",
+                "000000000000000000000000000000000000000000000000000000000000007d",
+                "000000000000000000000000000000000000000000000000000000000000007e",
+                "000000000000000000000000000000000000000000000000000000000000007f",
+                "0000000000000000000000000000000000000000000000000000000000000080",
+                "0000000000000000000000000000000000000000000000000000000000000081",
+                "0000000000000000000000000000000000000000000000000000000000000082",
+                "0000000000000000000000000000000000000000000000000000000000000083",
+                "0000000000000000000000000000000000000000000000000000000000000084",
+                "0000000000000000000000000000000000000000000000000000000000000085",
+                "0000000000000000000000000000000000000000000000000000000000000086",
+                "0000000000000000000000000000000000000000000000000000000000000087",
+                "0000000000000000000000000000000000000000000000000000000000000088",
+                "0000000000000000000000000000000000000000000000000000000000000089",
+                "000000000000000000000000000000000000000000000000000000000000008a",
+                "000000000000000000000000000000000000000000000000000000000000008b",
+                "000000000000000000000000000000000000000000000000000000000000008c",
+                "000000000000000000000000000000000000000000000000000000000000008d",
+                "000000000000000000000000000000000000000000000000000000000000008e",
+                "000000000000000000000000000000000000000000000000000000000000008f",
+                "0000000000000000000000000000000000000000000000000000000000000090",
+                "0000000000000000000000000000000000000000000000000000000000000091",
+                "0000000000000000000000000000000000000000000000000000000000000092",
+                "0000000000000000000000000000000000000000000000000000000000000093",
+                "0000000000000000000000000000000000000000000000000000000000000094",
+                "0000000000000000000000000000000000000000000000000000000000000095",
+                "0000000000000000000000000000000000000000000000000000000000000096",
+                "0000000000000000000000000000000000000000000000000000000000000097",
+                "0000000000000000000000000000000000000000000000000000000000000098",
+                "0000000000000000000000000000000000000000000000000000000000000099",
+                "000000000000000000000000000000000000000000000000000000000000009a",
+                "000000000000000000000000000000000000000000000000000000000000009b",
+                "000000000000000000000000000000000000000000000000000000000000009c",
+                "000000000000000000000000000000000000000000000000000000000000009d",
+                "000000000000000000000000000000000000000000000000000000000000009e",
+                "000000000000000000000000000000000000000000000000000000000000009f",
+                "00000000000000000000000000000000000000000000000000000000000000a0",
+                "00000000000000000000000000000000000000000000000000000000000000a1",
+                "00000000000000000000000000000000000000000000000000000000000000a2",
+                "00000000000000000000000000000000000000000000000000000000000000a3",
+                "00000000000000000000000000000000000000000000000000000000000000a4",
+                "00000000000000000000000000000000000000000000000000000000000000a5",
+                "00000000000000000000000000000000000000000000000000000000000000a6",
+                "00000000000000000000000000000000000000000000000000000000000000a7",
+                "00000000000000000000000000000000000000000000000000000000000000a8",
+                "00000000000000000000000000000000000000000000000000000000000000a9",
+                "00000000000000000000000000000000000000000000000000000000000000aa",
+                "00000000000000000000000000000000000000000000000000000000000000ab",
+                "00000000000000000000000000000000000000000000000000000000000000ac",
+                "00000000000000000000000000000000000000000000000000000000000000ad",
+                "00000000000000000000000000000000000000000000000000000000000000ae",
+                "00000000000000000000000000000000000000000000000000000000000000af",
+                "00000000000000000000000000000000000000000000000000000000000000b0",
+                "00000000000000000000000000000000000000000000000000000000000000b1",
+                "00000000000000000000000000000000000000000000000000000000000000b2",
+                "00000000000000000000000000000000000000000000000000000000000000b3",
+                "00000000000000000000000000000000000000000000000000000000000000b4",
+                "00000000000000000000000000000000000000000000000000000000000000b5",
+                "00000000000000000000000000000000000000000000000000000000000000b6",
+                "00000000000000000000000000000000000000000000000000000000000000b7",
+                "00000000000000000000000000000000000000000000000000000000000000b8",
+                "00000000000000000000000000000000000000000000000000000000000000b9",
+                "00000000000000000000000000000000000000000000000000000000000000ba",
+                "00000000000000000000000000000000000000000000000000000000000000bb",
+                "00000000000000000000000000000000000000000000000000000000000000bc",
+                "00000000000000000000000000000000000000000000000000000000000000bd",
+                "00000000000000000000000000000000000000000000000000000000000000be",
+                "00000000000000000000000000000000000000000000000000000000000000bf",
+                "00000000000000000000000000000000000000000000000000000000000000c0",
+                "00000000000000000000000000000000000000000000000000000000000000c1",
+                "00000000000000000000000000000000000000000000000000000000000000c2",
+                "00000000000000000000000000000000000000000000000000000000000000c3",
+                "00000000000000000000000000000000000000000000000000000000000000c4",
+                "00000000000000000000000000000000000000000000000000000000000000c5",
+                "00000000000000000000000000000000000000000000000000000000000000c6",
+                "00000000000000000000000000000000000000000000000000000000000000c7",
+                "00000000000000000000000000000000000000000000000000000000000000c8"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete_note/placements",
+      "note": "purge refuses a note whose block is placed elsewhere unless orphaned",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000004",
+              "ops": [
+                {
+                  "op": "add",
+                  "ref": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "position": "a1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "purge": true
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "purge": true,
+              "placements": "orphan"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/read_container",
+            "query": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000004"
+            },
+            "headers": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "restore_note/refusals",
+      "note": "restore's shape and non-note refusals",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": []
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": ["nothex"]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000003"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002",
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {}
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "dry_run": false
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {}
+          }
+        }
+      ]
+    }
+  ]
+}

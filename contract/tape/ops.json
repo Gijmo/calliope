@@ -1,0 +1,93 @@
+{
+  "cases": [
+    {
+      "id": "ops/async-poll-cancel",
+      "note": "Prefer: respond-async answers 202 with an op; the op is polled and cancelled by id",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {
+              "Prefer": "respond-async"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/_ops/<<op>>",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/_ops/<<op>>",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/_ops/<<op>>",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/_ops/<<op>>",
+            "query": {},
+            "headers": {},
+            "body": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "ops/unknown",
+      "note": "an op id that never existed",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/_ops/nonesuch",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/_ops/nonesuch",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/_ops/",
+            "query": {},
+            "headers": {}
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/_ops/a/b",
+            "query": {},
+            "headers": {}
+          }
+        }
+      ]
+    }
+  ]
+}
