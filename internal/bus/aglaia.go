@@ -87,7 +87,6 @@ func withSpelledTS(value, raw []byte) []byte {
 		return value
 	}
 	fields["ts"] = sent.TS
-	// every member decoded from valid JSON, so the document marshals.
 	out, _ := json.Marshal(fields)
 	return out
 }
