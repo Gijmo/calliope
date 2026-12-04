@@ -113,8 +113,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 function render(v: unknown): string {
-  const text: string | undefined = JSON.stringify(v);
-  return text ?? "undefined";
+  return v === undefined ? "undefined" : JSON.stringify(v);
 }
 
 function mismatch(want: unknown, got: unknown, at: string): string[] {
