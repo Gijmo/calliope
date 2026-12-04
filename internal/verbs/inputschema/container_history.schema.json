@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "container": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The container node's 64-hex token."
+    }
+  },
+  "required": [
+    "container"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,160 @@
+package tree
+
+import (
+	"context"
+	"fmt"
+	"strings"
+)
+
+// Replacement is one literal replacement.
+type Replacement struct {
+	Find    string `json:"find"`
+	Replace string `json:"replace"`
+	// ExpectedCount is the occurrences of Find the batch requires, summed over
+	// the targets.
+	ExpectedCount int `json:"expected_count"`
+}
+
+// PatchInput is a literal find-and-replace inside a container's blocks.
+type PatchInput struct {
+	Container string `json:"container"`
+	// Slot is one slot's 64-hex token; empty is every block of the container.
+	Slot         string        `json:"slot,omitempty"`
+	Replacements []Replacement `json:"replacements"`
+}
+
+// PatchResult is a landed patch.
+type PatchResult struct {
+	Container string `json:"container"`
+	// Noop is true when the replacements left every block byte-identical.
+	Noop bool `json:"noop"`
+	// Tx is the graph transaction the save landed as: nil on a noop, or when
+	// the gate answered none.
+	Tx     *int64       `json:"tx,omitempty"`
+	Counts []PatchCount `json:"counts"`
+	// SlotsChanged is the slots whose text changed, in position order.
+	SlotsChanged []string `json:"slots_changed"`
+}
+
+// CountLiteral is the non-overlapping literal occurrences of find in text.
+func CountLiteral(text, find string) int { return strings.Count(text, find) }
+
+// PatchTarget is a block the batch targets: one that has prose, and so a blob.
+type PatchTarget struct {
+	Slot   string
+	BlobID string
+	Text   string
+}
+
+// PatchChange is a target the batch changed, with the text it read.
+type PatchChange struct {
+	PatchTarget
+	From string
+}
+
+// PatchPlan is the planned texts: the new text for each block the batch
+// changed.
+type PatchPlan struct {
+	Counts  []PatchCount
+	Changed []PatchChange
+}
+
+// asTarget narrows a block to a target; a dangling block yields none.
+func asTarget(b Block) []PatchTarget {
+	if b.Text == nil || b.BlobID == nil {
+		return nil
+	}
+	return []PatchTarget{{Slot: b.Slot, BlobID: *b.BlobID, Text: *b.Text}}
+}
+
+// PlanPatch applies the replacements to the targeted blocks in memory. It is
+// pure: no reads and no writes. Every replacement runs, so a refusal reports
+// the full tally, and the plan is refused with a *PatchError when any tally
+// misses its expected count. slot, when not empty, names the one block to
+// patch.
+func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPlan, *PatchError) {
+	for i, r := range replacements {
+		if r.Find == "" {
+			return PatchPlan{}, &PatchError{Code: PatchBadArgs, Detail: fmt.Sprintf("replacement %d has an empty find", i)}
+		}
+	}
+	if len(blocks) == 0 {
+		return PatchPlan{}, &PatchError{Code: PatchEmptyContainer, Detail: "the container has no blocks"}
+	}
+	var targets []PatchTarget
+	if slot == "" {
+		for _, b := range blocks {
+			targets = append(targets, asTarget(b)...)
+		}
+	} else {
+		hit := -1
+		for i, b := range blocks {
+			if b.Slot == slot {
+				hit = i
+				break
+			}
+		}
+		if hit < 0 {
+			return PatchPlan{}, &PatchError{Code: PatchBadArgs, Detail: slot + " is not in the container"}
+		}
+		if targets = asTarget(blocks[hit]); len(targets) == 0 {
+			return PatchPlan{}, &PatchError{Code: PatchDanglingSlot, Detail: slot + " names an absent blob; there is no text to patch"}
+		}
+	}
+
+	working := make([]PatchChange, len(targets))
+	for i, t := range targets {
+		working[i] = PatchChange{PatchTarget: t, From: t.Text}
+	}
+	counts := make([]PatchCount, 0, len(replacements))
+	for _, r := range replacements {
+		found := 0
+		for i := range working {
+			found += CountLiteral(working[i].Text, r.Find)
+			working[i].Text = strings.ReplaceAll(working[i].Text, r.Find, r.Replace)
+		}
+		counts = append(counts, PatchCount{Expected: r.ExpectedCount, Found: found})
+	}
+	misses := []string{}
+	for i, c := range counts {
+		if c.Found != c.Expected {
+			misses = append(misses, fmt.Sprintf("replacement %d: expected %d, found %d", i, c.Expected, c.Found))
+		}
+	}
+	if len(misses) > 0 {
+		return PatchPlan{}, &PatchError{Code: PatchCountMismatch, Detail: strings.Join(misses, "; "), Counts: counts}
+	}
+	changed := []PatchChange{}
+	for _, w := range working {
+		if w.Text != w.From {
+			changed = append(changed, w)
+		}
+	}
+	return PatchPlan{Counts: counts, Changed: changed}, nil
+}
+
+// PatchContainer reads, plans and saves. The save is one WriteContainer call:
+// one admit batch of update ops, each repointing its slot from the blob it was
+// read at to the patched text's blob. A refusal of the plan is a *PatchError,
+// and a refused batch answers the gate's error, as a save does.
+func PatchContainer(ctx context.Context, facet *Facet, input PatchInput, tenant string) (PatchResult, error) {
+	read, err := ReadContainer(ctx, facet, input.Container, ReadOpts{})
+	if err != nil {
+		return PatchResult{}, err
+	}
+	plan, refusal := PlanPatch(read.Blocks, input.Slot, input.Replacements)
+	if refusal != nil {
+		return PatchResult{}, refusal
+	}
+	ops := make([]Op, 0, len(plan.Changed))
+	slots := make([]string, 0, len(plan.Changed))
+	for _, c := range plan.Changed {
+		ops = append(ops, Op{Kind: KindUpdate, Slot: c.Slot, OldBlobID: c.BlobID, Text: c.Text})
+		slots = append(slots, c.Slot)
+	}
+	res, err := WriteContainer(ctx, facet, input.Container, ops, tenant)
+	if err != nil {
+		return PatchResult{}, err
+	}
+	return PatchResult{Container: input.Container, Noop: res.Noop, Tx: res.Tx, Counts: plan.Counts, SlotsChanged: slots}, nil
+}

@@ -10,7 +10,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
-## [Unreleased]
+## [0.21.0] - 2026-12-04
+
+### Added
+
+- **go** — Add the Go module and the instant package `572fd9ec`
+- **go** — Add the ordkey package `3df3f62f`
+- **go** — Add the chaosdial package `8414aad2`
+- **go** — Port the blob store, its GC and the census to internal/blobs `77a810a6`
+- **go** — Port the container tree, writes, reads, moves and patches to internal/tree `ca275eeb`
+- **go** — Port the notes package and the bus to Go `d1b1bdcc`
+- **go** — Serve calliope's verbs on the REST door in Go `cf781807`
+- **go** — Port the desktop sidecar to Go `11da5cb2`
+
+### Changed
+
+- **verbs** — Drop the empty-arguments default the SDK never reaches `a8ff22fe`
+- **BREAKING** Port calliope to Go in place `ad210b2d`
+- **door** — Use the healthcheck package for liveness `a21cc34d`
+
+### Fixed
+
+- **go** — Cover the foundation's error paths and mend ordkey.Between `d1a4687a`
+- **verbs** — Drop a comparison to a bool constant `dddbc538`
+- **verbs** — Name no path when no rule is broken `e8f834bf`
+- **calliope** — Keep violation order, settle ops, refuse a query repo `e44d42d5`
+- **calliope** — Reproduce the tape's discriminator, ts, body and probe wire forms `3b9df4e4`
+- **calliope** — Let the act gate judge a body before the body check does `00cccbe2`
+- **calliope** — Hold openapi.json to the served document by meaning, answer a bare /v1 with the plain 404 `c3ecbaa2`
+- **verbs** — Replay the tape's recorded telemetry fault; keep GET /v1 a named hold `ab89592e`
+- **door** — Serve file_revisions with repo in the query `2b9fe138`
 
 ## [0.20.1] - 2026-12-04
 

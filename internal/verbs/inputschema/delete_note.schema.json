@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "ids": {
+      "minItems": 1,
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A Note node token."
+      },
+      "uniqueItems": true,
+      "description": "Note node tokens, each once."
+    },
+    "dry_run": {
+      "description": "Default true. false writes.",
+      "type": "boolean"
+    },
+    "purge": {
+      "description": "Default false (suppress). true retracts every fact; restore cannot undo it.",
+      "type": "boolean"
+    },
+    "placements": {
+      "description": "Purge only: a note whose blocks are placed by slots outside the call is purged anyway, those placements left dangling (each keeps its ref). Absent, such a note refuses has_placements.",
+      "type": "string",
+      "const": "orphan"
+    }
+  },
+  "required": [
+    "ids"
+  ],
+  "additionalProperties": false
+}

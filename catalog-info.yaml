@@ -14,7 +14,7 @@ metadata:
     forge.notusmi.com/openapi: "http://calliope.prime.svc.cluster.local:8207/openapi.json"
     forge.notusmi.com/verb-prefix: "calliope"
   tags:
-    - "typescript"
+    - "go"
 spec:
   type: "service"
   lifecycle: "production"

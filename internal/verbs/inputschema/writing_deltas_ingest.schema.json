@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "events": {
+      "minItems": 1,
+      "maxItems": 500,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number",
+            "integer",
+            "boolean",
+            "object",
+            "array",
+            "null"
+          ],
+          "description": "One field of the event, as theia minted it."
+        },
+        "description": "One writing-delta event (eventId, nodeId, ts, type, v required by the topic's contract)."
+      },
+      "description": "The batch, 1 to 500 events."
+    }
+  },
+  "required": [
+    "events"
+  ],
+  "additionalProperties": false
+}

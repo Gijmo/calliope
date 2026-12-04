@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "pin_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The pin to remove."
+    }
+  },
+  "required": [
+    "pin_id"
+  ],
+  "additionalProperties": false
+}

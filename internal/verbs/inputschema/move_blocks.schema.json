@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The source container's 64-hex token."
+    },
+    "to": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The destination container's 64-hex token."
+    },
+    "slots": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A member slot's 64-hex token."
+      },
+      "description": "The slot tokens to move (members of from)."
+    },
+    "position": {
+      "description": "Default \"end\". \"start\", or a 64-hex slot token in `to` to land after.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "end",
+            "start"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      ],
+      "type": "string"
+    },
+    "tenant": {
+      "description": "Default: notes.",
+      "type": "string",
+      "enum": [
+        "notes",
+        "documents",
+        "comments",
+        "governance",
+        "issues",
+        "threads"
+      ]
+    }
+  },
+  "required": [
+    "from",
+    "to",
+    "slots"
+  ],
+  "additionalProperties": false
+}

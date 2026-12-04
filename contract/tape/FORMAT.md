@@ -3,7 +3,8 @@
 The tape is the frozen wire contract of calliope's TypeScript build, recorded
 from that build on its `fixture` backend. A replayer (the Go build's gate) must
 follow every rule below; the schema in `tape.schema.json` states the shape.
-The TypeScript replayer is `apps/calliope/__tests__/contract-tape.test.ts`.
+The Go replayers are `cmd/calliope/replay_test.go` (the rest door) and
+`internal/desktop/tape_test.go` (the sidecar door).
 Every tape file in this directory except `tape.schema.json` is loaded. One test
 per case id.
 

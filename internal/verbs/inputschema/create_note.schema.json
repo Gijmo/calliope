@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The note's title — its graph name AND idempotency key."
+    },
+    "parent": {
+      "description": "Parent node token; omitted, the note parents to the ensured 'Notes' root.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "tags": {
+      "description": "Explicit tags (e.g. folder-derived) — validated here, written as hasTag edges by C9.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "One tag."
+      }
+    },
+    "type": {
+      "default": "Note",
+      "description": "The hasType edge; the node kind stays Note.",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+    }
+  },
+  "required": [
+    "title"
+  ],
+  "additionalProperties": false
+}

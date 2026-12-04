@@ -12,14 +12,18 @@ fusion over whatever subset of arms answers. The desktop decomposition:
 
 | Arm | Engine | Runs | Provenance |
 | :--- | :--- | :--- | :--- |
-| `fts` | Postgres **`tsvector`** in the engine's own database (`local-store.ts` `local_search`, a stored `to_tsvector('english', …)` column behind a gin index; `websearch_to_tsquery` + `ts_rank` + `ts_headline`) | whenever the engine's pool is up (offline included) | [Claude] |
-| `semantic` | none: **permanently dark** — `LocalEngineStore.search` always answers `armsDark: ["semantic"]`; no encoder, no ONNX runtime, no model assets ship | never | [Claude] |
-| `eros` | **`eros_search`** (bge-m3, hybrid + decay + engagement), through `eros-provider.ts` | when the remote is reachable | [Fable recommended · Claude concurred; pg arm is Eros — Claude, measured] |
+| `fts` | Postgres **`tsvector`** in the engine's own database (`internal/desktop/search.go` `local_search`, a stored `to_tsvector('english', …)` column behind a gin index; `websearch_to_tsquery` + `ts_rank` + `ts_headline`) | whenever the engine's pool is up (offline included) | [Claude] |
+| `semantic` | none: **permanently dark** — `desktop.Store.Search` always answers `armsDark: ["semantic"]`; no encoder, no ONNX runtime, no model assets ship | never | [Claude] |
+| `eros` | **`eros_search`** (bge-m3, hybrid + decay + engagement), through `bus.ErosSearchProvider` (`internal/bus/eros.go`) | when the remote is reachable | [Fable recommended · Claude concurred; pg arm is Eros — Claude, measured] |
 
 The blob store's own full-text index is `blobs_text_fts` (gin over
-`to_tsvector('english', text)`, `blob-store.ts`).
+`to_tsvector('english', text)`, `internal/blobs/schema.go`).
+
+The search types (`SearchHit`, `SearchResponse`, `SearchProvider`, `Mention`) live in the leaf package `internal/search`, so the sidecar binary links them without linking the Kafka client that `internal/bus` carries.
 
 ## The fusion — RRF as the degradation mechanism
+
+The Go port ports no rank fusion: the server's `search` verb calls one `search.SearchProvider` (Eros), and the desktop store answers its `fts` arm alone, so fusion over one list is the identity. The envelope below is what both return.
 
 [Claude] Reciprocal-rank fusion over N ranked lists. Its load-bearing property:
 **RRF over one list is that list** — rank order passes through unchanged. Degraded
@@ -65,9 +69,9 @@ the pg arm IS Eros — calliope_documents is already indexed there
    `calliope_documents` is already indexed there (36,432 chunks, 100% embedded).
    A third FTS implementation is the programme's measured failure mode. [Claude,
    measured; supersedes Fable Wave 1.1]
-3. **Nothing that breaks `bun build --compile`.** No Rust/tantivy in the sidecar —
-   it breaks the compile target or forks the verbs into a second implementation.
-   [Claude, verified]
+3. **Nothing that breaks the sidecar's cross-compile.** The sidecar is the same Go
+   code built with `GOOS=windows GOARCH=amd64`; no Rust/tantivy, which would
+   break the target or fork the verbs into a second implementation. [Claude, verified]
 4. **The local index is never warmed from Eros, and the reverse.** Local and remote
    never sync; a dissolved note is indexed on the other side by that side.
    [Claude]

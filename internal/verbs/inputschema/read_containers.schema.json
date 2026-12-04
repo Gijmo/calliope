@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "containers": {
+      "minItems": 1,
+      "maxItems": 500,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?:[0-9a-f]{64}|(?:styx:\\/\\/)?[a-z]{3,6}-[a-z]{3,6}-[a-z]{3,6})$",
+        "description": "A container node's 64-hex token, or its styx address (bare or styx://)."
+      },
+      "description": "Container tokens or styx addresses (1 to 500). Each answer echoes the ref as sent; an address naming no node is listed in missing."
+    },
+    "texts": {
+      "default": true,
+      "description": "Fetch each block's prose; false answers text null.",
+      "type": "boolean"
+    },
+    "facts": {
+      "default": false,
+      "description": "Also answer each block's slot facts, each with its form (node or literal).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "containers"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,290 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "container": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The container node's 64-hex token."
+    },
+    "ops": {
+      "description": "The op batch, in apply order; this or replacements.",
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "add",
+                "description": "Add a block: send text (a new blob) OR ref (a placement of an existing block), exactly one."
+              },
+              "text": {
+                "description": "The new block's prose.",
+                "type": "string"
+              },
+              "ref": {
+                "description": "Place an existing block instead of new text: the origin slot's 64-hex token. Reads resolve through it; an edit through the placement rewrites the origin, so every placement changes. The origin must hold content (not_found otherwise; a placement is refused bad_args: no chains). Cross-tenant refuses cross_tenant_placement (placement-policy.ts). No facts.",
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "position": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Fractional order key (bytewise order; client-minted)."
+              },
+              "facts": {
+                "description": "Facts written on the slot in the SAME batch. On update only contentHash (replaced), quotes, links and authored (added) are allowed.",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "predicate": {
+                      "type": "string",
+                      "description": "Closed set (authoredBy, writtenIn, fromCheckpoint, quotes, links, writtenAt, authorKind, contentHash, signedAs, inSeat, authored, legacyId, spanFrom, spanTo, turnsDigest), checked server-side: anything else refuses bad_args. Node-valued (authoredBy, writtenIn, fromCheckpoint, quotes, links, authored) take node OR literal (quotes: a JSON-object string with session_uuid, seq, ts, sha is checked); writtenAt (instant), authorKind, signedAs, inSeat, legacyId (digits), contentHash take a literal. quotes, links and authored repeat; a read answers them sorted by value, not in write order (put an ordinal in the literal to keep one)."
+                    },
+                    "node": {
+                      "description": "An existing node's 64-hex token.",
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "literal": {
+                      "description": "A literal — the placeholder where the node does not exist yet (a persona name, session uuid, URL, ...). contentHash: optional sha256 hex of the text, checked server-side.",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "dtype": {
+                      "description": "writtenAt only: instant (default) or wallclock; checked server-side.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "predicate"
+                  ],
+                  "additionalProperties": false,
+                  "description": "One fact on the slot: node or literal, not both."
+                }
+              }
+            },
+            "required": [
+              "op",
+              "position"
+            ],
+            "additionalProperties": false,
+            "x-requiredOneOf": [
+              [
+                "text"
+              ],
+              [
+                "ref"
+              ]
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "update",
+                "description": "Rewrite a block's prose. On a placement it rewrites the origin (oldBlobId is the origin's, as read)."
+              },
+              "slot": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "The block slot's 64-hex token."
+              },
+              "oldBlobId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The blob the slot holds now (compare-before-write)."
+              },
+              "text": {
+                "type": "string",
+                "description": "The block's new prose."
+              },
+              "facts": {
+                "description": "Facts written on the slot in the SAME batch. On update only contentHash (replaced), quotes, links and authored (added) are allowed.",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "predicate": {
+                      "type": "string",
+                      "description": "Closed set (authoredBy, writtenIn, fromCheckpoint, quotes, links, writtenAt, authorKind, contentHash, signedAs, inSeat, authored, legacyId, spanFrom, spanTo, turnsDigest), checked server-side: anything else refuses bad_args. Node-valued (authoredBy, writtenIn, fromCheckpoint, quotes, links, authored) take node OR literal (quotes: a JSON-object string with session_uuid, seq, ts, sha is checked); writtenAt (instant), authorKind, signedAs, inSeat, legacyId (digits), contentHash take a literal. quotes, links and authored repeat; a read answers them sorted by value, not in write order (put an ordinal in the literal to keep one)."
+                    },
+                    "node": {
+                      "description": "An existing node's 64-hex token.",
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "literal": {
+                      "description": "A literal — the placeholder where the node does not exist yet (a persona name, session uuid, URL, ...). contentHash: optional sha256 hex of the text, checked server-side.",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "dtype": {
+                      "description": "writtenAt only: instant (default) or wallclock; checked server-side.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "predicate"
+                  ],
+                  "additionalProperties": false,
+                  "description": "One fact on the slot: node or literal, not both."
+                }
+              }
+            },
+            "required": [
+              "op",
+              "slot",
+              "oldBlobId",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "reorder",
+                "description": "Move a block."
+              },
+              "slot": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "The block slot's 64-hex token."
+              },
+              "oldPosition": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The slot's position now (compare-before-write)."
+              },
+              "position": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The new fractional order key."
+              }
+            },
+            "required": [
+              "op",
+              "slot",
+              "oldPosition",
+              "position"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "remove",
+                "description": "Remove a block. On a placement only the placement goes; an origin that still has placements refuses has_placements unless placements is \"orphan\"."
+              },
+              "slot": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "The block slot's 64-hex token."
+              },
+              "position": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The slot's position now."
+              },
+              "blobId": {
+                "type": "string",
+                "description": "The blob the slot holds now (a placement: its origin's, as read; \"\" for a dangling placement)."
+              },
+              "placements": {
+                "description": "Removing an origin with placements: leave them dangling (each keeps its ref and reads dangling).",
+                "type": "string",
+                "const": "orphan"
+              }
+            },
+            "required": [
+              "op",
+              "slot",
+              "position",
+              "blobId"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "type": "object",
+        "description": "One op: add, update, reorder or remove."
+      }
+    },
+    "slot": {
+      "description": "With replacements: patch this block only.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "replacements": {
+      "description": "Find/replace pairs, applied in order; this or ops.",
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "find": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The literal text to find (case-sensitive)."
+          },
+          "replace": {
+            "type": "string",
+            "description": "Its replacement."
+          },
+          "expected_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many matches must exist, or none is written."
+          }
+        },
+        "required": [
+          "find",
+          "replace",
+          "expected_count"
+        ],
+        "additionalProperties": false,
+        "description": "One find/replace."
+      }
+    },
+    "tenant": {
+      "description": "Default: notes.",
+      "type": "string",
+      "enum": [
+        "notes",
+        "documents",
+        "comments",
+        "governance",
+        "issues",
+        "threads"
+      ]
+    }
+  },
+  "required": [
+    "container"
+  ],
+  "additionalProperties": false,
+  "x-requiredOneOf": [
+    [
+      "ops"
+    ],
+    [
+      "replacements"
+    ]
+  ],
+  "dependentRequired": {
+    "slot": [
+      "replacements"
+    ]
+  }
+}

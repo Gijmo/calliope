@@ -1,0 +1,364 @@
+package notes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"git.notusmi.com/rob/calliope/internal/chaosdial"
+	"git.notusmi.com/rob/calliope/internal/tree"
+)
+
+// The predicates and kind a note carries.
+const (
+	// NoteKind is the kind and type label a minted note carries.
+	NoteKind = "Note"
+	// HasTag is the graph predicate a note's tags ride.
+	HasTag = "hasTag"
+	// IsArchived is the predicate marking a note archived.
+	IsArchived = "isArchived"
+	// BornBlockPosition is where a new note's one block sits.
+	BornBlockPosition = "a0"
+
+	bornBlockLabel = "b:a0"
+)
+
+// Attr is one literal attribute edge: a predicate and its value.
+type Attr struct {
+	Predicate string
+	Value     string
+}
+
+// Minter is the prose store's write half.
+type Minter interface {
+	// Mint stores text and answers its blob id.
+	Mint(ctx context.Context, text string) (string, error)
+}
+
+// CreateNoteInput is create_note's call.
+type CreateNoteInput struct {
+	Title string
+	// Parent is the parent node token; nil parents under the notes root.
+	Parent *string
+	// Tags are the explicit tags; nil asserts none.
+	Tags []string
+	// Type is the note's hasType; nil is Note.
+	Type *string
+	// Attrs are the attribute literals the new note is born with: they ride the
+	// mint batch, so a refusal leaves no note without them. Applied on a mint
+	// only.
+	Attrs []Attr
+}
+
+// CreateNoteResult is create_note's success: the note's identity and whether
+// this call minted it.
+type CreateNoteResult struct {
+	NodeID  string `json:"node_id"`
+	Created bool   `json:"created"`
+	// AttrOps is the attribute ops put on the mint batch (empty on reuse), so
+	// the converge witness compares what was sent. Internal: the verb answers
+	// node_id and created alone.
+	AttrOps []chaosdial.Op `json:"-"`
+}
+
+// CreateNoteError is create_note's structured miss.
+type CreateNoteError struct {
+	// Code is bad_args, admit_refused or suppressed_exists.
+	Code       string `json:"code"`
+	Detail     string `json:"detail"`
+	Violations []any  `json:"violations,omitempty"`
+	// NodeID is, on suppressed_exists, the hidden note holding the title: the id
+	// restore_note takes.
+	NodeID string `json:"node_id,omitempty"`
+}
+
+func (e *CreateNoteError) Error() string { return e.Code + ": " + e.Detail }
+
+func admitRefusal(err error) (*chaosdial.Error, bool) {
+	var ce *chaosdial.Error
+	if errors.As(err, &ce) && ce.Code == chaosdial.CodeAdmitRefused {
+		return ce, true
+	}
+	return nil, false
+}
+
+func edgeBatch(token, title, hasType, parent string) []chaosdial.Op {
+	return []chaosdial.Op{
+		chaosdial.OpAdd(token, "hasName", chaosdial.Literal(title)),
+		chaosdial.OpAdd(token, "hasType", chaosdial.Literal(hasType)),
+		chaosdial.OpAdd(token, "parent", chaosdial.Node(parent)),
+	}
+}
+
+func resolveParent(ctx context.Context, dial chaosdial.Dial, scope string, parent *string) (string, *CreateNoteError, error) {
+	if parent == nil {
+		root, err := chaosdial.EnsureNotesRoot(ctx, dial, scope, nil)
+		if ce, ok := admitRefusal(err); ok {
+			return "", &CreateNoteError{Code: "admit_refused", Detail: ce.Msg, Violations: ce.Violations}, nil
+		}
+		return root, nil, err
+	}
+	if !chaosdial.IsNodeToken(*parent) {
+		return "", &CreateNoteError{Code: "bad_args", Detail: "parent must be a 64-hex node token"}, nil
+	}
+	known, err := dial.ResolveNodes(ctx, []string{*parent})
+	if err != nil {
+		return "", nil, err
+	}
+	if _, ok := known[*parent]; !ok {
+		return "", &CreateNoteError{Code: "bad_args", Detail: fmt.Sprintf("parent %s is not on the node dictionary", *parent)}, nil
+	}
+	return *parent, nil, nil
+}
+
+// CreateNote is create_note(title, parent?, tags?, type?): the mint. A title
+// already held answers the standing note (healing a nameless one); a title held
+// only by suppressed notes is refused. blobs, when given, gives the new note its
+// one empty born block.
+func CreateNote(ctx context.Context, dial chaosdial.Dial, scope string, input CreateNoteInput, tags TagStore, blobs Minter) (CreateNoteResult, error) {
+	title := strings.TrimSpace(input.Title)
+	hasType := NoteKind
+	if input.Type != nil {
+		hasType = *input.Type
+	}
+	if title == "" {
+		return CreateNoteResult{}, &CreateNoteError{Code: "bad_args", Detail: "title must be non-empty"}
+	}
+	if slices.ContainsFunc(input.Tags, func(t string) bool { return strings.TrimSpace(t) == "" }) {
+		return CreateNoteResult{}, &CreateNoteError{Code: "bad_args", Detail: "tags must be non-empty strings"}
+	}
+	for _, t := range input.Tags {
+		if IsJunkTag(NormalizeTag(t)) {
+			return CreateNoteResult{}, &CreateNoteError{
+				Code:   "bad_args",
+				Detail: fmt.Sprintf("tag %s is hex-color-shaped (rejected by the F11 hygiene rule)", t),
+			}
+		}
+	}
+
+	standing, err := dial.FindByName(ctx, NoteKind, title)
+	if err != nil {
+		return CreateNoteResult{}, err
+	}
+	if len(standing) > 0 {
+		return reuseNote(ctx, dial, scope, title, hasType, input, standing, tags)
+	}
+
+	parent, miss, err := resolveParent(ctx, dial, scope, input.Parent)
+	if err != nil {
+		return CreateNoteResult{}, err
+	}
+	if miss != nil {
+		return CreateNoteResult{}, miss
+	}
+
+	attrOps := make([]chaosdial.Op, 0, len(input.Attrs))
+	for _, a := range input.Attrs {
+		attrOps = append(attrOps, chaosdial.OpAdd(title, a.Predicate, chaosdial.LiteralTarget(a.Predicate, a.Value)))
+	}
+	var block []chaosdial.Op
+	wantMinted := 1
+	if blobs != nil {
+		blobID, err := blobs.Mint(ctx, "")
+		if err != nil {
+			return CreateNoteResult{}, err
+		}
+		block = tree.BirthOps(title, bornBlockLabel, BornBlockPosition, tree.ContentFact(blobID))
+		wantMinted = 2
+	}
+	ops := []chaosdial.Op{chaosdial.OpCreate(NoteKind, title)}
+	ops = append(ops, edgeBatch(title, title, hasType, parent)...)
+	ops = append(ops, attrOps...)
+	ops = append(ops, block...)
+	mint, err := dial.Admit(ctx, ops, scope, nil)
+	if err != nil {
+		return CreateNoteResult{}, err
+	}
+	if !mint.Admitted || len(mint.Minted) != wantMinted {
+		return CreateNoteResult{}, &CreateNoteError{Code: "admit_refused", Detail: "the gate refused the mint", Violations: mint.Violations}
+	}
+	token := mint.Minted[0]
+
+	if tags != nil && input.Tags != nil {
+		if _, err := ReconcileNoteTags(ctx, dial, scope, tags, token, TagNext{Explicit: input.Tags}); err != nil {
+			return CreateNoteResult{}, err
+		}
+	}
+	return CreateNoteResult{NodeID: token, Created: true, AttrOps: attrOps}, nil
+}
+
+func reuseNote(ctx context.Context, dial chaosdial.Dial, scope, title, hasType string, input CreateNoteInput, standing []string, tags TagStore) (CreateNoteResult, error) {
+	hidden, err := SuppressedNotes(ctx, dial, scope)
+	if err != nil {
+		return CreateNoteResult{}, err
+	}
+	sorted := slices.Sorted(slices.Values(standing))
+	i := slices.IndexFunc(sorted, func(t string) bool { return !hidden.Has(t) })
+	if i < 0 {
+		return CreateNoteResult{}, &CreateNoteError{
+			Code: "suppressed_exists",
+			Detail: fmt.Sprintf("a suppressed note already holds the title (%s); "+
+				"restore_note brings it back — create_note will not mint a twin", sorted[0]),
+			NodeID: sorted[0],
+		}
+	}
+	node := sorted[i]
+	existing, err := dial.Edges(ctx, node)
+	if err != nil {
+		return CreateNoteResult{}, err
+	}
+	if !slices.ContainsFunc(existing, func(e chaosdial.NodeEdge) bool { return e.Predicate == "hasName" }) {
+		parent, miss, err := resolveParent(ctx, dial, scope, input.Parent)
+		if err != nil {
+			return CreateNoteResult{}, err
+		}
+		if miss != nil {
+			return CreateNoteResult{}, miss
+		}
+		healed, err := dial.Admit(ctx, edgeBatch(node, title, hasType, parent), scope, nil)
+		if err != nil {
+			return CreateNoteResult{}, err
+		}
+		if !healed.Admitted {
+			return CreateNoteResult{}, &CreateNoteError{
+				Code:       "admit_refused",
+				Detail:     fmt.Sprintf("the gate refused the healing edge batch for %s", node),
+				Violations: healed.Violations,
+			}
+		}
+	}
+	if tags != nil && input.Tags != nil {
+		if _, err := ReconcileNoteTags(ctx, dial, scope, tags, node, TagNext{Explicit: input.Tags}); err != nil {
+			return CreateNoteResult{}, err
+		}
+	}
+	return CreateNoteResult{NodeID: node, Created: false, AttrOps: []chaosdial.Op{}}, nil
+}
+
+// TagReconcile is what a reconcile added and removed.
+type TagReconcile struct {
+	Added   []string `json:"added"`
+	Removed []string `json:"removed"`
+}
+
+// ReconcileNoteTags reconciles a note's hasTag edges and mirror rows against the
+// given sets. The graph writes first (it is the truth); the mirror follows.
+// Explicit rows survive every inline reconcile.
+func ReconcileNoteTags(ctx context.Context, dial chaosdial.Dial, scope string, store TagStore, nodeID string, next TagNext) (TagReconcile, error) {
+	standing, err := store.ByNode(ctx, nodeID)
+	if err != nil {
+		return TagReconcile{}, err
+	}
+	delta := ComputeTagDelta(standing, next)
+	if len(delta.ToAdd) == 0 && len(delta.ToRemove) == 0 {
+		return TagReconcile{Added: []string{}, Removed: []string{}}, nil
+	}
+	ops := make([]chaosdial.Op, 0, len(delta.ToAdd)+len(delta.ToRemove))
+	for _, r := range delta.ToAdd {
+		ops = append(ops, chaosdial.OpAdd(nodeID, HasTag, chaosdial.Literal(r.Tag)))
+	}
+	for _, tag := range delta.ToRemove {
+		ops = append(ops, chaosdial.OpRemove(nodeID, HasTag, chaosdial.Literal(tag), ""))
+	}
+	res, err := dial.Admit(ctx, ops, scope, nil)
+	if err != nil {
+		return TagReconcile{}, err
+	}
+	if !res.Admitted {
+		return TagReconcile{}, &chaosdial.Error{
+			Code:       chaosdial.CodeAdmitRefused,
+			Msg:        fmt.Sprintf("reconcileNoteTags: the gate refused the tag batch for %s", nodeID),
+			Violations: res.Violations,
+		}
+	}
+	added := make([]string, 0, len(delta.ToAdd))
+	for _, r := range delta.ToAdd {
+		if err := store.Upsert(ctx, nodeID, r.Tag, r.Source); err != nil {
+			return TagReconcile{}, err
+		}
+		added = append(added, r.Tag)
+	}
+	for _, tag := range delta.ToRemove {
+		if err := store.Remove(ctx, nodeID, tag); err != nil {
+			return TagReconcile{}, err
+		}
+	}
+	return TagReconcile{Added: added, Removed: delta.ToRemove}, nil
+}
+
+// MaybeReconcileInlineTags is the body-write hook: for a live Note-kind node
+// (kind-gated by its hasType edge, so work-node prose never enters the tag
+// path) it extracts the body's inline tags and reconciles. It reads the current
+// body so every write shape feeds one path. The answer is nil when the node is
+// not a live note and the tag path never ran.
+func MaybeReconcileInlineTags(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, store TagStore, nodeID string) (*TagReconcile, error) {
+	edges, err := dial.Edges(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(edges, func(e chaosdial.NodeEdge) bool { return e.Predicate == "hasType" && e.Value == NoteKind }) {
+		return nil, nil
+	}
+	if ArchivedEdges(edges) {
+		return nil, nil
+	}
+	sections, err := bodies.ReadBody(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	texts := make([]string, 0, len(sections))
+	for _, s := range sections {
+		texts = append(texts, s.Text)
+	}
+	r, err := ReconcileNoteTags(ctx, dial, scope, store, nodeID, TagNext{Inline: ExtractInlineTags(strings.Join(texts, "\n"))})
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// ArchivedEdges is true when the node's edges carry isArchived = "true" as a
+// literal.
+func ArchivedEdges(edges []chaosdial.NodeEdge) bool {
+	return slices.ContainsFunc(edges, func(e chaosdial.NodeEdge) bool {
+		return e.Predicate == IsArchived && !e.IsNode && e.Value == "true"
+	})
+}
+
+// TaggedNotes is list_by_tag's answer.
+type TaggedNotes struct {
+	Tag     string   `json:"tag"`
+	NodeIDs []string `json:"node_ids"`
+}
+
+// ListByTag is list_by_tag(tag): the graph's indexed point lookup, minus the
+// suppressed notes unless includeSuppressed (a tag rename must still reach a
+// hidden note, so its tags are right when it is restored).
+func ListByTag(ctx context.Context, dial chaosdial.Dial, scope, tag string, includeSuppressed bool) (TaggedNotes, error) {
+	norm := NormalizeTag(tag)
+	ids, err := dial.FindByValue(ctx, scope, HasTag, norm)
+	if err != nil {
+		return TaggedNotes{}, err
+	}
+	hidden := IDSet{}
+	if !includeSuppressed {
+		if hidden, err = SuppressedNotes(ctx, dial, scope); err != nil {
+			return TaggedNotes{}, err
+		}
+	}
+	return TaggedNotes{Tag: norm, NodeIDs: Visible(ids, hidden, func(id string) string { return id })}, nil
+}
+
+// TagList is list_tags's answer.
+type TagList struct {
+	Tags []TagCount `json:"tags"`
+}
+
+// ListTags is list_tags(): the distinct set with counts, not counting the
+// hidden (suppressed) notes.
+func ListTags(ctx context.Context, store TagStore, hidden IDSet) (TagList, error) {
+	tags, err := store.Distinct(ctx, hidden)
+	return TagList{Tags: tags}, err
+}

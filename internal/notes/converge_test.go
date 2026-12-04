@@ -1,0 +1,249 @@
+package notes
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"strings"
+	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/chaosdial"
+	"git.notusmi.com/rob/stellar-core-go/converge"
+)
+
+var bNode = hex64("a")
+
+func bAdd(p, o string) FactOp         { return FactOp{Kind: "add", P: p, O: o} }
+func bRetract(p, o string) FactOp     { return FactOp{Kind: "retract", P: p, O: o} }
+func bNodeAdd(p, o string) FactOp     { return FactOp{Kind: "add", P: p, O: o, Node: true} }
+func bNodeRetract(p, o string) FactOp { return FactOp{Kind: "retract", P: p, O: o, Node: true} }
+
+func bObs(mutate func(*Observation)) Observation {
+	o := Observation{Name: "n", Holders: []string{}, Scope: scope, One: &Attrs{}, Held: []HeldEdge{}, LegacyOutcome: "created", LegacyOps: []FactOp{}}
+	if mutate != nil {
+		mutate(&o)
+	}
+	return o
+}
+
+func bOne(pairs ...string) *Attrs {
+	a := &Attrs{}
+	for i := 0; i < len(pairs); i += 2 {
+		a.Set(pairs[i], pairs[i+1])
+	}
+	return a
+}
+
+type bCoreOp struct {
+	kind converge.OpKind
+	p, o string
+	node bool
+}
+
+func bReceipt(outcome converge.Outcome, verdict converge.FindingVerdict, ops ...bCoreOp) *converge.Receipt {
+	r := &converge.Receipt{Outcome: outcome, Verdict: verdict, Author: "calliope"}
+	for _, op := range ops {
+		r.Ops = append(r.Ops, converge.Op{Kind: op.kind, S: "n", P: op.p, O: op.o, G: scope, Node: op.node})
+	}
+	return r
+}
+
+func bLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+func TestFactOpsReducesEdgeOpsAndSkipsEveryOther(t *testing.T) {
+	got := FactOps([]chaosdial.Op{
+		chaosdial.OpCreate("Note", "n"),
+		chaosdial.OpAdd("n", "a", chaosdial.Literal("v")),
+		chaosdial.OpRemove("n", "b", chaosdial.Node(bNode), ""),
+		chaosdial.OpRemove("n", "c", chaosdial.Literal("old"), ""),
+		{"op": "addEdge", "from_id": "n", "predicate": "d"},
+		{"op": "addEdge", "from_id": "n"},
+	})
+	bEq(t, "ops", got, []FactOp{bAdd("a", "v"), bNodeRetract("b", bNode), bRetract("c", "old"), bAdd("d", ""), bAdd("", "")})
+}
+
+func TestBuildQueryStatesOwnedSlotsWantedFactsAndOnlyOwnedHeld(t *testing.T) {
+	q := BuildQuery(bObs(func(o *Observation) {
+		o.Holders = []string{bNode}
+		o.One = bOne("a", "1")
+		o.Additive = []Attr{{"d", "x"}, {"d", "y"}, {"a", "z"}}
+		o.Held = []HeldEdge{
+			{Predicate: "a", Value: "0"},
+			{Predicate: "d", Value: "x", Graph: ""},
+			{Predicate: "d", Value: bNode, IsNode: true, Graph: chaosdial.GraphToken(scope)},
+			{Predicate: "d", Value: "w", Graph: "elsewhere"},
+			{Predicate: "unowned", Value: "q"},
+		}
+		o.LegacyOutcome = "updated"
+	}))
+	bEq(t, "author", q.Author, "calliope")
+	bEq(t, "dry", q.Dry, false)
+	bEq(t, "reach", q.Reach, converge.Reach{WriteGraph: scope, DrainGraphs: []string{}})
+	bEq(t, "consent", q.Consent, converge.Consent(converge.ConsentOff))
+	bEq(t, "subjects", q.Subjects, []converge.Subject{{Key: "n", Holders: []string{bNode}, HeldLabel: "n", WantedLabel: ""}})
+	bEq(t, "slots", q.Slots, []converge.Slot{
+		{S: "n", P: "a", Mode: converge.SlotModeOne},
+		{S: "n", P: "d", Mode: converge.SlotModeAddOnly},
+	})
+	bEq(t, "wanted", q.Wanted, []converge.Fact{
+		{S: "n", P: "a", O: "1", G: scope}, {S: "n", P: "d", O: "x", G: scope},
+		{S: "n", P: "d", O: "y", G: scope}, {S: "n", P: "a", O: "z", G: scope},
+	})
+	bEq(t, "held", q.Held, []converge.Fact{
+		{S: "n", P: "a", O: "0", G: scope}, {S: "n", P: "d", O: "x", G: scope},
+		{S: "n", P: "d", O: bNode, G: scope, Node: true}, {S: "n", P: "d", O: "w", G: "elsewhere"},
+	})
+}
+
+func TestBuildQueryForAMintNamesItsWantedLabelAndHoldsNothing(t *testing.T) {
+	q := BuildQuery(bObs(func(o *Observation) { o.One = bOne("a", "1") }))
+	s := q.Subjects[0]
+	bEq(t, "subject", [3]any{s.Key, s.HeldLabel, s.WantedLabel}, [3]any{"n", "", "n"})
+	bEq(t, "holders", len(s.Holders), 0)
+	bEq(t, "held", q.Held, []converge.Fact{})
+}
+
+func TestClassify(t *testing.T) {
+	created, updated, unchanged := converge.Outcome(converge.OutcomeCreated), converge.Outcome(converge.OutcomeUpdated), converge.Outcome(converge.OutcomeUnchanged)
+	holds := converge.FindingVerdict(converge.FindingVerdictHolds)
+	add, retract, relabel := converge.OpKind(converge.OpKindAdd), converge.OpKind(converge.OpKindRetract), converge.OpKind(converge.OpKindRelabel)
+	withOps := func(ops ...FactOp) Observation {
+		return bObs(func(o *Observation) { o.LegacyOps = ops })
+	}
+
+	bEq(t, "refusal", Classify(bObs(nil), nil, &converge.Refusal{Code: "conflict", Detail: "d"}), &Disagreement{
+		Case: converge.CaseRefusal, Why: "core refused a write legacy made: conflict",
+	})
+	bEq(t, "verdict", Classify(bObs(nil), bReceipt(converge.OutcomeWouldChange, converge.FindingVerdictDrifted), nil), &Disagreement{
+		Case: converge.CaseOutcome, Why: "core's verdict is drifted, legacy wrote",
+	})
+	bEq(t, "agree, relabels ignored, retire-node counts as a retract", Classify(
+		withOps(bAdd("a", "1"), bNodeRetract("b", bNode), bRetract("c", "x")),
+		bReceipt(created, holds,
+			bCoreOp{retract, "b", bNode, true}, bCoreOp{relabel, "zzz", "ignored", false},
+			bCoreOp{add, "a", "1", false}, bCoreOp{converge.OpKindRetireNode, "c", "x", false}), nil), (*Disagreement)(nil))
+	bEq(t, "ops", Classify(
+		bObs(func(o *Observation) { o.LegacyOutcome, o.LegacyOps = "updated", []FactOp{bAdd("a", "secret")} }),
+		bReceipt(updated, holds, bCoreOp{retract, "x", "secret2", false}), nil), &Disagreement{
+		Case: converge.CaseOps, Why: "legacy updated, core updated; differing ops [add a, retract x]",
+	})
+	bEq(t, "outcome", Classify(bObs(func(o *Observation) { o.LegacyOutcome = "unchanged" }), bReceipt(updated, holds), nil), &Disagreement{
+		Case: converge.CaseOutcome, Why: "legacy unchanged, core updated; differing ops []",
+	})
+	bEq(t, "agree on unchanged", Classify(bObs(func(o *Observation) { o.LegacyOutcome = "unchanged" }), bReceipt(unchanged, holds), nil), (*Disagreement)(nil))
+	bEq(t, "predicate", Classify(withOps(bAdd("a", "1")), bReceipt(created, holds, bCoreOp{add, "b", "1", false}), nil).Why,
+		"legacy created, core created; differing ops [add a, add b]")
+	bEq(t, "value", Classify(withOps(bAdd("a", "1")), bReceipt(created, holds, bCoreOp{add, "a", "2", false}), nil).Case, converge.CaseOps)
+	bEq(t, "multiplicity", Classify(withOps(bAdd("a", "1"), bAdd("a", "1")), bReceipt(created, holds, bCoreOp{add, "a", "1", false}), nil).Case, converge.CaseOps)
+	bEq(t, "node form", Classify(withOps(bNodeAdd("a", "1")), bReceipt(created, holds, bCoreOp{add, "a", "1", false}), nil).Case, converge.CaseOps)
+	bEq(t, "kind", Classify(withOps(bAdd("a", "1")), bReceipt(created, holds, bCoreOp{retract, "a", "1", false}), nil).Case, converge.CaseOps)
+}
+
+func TestConvergeModeIsWitnessUnlessLegacy(t *testing.T) {
+	env := func(v string) func(string) string {
+		return func(name string) string {
+			if name != ConvergeModeEnv {
+				t.Errorf("read %s", name)
+			}
+			return v
+		}
+	}
+	bEq(t, "default", ConvergeMode(env("")), "witness")
+	bEq(t, "legacy", ConvergeMode(env("legacy")), "legacy")
+	bEq(t, "enforce", ConvergeMode(env("enforce")), "witness")
+	bEq(t, "cases", ConvergeCases, []string{"outcome", "ops", "refusal"})
+}
+
+func TestObserveCountsEachRealDisagreementCaseAndLogsIt(t *testing.T) {
+	t.Setenv(ConvergeModeEnv, "witness")
+	ResetConvergeMetrics()
+	logs := bLogs(t)
+	Observe(bg, bObs(func(o *Observation) {
+		o.Holders = []string{bNode}
+		o.One = bOne("raw_hash", "h2")
+		o.Held = []HeldEdge{{Predicate: "raw_hash", Value: "h1"}}
+		o.LegacyOutcome = "unchanged"
+	}), os.Getenv)
+	Observe(bg, bObs(func(o *Observation) {
+		o.One = bOne("a", "1")
+		o.LegacyOps = []FactOp{bAdd("a", "1"), bAdd("extra", "x")}
+	}), os.Getenv)
+	Observe(bg, bObs(func(o *Observation) {
+		o.Holders = []string{bNode, hex64("b")}
+		o.One = bOne("a", "1")
+		o.LegacyOutcome = "updated"
+	}), os.Getenv)
+	bEq(t, "metrics", ConvergeMetrics(), map[string]int64{
+		"calliope_converge_core_calls_total": 3, "calliope_converge_core_faults_total": 0,
+		"calliope_converge_core_disagreements_outcome_total": 1, "calliope_converge_core_disagreements_ops_total": 1,
+		"calliope_converge_core_disagreements_refusal_total": 1, "calliope_converge_core_enforcing": 0,
+	})
+	text := logs.String()
+	for _, want := range []string{
+		"case=outcome", "legacy unchanged, core updated; differing ops [add raw_hash, retract raw_hash]",
+		"case=ops", "legacy created, core created; differing ops [add extra]",
+		"case=refusal", "core refused a write legacy made: ambiguous_identity",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("log lacks %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestResetConvergeMetricsZeroesEveryCounter(t *testing.T) {
+	t.Setenv(ConvergeModeEnv, "witness")
+	ResetConvergeMetrics()
+	Observe(bg, bObs(func(o *Observation) { o.LegacyOutcome = "unchanged" }), os.Getenv)
+	bEq(t, "calls", ConvergeMetrics()["calliope_converge_core_calls_total"], int64(1))
+	ResetConvergeMetrics()
+	for name, v := range ConvergeMetrics() {
+		if v != 0 {
+			t.Errorf("%s = %d after a reset", name, v)
+		}
+	}
+}
+
+func TestObserveInLegacyModeNeverCallsTheCore(t *testing.T) {
+	ResetConvergeMetrics()
+	Observe(bg, bObs(nil), func(string) string { return "legacy" })
+	bEq(t, "calls", ConvergeMetrics()["calliope_converge_core_calls_total"], int64(0))
+}
+
+func TestObserveCountsACoreThatCannotAnswerAsOneFault(t *testing.T) {
+	logs := bLogs(t)
+	closed, err := converge.NewCore(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed.Close(bg)
+	for _, source := range []func() (*converge.Core, error){
+		func() (*converge.Core, error) { return nil, errors.New("no core") },
+		func() (*converge.Core, error) { return closed, nil },
+		func() (*converge.Core, error) { return converge.NewCore(context.Background()) },
+	} {
+		restore := converge.Stand(source)
+		ResetConvergeMetrics()
+		name := "n"
+		if _, err := source(); err == nil {
+			name = "bad\xff"
+		}
+		Observe(bg, bObs(func(o *Observation) { o.Name, o.One = name, bOne("p", "v") }), func(string) string { return "witness" })
+		restore()
+		m := ConvergeMetrics()
+		bEq(t, "calls", m["calliope_converge_core_calls_total"], int64(1))
+		bEq(t, "faults", m["calliope_converge_core_faults_total"], int64(1))
+		bEq(t, "outcome disagreements", m["calliope_converge_core_disagreements_outcome_total"], int64(0))
+	}
+	if !strings.Contains(logs.String(), "the legacy answer stands") {
+		t.Errorf("no fault logged:\n%s", logs.String())
+	}
+}

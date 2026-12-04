@@ -4,7 +4,7 @@ Stream of Consciousness pass 4 (F1 + F2, 2026-09-05). Every note write
 (`dissolve_note`, `write_container` on the `notes` tenant) publishes ONE
 `ConsciousnessEvent` (thalassa `consciousness.py`) on the fleet's `consciousness`
 topic. eros ingests it through `from_consciousness` — no Calliope-specific
-extractor. The private `calliope-notes` stream is retired (see below).
+extractor. The producer is `internal/bus/consciousness.go`. The private `calliope-notes` stream is retired (see below).
 
 ## The event
 

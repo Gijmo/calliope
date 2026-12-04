@@ -1,0 +1,504 @@
+package desktop
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/fsnotify/fsnotify"
+
+	"git.notusmi.com/rob/aiws-lib/resilience/debounce"
+	"git.notusmi.com/rob/calliope/internal/chaosdial"
+	"git.notusmi.com/rob/calliope/internal/ordkey"
+	"git.notusmi.com/rob/calliope/internal/pgdb"
+	"git.notusmi.com/rob/calliope/internal/tree"
+)
+
+// notesTenant is the tenant every local container lives in.
+const notesTenant = "notes"
+
+// defaultDebounce is how long a changed file settles before it is ingested.
+const defaultDebounce = 300 * time.Millisecond
+
+// Options configure a Store.
+type Options struct {
+	// Pool is the engine's Postgres, the search index's home. Nil leaves search
+	// dark; reads, writes and tags need no pool.
+	Pool pgdb.DB
+	// NoWatch leaves the working tree unwatched.
+	NoWatch bool
+	// Debounce is how long a changed file settles before it is ingested; zero is
+	// 300ms.
+	Debounce time.Duration
+}
+
+// Store is the desktop BodyClient over the local engine. A node's identity is
+// its root-relative markdown path; its container is the graph node labelled by
+// that path, minted on first write; its blocks are the sections. The working
+// tree is authoritative: every read reconciles a drifted file into the engine,
+// and every write projects the engine's body back onto the file.
+type Store struct {
+	root     string
+	facet    *tree.Facet
+	pool     pgdb.DB
+	debounce time.Duration
+	ctx      context.Context
+	cancel   context.CancelFunc
+
+	mu         sync.Mutex
+	containers map[string]string
+	projected  map[string]string
+	locks      map[string]*sync.Mutex
+	settlers   map[string]*debounce.Debouncer[struct{}, struct{}]
+	watcher    *fsnotify.Watcher
+
+	searchMu    sync.Mutex
+	searchReady bool
+}
+
+var _ BodyClient = (*Store)(nil)
+
+// New is a Store serving root over facet, watching root unless opts say not.
+// A watcher that cannot start leaves the store unwatched.
+func New(root string, facet *tree.Facet, opts Options) *Store {
+	abs, _ := filepath.Abs(root)
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &Store{
+		root: abs, facet: facet, pool: opts.Pool, debounce: opts.Debounce,
+		ctx: ctx, cancel: cancel,
+		containers: map[string]string{}, projected: map[string]string{},
+		locks:    map[string]*sync.Mutex{},
+		settlers: map[string]*debounce.Debouncer[struct{}, struct{}]{},
+	}
+	if s.debounce <= 0 {
+		s.debounce = defaultDebounce
+	}
+	if !opts.NoWatch {
+		s.watcher = startWatch(abs, s.noteChanged)
+	}
+	return s
+}
+
+// Root is the served directory, absolute.
+func (s *Store) Root() string { return s.root }
+
+// Facet is the engine facet: the container verbs ride the same one.
+func (s *Store) Facet() *tree.Facet { return s.facet }
+
+// Close stops the watcher and drops every pending ingest.
+func (s *Store) Close() {
+	s.cancel()
+	s.mu.Lock()
+	w := s.watcher
+	s.watcher = nil
+	settlers := s.settlers
+	s.settlers = map[string]*debounce.Debouncer[struct{}, struct{}]{}
+	s.mu.Unlock()
+	if w != nil {
+		_ = w.Close()
+	}
+	for _, d := range settlers {
+		d.Cancel()
+	}
+}
+
+// Scan is the boot catch-up: it ingests every served file that drifted from the
+// engine (on a first run, everything: the working tree seeds the store). A file
+// that fails to ingest does not sink the scan; the next read retries it.
+func (s *Store) Scan(ctx context.Context) {
+	for _, abs := range walkTree(s.root) {
+		if ctx.Err() != nil {
+			return
+		}
+		nodeID := nodeIDOf(s.root, abs)
+		unlock := s.lock(abs)
+		_, _ = s.ingest(ctx, nodeID, abs)
+		unlock()
+	}
+}
+
+// lock serialises the work on one path and returns its release.
+func (s *Store) lock(abs string) func() {
+	s.mu.Lock()
+	m := s.locks[abs]
+	if m == nil {
+		m = &sync.Mutex{}
+		s.locks[abs] = m
+	}
+	s.mu.Unlock()
+	m.Lock()
+	return m.Unlock
+}
+
+func (s *Store) container(ctx context.Context, nodeID string) (string, error) {
+	s.mu.Lock()
+	cached, ok := s.containers[nodeID]
+	s.mu.Unlock()
+	if ok {
+		return cached, nil
+	}
+	existing, err := s.facet.Dial.FindByName(ctx, "node", nodeID)
+	if err != nil {
+		return "", err
+	}
+	if len(existing) > 1 {
+		return "", refuse(CodeAmbiguousIdentity,
+			fmt.Sprintf("%s resolves to %d containers — reconcile them first.", nodeID, len(existing)))
+	}
+	var token string
+	if len(existing) == 1 {
+		token = existing[0]
+	} else {
+		res, err := s.facet.Dial.Admit(ctx, []chaosdial.Op{chaosdial.OpCreate("node", nodeID)}, notesTenant, nil)
+		if err != nil {
+			return "", err
+		}
+		if len(res.Minted) == 0 {
+			return "", refuse(CodeStoreError, "could not mint a container: "+nodeID)
+		}
+		token = res.Minted[0]
+	}
+	s.mu.Lock()
+	s.containers[nodeID] = token
+	s.mu.Unlock()
+	return token, nil
+}
+
+// cached is the container of a node whose body was just read: reading it put
+// the container in the cache.
+func (s *Store) cached(nodeID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.containers[nodeID]
+}
+
+func (s *Store) blocks(ctx context.Context, nodeID string) ([]tree.Block, error) {
+	container, err := s.container(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	read, err := tree.ReadContainer(ctx, s.facet, container, tree.ReadOpts{})
+	if err != nil {
+		return nil, err
+	}
+	return read.Blocks, nil
+}
+
+func (s *Store) write(ctx context.Context, container string, ops []tree.Op) (tree.WriteResult, error) {
+	return tree.WriteContainer(ctx, s.facet, container, ops, notesTenant)
+}
+
+func projectionOf(blocks []tree.Block) string {
+	texts := make([]string, len(blocks))
+	for i, b := range blocks {
+		if b.Text != nil {
+			texts[i] = *b.Text
+		}
+	}
+	return strings.Join(texts, sectionSep)
+}
+
+func sha(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *Store) remember(nodeID, text string) {
+	s.mu.Lock()
+	s.projected[nodeID] = sha(text)
+	s.mu.Unlock()
+}
+
+var (
+	mkdirAll  = os.MkdirAll
+	writeFile = os.WriteFile
+	rename    = os.Rename
+)
+
+// project writes text over the file atomically and records it as projected.
+func (s *Store) project(ctx context.Context, nodeID, abs, text string) error {
+	dir := filepath.Dir(abs)
+	if err := mkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp := filepath.Join(dir, ".calliope-tmp-"+strconv.Itoa(os.Getpid())+"-"+rand.Text())
+	if err := writeFile(tmp, []byte(text), 0o666); err != nil {
+		return err
+	}
+	if err := rename(tmp, abs); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	s.remember(nodeID, text)
+	s.index(ctx, nodeID, text)
+	return nil
+}
+
+var newlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+func removals(blocks []tree.Block) []tree.Op {
+	var ops []tree.Op
+	for _, b := range blocks {
+		if b.BlobID != nil {
+			ops = append(ops, tree.Op{Kind: tree.KindRemove, Slot: b.Slot, Position: b.Position, BlobID: *b.BlobID})
+		}
+	}
+	return ops
+}
+
+// ingest reconciles one file into the engine when it drifted: git add, run
+// lazily. It answers the container's blocks after the ingest. A file the
+// engine disagrees with becomes one block, because block boundaries are what
+// the user states, not what a file implies.
+func (s *Store) ingest(ctx context.Context, nodeID, abs string) ([]tree.Block, error) {
+	raw, err := os.ReadFile(abs)
+	missing := isNotExist(err)
+	if err != nil && !missing {
+		return nil, err
+	}
+	fileText := newlines.Replace(strings.ToValidUTF8(string(raw), "�"))
+	blocks, err := s.blocks(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	projected := projectionOf(blocks)
+
+	if missing {
+		return s.ingestGone(ctx, nodeID, blocks)
+	}
+	if fileText == projected && len(blocks) > 0 {
+		s.index(ctx, nodeID, fileText)
+		return blocks, nil
+	}
+	if fileText == projected || (fileText == "" && len(blocks) == 0) {
+		return blocks, nil
+	}
+
+	var ops []tree.Op
+	switch {
+	case len(blocks) == 0:
+		ops = []tree.Op{{Kind: tree.KindAdd, Text: fileText, Position: ordkey.Sequence(1)[0]}}
+	case fileText == "":
+		ops = removals(blocks)
+	default:
+		ops = append([]tree.Op{{Kind: tree.KindUpdate, Slot: blocks[0].Slot, OldBlobID: blobOf(blocks[0]), Text: fileText}}, removals(blocks[1:])...)
+	}
+	if len(ops) > 0 {
+		if _, err := s.write(ctx, s.cached(nodeID), ops); err != nil {
+			return nil, err
+		}
+	}
+	s.remember(nodeID, fileText)
+	s.index(ctx, nodeID, fileText)
+	return s.blocks(ctx, nodeID)
+}
+
+// ingestGone follows a deleted working-tree file: an empty container agrees; a
+// non-empty one is emptied, since deletion is a working-tree edit, recoverable
+// from history like any git deletion.
+func (s *Store) ingestGone(ctx context.Context, nodeID string, blocks []tree.Block) ([]tree.Block, error) {
+	ops := removals(blocks)
+	if len(ops) == 0 {
+		return blocks, nil
+	}
+	if _, err := s.write(ctx, s.cached(nodeID), ops); err != nil {
+		return nil, err
+	}
+	s.unindex(ctx, nodeID)
+	return []tree.Block{}, nil
+}
+
+func blobOf(b tree.Block) string {
+	if b.BlobID == nil {
+		return ""
+	}
+	return *b.BlobID
+}
+
+// ReadBody is the node's body as sections, sorted by order key; a node with no
+// body reads as empty.
+func (s *Store) ReadBody(ctx context.Context, nodeID string) ([]tree.Section, error) {
+	abs, err := resolve(s.root, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer s.lock(abs)()
+	blocks, err := s.ingest(ctx, nodeID, abs)
+	if err != nil {
+		return nil, err
+	}
+	return tree.SectionsOf(blocks), nil
+}
+
+// SaveBody coarse-saves: the engine's body becomes sections, and the file is
+// projected from them.
+func (s *Store) SaveBody(ctx context.Context, nodeID string, sections []tree.SectionInput) error {
+	abs, err := resolve(s.root, nodeID)
+	if err != nil {
+		return err
+	}
+	defer s.lock(abs)()
+	blocks, err := s.ingest(ctx, nodeID, abs)
+	if err != nil {
+		return err
+	}
+	if ops := tree.BodyDiffOps(blocks, sections); len(ops) > 0 {
+		if _, err := s.write(ctx, s.cached(nodeID), ops); err != nil {
+			return err
+		}
+	}
+	texts := make([]string, len(sections))
+	for i, sec := range sections {
+		texts[i] = sec.Text
+	}
+	return s.project(ctx, nodeID, abs, strings.Join(texts, sectionSep))
+}
+
+func staleSection(sectionID, nodeID string) error {
+	return refuse(CodeStaleSection, fmt.Sprintf("section %s is not part of node %s.", sectionID, nodeID))
+}
+
+func sectionOf(b tree.Block) tree.Section {
+	text := ""
+	if b.Text != nil {
+		text = *b.Text
+	}
+	return tree.Section{ID: b.Slot, Text: text, OrderKey: b.Position}
+}
+
+// EditSection replaces one section's prose, leaving every other section and
+// the order untouched. A section the node does not hold is stale_section.
+func (s *Store) EditSection(ctx context.Context, nodeID, sectionID, text string) (tree.Section, error) {
+	abs, err := resolve(s.root, nodeID)
+	if err != nil {
+		return tree.Section{}, err
+	}
+	defer s.lock(abs)()
+	blocks, err := s.ingest(ctx, nodeID, abs)
+	if err != nil {
+		return tree.Section{}, err
+	}
+	var hit *tree.Block
+	for i := range blocks {
+		if blocks[i].Slot == sectionID {
+			hit = &blocks[i]
+		}
+	}
+	if hit == nil {
+		return tree.Section{}, staleSection(sectionID, nodeID)
+	}
+	if sectionOf(*hit).Text != text {
+		op := tree.Op{Kind: tree.KindUpdate, Slot: hit.Slot, OldBlobID: blobOf(*hit), Text: text}
+		if _, err := s.write(ctx, s.cached(nodeID), []tree.Op{op}); err != nil {
+			return tree.Section{}, err
+		}
+	}
+	fresh, err := s.blocks(ctx, nodeID)
+	if err != nil {
+		return tree.Section{}, err
+	}
+	if err := s.project(ctx, nodeID, abs, projectionOf(fresh)); err != nil {
+		return tree.Section{}, err
+	}
+	return tree.Section{ID: hit.Slot, Text: text, OrderKey: hit.Position}, nil
+}
+
+// ReadRevisions is the body's write-events, newest first: the engine's own
+// transactions on the container. limit counts from the newest; a negative limit
+// drops that many of the oldest.
+func (s *Store) ReadRevisions(ctx context.Context, nodeID string, limit int) ([]RevisionMeta, error) {
+	abs, err := resolve(s.root, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	unlock := s.lock(abs)
+	_, err = s.ingest(ctx, nodeID, abs)
+	unlock()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := tree.ContainerHistory(ctx, s.facet, s.cached(nodeID))
+	if err != nil {
+		return nil, err
+	}
+	end := limit
+	if end < 0 {
+		end = max(len(entries)+limit, 0)
+	}
+	end = min(end, len(entries))
+	out := make([]RevisionMeta, 0, end)
+	for i := len(entries) - 1; i >= len(entries)-end; i-- {
+		e := entries[i]
+		author := e.Author
+		if author == "" {
+			author = "human"
+		}
+		out = append(out, RevisionMeta{
+			Revision: strconv.FormatInt(e.Tx, 10), Kind: "save", AuthoredBy: author, Sections: 1,
+		})
+	}
+	return out, nil
+}
+
+// ReadRevisionAt is the body as it stood at the transaction a revision names.
+// A revision that is no number reads as empty, as does one predating the body.
+func (s *Store) ReadRevisionAt(ctx context.Context, nodeID, revision string) ([]tree.Section, error) {
+	if _, err := resolve(s.root, nodeID); err != nil {
+		return nil, err
+	}
+	tx, ok := parseInt(revision)
+	if !ok {
+		return []tree.Section{}, nil
+	}
+	container, err := s.container(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	read, err := tree.ReadContainer(ctx, s.facet, container, tree.ReadOpts{AsOfTx: &tx})
+	if err != nil {
+		return nil, err
+	}
+	return tree.SectionsOf(read.Blocks), nil
+}
+
+// parseInt reads the integer a string opens with, as a lenient parse does: blanks
+// first, an optional sign, then digits; the rest is ignored.
+func parseInt(text string) (int64, bool) {
+	t := strings.TrimSpace(text)
+	end := 0
+	if strings.HasPrefix(t, "+") || strings.HasPrefix(t, "-") {
+		end = 1
+	}
+	for end < len(t) && t[end] >= '0' && t[end] <= '9' {
+		end++
+	}
+	n, err := strconv.ParseInt(t[:end], 10, 64)
+	return n, err == nil
+}
+
+// HasBody is the block count of each node id; one that fails to read counts 0.
+func (s *Store) HasBody(ctx context.Context, nodeIDs []string) (map[string]int, error) {
+	out := make(map[string]int, len(nodeIDs))
+	for _, nodeID := range nodeIDs {
+		out[nodeID] = 0
+		abs, err := resolve(s.root, nodeID)
+		if err != nil {
+			continue
+		}
+		unlock := s.lock(abs)
+		blocks, err := s.ingest(ctx, nodeID, abs)
+		unlock()
+		if err == nil {
+			out[nodeID] = len(blocks)
+		}
+	}
+	return out, nil
+}

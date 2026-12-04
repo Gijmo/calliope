@@ -29,7 +29,7 @@ enforcement is the topology, not a policy check.
 The pure facts/cognition graph: work-node structure (`parent`, `dependsOn`,
 `status`, `hasName`, `hasType`, decision nodes, …) and every non-body fact.
 Post-retraction, Chaos carries **zero** `hasPart` body edges and zero
-section-typed nodes (the C2 drift probe, `mcp/migrate.ts --probe`, is retired
+section-typed nodes (the C2 drift probe is retired
 with the migration CLIs).
 
 ## The boundary hazard: Athena's `hasBody` literal
@@ -51,7 +51,7 @@ migrated from Chaos, which recorded no per-section authorship on reads).
 
 The C2 migration (chaos to `calliope-db`, per-node sha256 parity over the
 ordered `(order_key, text)` list), its JSON export and the `--retract` cleanup
-ran once; the `mcp/migrate*.ts` CLIs that did it are retired. The later
+ran once; the CLIs that did it are retired. The later
 blob-and-tree migration's parity report stays archived under
 `specs/043-migrate-tree/`.
 

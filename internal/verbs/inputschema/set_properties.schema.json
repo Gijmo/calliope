@@ -1,0 +1,79 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "container_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The note's node token."
+    },
+    "properties": {
+      "description": "predicate → values; a node value is a 64-hex token.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "predicate": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The predicate (frontmatter key)."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "x-requiredOneOfKeys": [
+                [
+                  "literal"
+                ],
+                [
+                  "node"
+                ]
+              ],
+              "description": "One value: {literal} or {node}.",
+              "type": "object",
+              "properties": {
+                "literal": {
+                  "description": "A literal value; this or node.",
+                  "type": "string"
+                },
+                "node": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "description": "A node token (a resolved wikilink); this or literal."
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "The predicate's whole value set."
+          }
+        },
+        "required": [
+          "predicate",
+          "values"
+        ],
+        "additionalProperties": false,
+        "description": "One predicate and its values."
+      }
+    },
+    "tags": {
+      "description": "Explicit tags.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "One tag."
+      }
+    },
+    "frontmatter": {
+      "description": "The source YAML (between the fences), verbatim.",
+      "type": "string"
+    },
+    "retract": {
+      "description": "Remove exactly the named values instead of setting.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "container_id"
+  ],
+  "additionalProperties": false
+}
