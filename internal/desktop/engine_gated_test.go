@@ -22,11 +22,6 @@ import (
 	"git.notusmi.com/rob/calliope/internal/tree"
 )
 
-// These tests need a real Postgres and chaosstore, so they build only under
-// the engine tag: CALLIOPE_TEST_PG_ADMIN_URL names a Postgres superuser's DSN,
-// CALLIOPE_CHAOSSTORE_BIN a chaosstore binary, and the sidecar boot test takes
-// CALLIOPE_BABYCHAOS_DIR instead.
-
 const (
 	envPGAdmin     = "CALLIOPE_TEST_PG_ADMIN_URL"
 	envChaosBinary = "CALLIOPE_CHAOSSTORE_BIN"
