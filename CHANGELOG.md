@@ -20,10 +20,12 @@ project adheres to [Semantic Versioning](https://semver.org).
 - **go** — Port the blob store, its GC and the census to internal/blobs `77a810a6`
 - **go** — Port the container tree, writes, reads, moves and patches to internal/tree `ca275eeb`
 - **go** — Port the notes package and the bus to Go `d1b1bdcc`
+- **go** — Serve calliope's verbs on the REST door in Go `cf781807`
 
 ### Fixed
 
 - **go** — Cover the foundation's error paths and mend ordkey.Between `d1a4687a`
+- **verbs** — Drop a comparison to a bool constant `dddbc538`
 
 ## [0.20.1] - 2026-12-04
 
