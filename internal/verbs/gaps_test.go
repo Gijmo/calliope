@@ -107,8 +107,9 @@ type stampedDial struct {
 	history []chaosdial.HistoryEntry
 }
 
-func (d stampedDial) Edges(context.Context, string) ([]chaosdial.NodeEdge, error) {
-	return d.edges, nil
+func (d stampedDial) Edges(ctx context.Context, token string) ([]chaosdial.NodeEdge, error) {
+	held, err := d.Dial.Edges(ctx, token)
+	return append(held, d.edges...), err
 }
 
 func (d stampedDial) History(context.Context, []string, []string, string) ([]chaosdial.HistoryEntry, error) {
