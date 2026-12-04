@@ -18,6 +18,10 @@ project adheres to [Semantic Versioning](https://semver.org).
 - **go** — Add the ordkey package `3df3f62f`
 - **go** — Add the chaosdial package `8414aad2`
 
+### Fixed
+
+- **go** — Cover the foundation's error paths and mend ordkey.Between `d1a4687a`
+
 ## [0.20.1] - 2026-12-04
 
 ### Changed

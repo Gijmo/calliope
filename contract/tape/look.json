@@ -1,0 +1,796 @@
+{
+  "cases": [
+    {
+      "id": "look/focus-and-pins",
+      "note": "an empty register; a focus; drift; pins; unpin; live-clear",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "no focus · 0 pin(s)",
+              "structuredContent": {
+                "focus": null,
+                "pins": []
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "stable text",
+                  "position": "a1"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "applied 1 op(s)",
+              "structuredContent": {
+                "noop": false,
+                "applied": [0],
+                "minted": {
+                  "0": "0000000000000000000000000000000000000000000000000000000000000004"
+                },
+                "blobIds": {
+                  "0": "2"
+                },
+                "tx": 4,
+                "tags": {
+                  "added": [],
+                  "removed": []
+                }
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nstable text",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "selection-change",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e1",
+            "pointer": {
+              "kind": "body",
+              "node": "0000000000000000000000000000000000000000000000000000000000000002",
+              "section": "0000000000000000000000000000000000000000000000000000000000000004",
+              "offsetFrom": 0,
+              "offsetTo": 6,
+              "text": "stable",
+              "ts": "2026-12-03T11:00:00.000Z"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0000000000000000000000000000000000000000000000000000000000000002 · 0000000000000000000000000000000000000000000000000000000000000004 · drift: none · 0 pin(s)",
+              "structuredContent": {
+                "focus": {
+                  "pointer": {
+                    "kind": "body",
+                    "node": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "offsetFrom": 0,
+                    "offsetTo": 6,
+                    "section": "0000000000000000000000000000000000000000000000000000000000000004",
+                    "text": "stable",
+                    "ts": "2026-12-03T11:00:00.000Z"
+                  },
+                  "received_at": "2026-12-03T12:00:00.000Z",
+                  "drift": "none"
+                },
+                "pins": []
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "pointer-pin",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e2",
+            "pinId": "pin-1",
+            "pointer": {
+              "kind": "body",
+              "node": "0000000000000000000000000000000000000000000000000000000000000002",
+              "section": "0000000000000000000000000000000000000000000000000000000000000004",
+              "offsetFrom": 0,
+              "offsetTo": 6,
+              "text": "stable",
+              "ts": "2026-12-03T11:00:00.000Z"
+            }
+          }
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "pointer-pin",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e3",
+            "pinId": "pin-2",
+            "pointer": {
+              "kind": "body",
+              "node": "0000000000000000000000000000000000000000000000000000000000000002",
+              "section": "0000000000000000000000000000000000000000000000000000000000000004",
+              "offsetFrom": 0,
+              "offsetTo": 10,
+              "text": "gone words",
+              "ts": "2026-12-03T11:00:00.000Z"
+            }
+          }
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "pointer-pin",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e4",
+            "pinId": "pin-3",
+            "pointer": {
+              "kind": "body",
+              "node": "0000000000000000000000000000000000000000000000000000000000000002",
+              "section": "000000000000000000000000000000000000000000000000000000000000004d",
+              "offsetFrom": 0,
+              "offsetTo": 1,
+              "text": "x",
+              "ts": "2026-12-03T11:00:00.000Z"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0000000000000000000000000000000000000000000000000000000000000002 · 0000000000000000000000000000000000000000000000000000000000000004 · drift: none · 3 pin(s)",
+              "structuredContent": {
+                "focus": {
+                  "pointer": {
+                    "kind": "body",
+                    "node": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "offsetFrom": 0,
+                    "offsetTo": 6,
+                    "section": "0000000000000000000000000000000000000000000000000000000000000004",
+                    "text": "stable",
+                    "ts": "2026-12-03T11:00:00.000Z"
+                  },
+                  "received_at": "2026-12-03T12:00:00.000Z",
+                  "drift": "none"
+                },
+                "pins": [
+                  {
+                    "pin_id": "pin-1",
+                    "pointer": {
+                      "kind": "body",
+                      "node": "0000000000000000000000000000000000000000000000000000000000000002",
+                      "offsetFrom": 0,
+                      "offsetTo": 6,
+                      "section": "0000000000000000000000000000000000000000000000000000000000000004",
+                      "text": "stable",
+                      "ts": "2026-12-03T11:00:00.000Z"
+                    },
+                    "received_at": "2026-12-03T12:00:00.000Z",
+                    "drift": "none"
+                  },
+                  {
+                    "pin_id": "pin-2",
+                    "pointer": {
+                      "kind": "body",
+                      "node": "0000000000000000000000000000000000000000000000000000000000000002",
+                      "offsetFrom": 0,
+                      "offsetTo": 10,
+                      "section": "0000000000000000000000000000000000000000000000000000000000000004",
+                      "text": "gone words",
+                      "ts": "2026-12-03T11:00:00.000Z"
+                    },
+                    "received_at": "2026-12-03T12:00:00.000Z",
+                    "drift": "drifted",
+                    "current_text": "stable text"
+                  },
+                  {
+                    "pin_id": "pin-3",
+                    "pointer": {
+                      "kind": "body",
+                      "node": "0000000000000000000000000000000000000000000000000000000000000002",
+                      "offsetFrom": 0,
+                      "offsetTo": 1,
+                      "section": "000000000000000000000000000000000000000000000000000000000000004d",
+                      "text": "x",
+                      "ts": "2026-12-03T11:00:00.000Z"
+                    },
+                    "received_at": "2026-12-03T12:00:00.000Z",
+                    "drift": "gone"
+                  }
+                ]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/unpin",
+            "query": {},
+            "headers": {},
+            "body": {
+              "pin_id": "pin-1"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "unpinned pin-1",
+              "structuredContent": {
+                "removed": true,
+                "pin_id": "pin-1"
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/unpin",
+            "query": {},
+            "headers": {},
+            "body": {
+              "pin_id": "pin-1"
+            }
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "not_found: pin-1 names no pin in the register",
+              "structuredContent": {
+                "code": "not_found",
+                "detail": "pin-1 names no pin in the register"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/unpin",
+            "query": {},
+            "headers": {},
+            "body": {
+              "pin_id": ""
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Too small: expected string to have >=1 characters at pin_id",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Too small: expected string to have >=1 characters at pin_id"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/unpin",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: required: pin_id",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "required: pin_id"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/unpin",
+            "query": {},
+            "headers": {},
+            "body": {
+              "pin_id": "pin-2",
+              "extra": 1
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: no such field: extra",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "no such field: extra"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0000000000000000000000000000000000000000000000000000000000000002 · 0000000000000000000000000000000000000000000000000000000000000004 · drift: none · 2 pin(s)",
+              "structuredContent": {
+                "focus": {
+                  "pointer": {
+                    "kind": "body",
+                    "node": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "offsetFrom": 0,
+                    "offsetTo": 6,
+                    "section": "0000000000000000000000000000000000000000000000000000000000000004",
+                    "text": "stable",
+                    "ts": "2026-12-03T11:00:00.000Z"
+                  },
+                  "received_at": "2026-12-03T12:00:00.000Z",
+                  "drift": "none"
+                },
+                "pins": [
+                  {
+                    "pin_id": "pin-2",
+                    "pointer": {
+                      "kind": "body",
+                      "node": "0000000000000000000000000000000000000000000000000000000000000002",
+                      "offsetFrom": 0,
+                      "offsetTo": 10,
+                      "section": "0000000000000000000000000000000000000000000000000000000000000004",
+                      "text": "gone words",
+                      "ts": "2026-12-03T11:00:00.000Z"
+                    },
+                    "received_at": "2026-12-03T12:00:00.000Z",
+                    "drift": "drifted",
+                    "current_text": "stable text"
+                  },
+                  {
+                    "pin_id": "pin-3",
+                    "pointer": {
+                      "kind": "body",
+                      "node": "0000000000000000000000000000000000000000000000000000000000000002",
+                      "offsetFrom": 0,
+                      "offsetTo": 1,
+                      "section": "000000000000000000000000000000000000000000000000000000000000004d",
+                      "text": "x",
+                      "ts": "2026-12-03T11:00:00.000Z"
+                    },
+                    "received_at": "2026-12-03T12:00:00.000Z",
+                    "drift": "gone"
+                  }
+                ]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "pointer-live-clear",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e5"
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "no focus · 2 pin(s)",
+              "structuredContent": {
+                "focus": null,
+                "pins": [
+                  {
+                    "pin_id": "pin-2",
+                    "pointer": {
+                      "kind": "body",
+                      "node": "0000000000000000000000000000000000000000000000000000000000000002",
+                      "offsetFrom": 0,
+                      "offsetTo": 10,
+                      "section": "0000000000000000000000000000000000000000000000000000000000000004",
+                      "text": "gone words",
+                      "ts": "2026-12-03T11:00:00.000Z"
+                    },
+                    "received_at": "2026-12-03T12:00:00.000Z",
+                    "drift": "drifted",
+                    "current_text": "stable text"
+                  },
+                  {
+                    "pin_id": "pin-3",
+                    "pointer": {
+                      "kind": "body",
+                      "node": "0000000000000000000000000000000000000000000000000000000000000002",
+                      "offsetFrom": 0,
+                      "offsetTo": 1,
+                      "section": "000000000000000000000000000000000000000000000000000000000000004d",
+                      "text": "x",
+                      "ts": "2026-12-03T11:00:00.000Z"
+                    },
+                    "received_at": "2026-12-03T12:00:00.000Z",
+                    "drift": "gone"
+                  }
+                ]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {
+              "x": "1"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "unknown query parameter \"x\""
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "GET"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "POST is not served on this path"
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "look/suppressed-note-hidden",
+      "note": "a suppressed note's focus and pins leave look",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "stable text",
+                  "position": "a1"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "applied 1 op(s)",
+              "structuredContent": {
+                "noop": false,
+                "applied": [0],
+                "minted": {
+                  "0": "0000000000000000000000000000000000000000000000000000000000000004"
+                },
+                "blobIds": {
+                  "0": "2"
+                },
+                "tx": 4,
+                "tags": {
+                  "added": [],
+                  "removed": []
+                }
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nstable text",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
+        },
+        {
+          "focus_message": {
+            "v": 1,
+            "type": "selection-change",
+            "ts": "2026-12-03T11:00:00.000Z",
+            "nodeId": "0000000000000000000000000000000000000000000000000000000000000002",
+            "eventId": "e1",
+            "pointer": {
+              "kind": "body",
+              "node": "0000000000000000000000000000000000000000000000000000000000000002",
+              "section": "0000000000000000000000000000000000000000000000000000000000000004",
+              "offsetFrom": 0,
+              "offsetTo": 6,
+              "text": "stable",
+              "ts": "2026-12-03T11:00:00.000Z"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0000000000000000000000000000000000000000000000000000000000000002 · 0000000000000000000000000000000000000000000000000000000000000004 · drift: none · 0 pin(s)",
+              "structuredContent": {
+                "focus": {
+                  "pointer": {
+                    "kind": "body",
+                    "node": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "offsetFrom": 0,
+                    "offsetTo": 6,
+                    "section": "0000000000000000000000000000000000000000000000000000000000000004",
+                    "text": "stable",
+                    "ts": "2026-12-03T11:00:00.000Z"
+                  },
+                  "received_at": "2026-12-03T12:00:00.000Z",
+                  "drift": "none"
+                },
+                "pins": []
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "suppressed 1 note(s), 0 already suppressed, 0 not found.",
+              "structuredContent": {
+                "mode": "suppress",
+                "dry_run": false,
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "status": "suppressed"
+                  }
+                ],
+                "totals": {
+                  "suppressed": 1,
+                  "already_suppressed": 0,
+                  "not_found": 0
+                },
+                "tx": 5
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": null
+            }
+          ]
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/look",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "no focus · 0 pin(s)",
+              "structuredContent": {
+                "focus": null,
+                "pins": []
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        }
+      ]
+    }
+  ]
+}

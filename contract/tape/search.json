@@ -1,0 +1,216 @@
+{
+  "cases": [
+    {
+      "id": "search/dark",
+      "note": "no provider on the fixture backend: honest darkness, never an error",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "hello"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0 hit(s) (dark: fts, semantic).",
+              "structuredContent": {
+                "hits": [],
+                "armsQueried": [],
+                "armsDark": ["fts", "semantic"]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "hello",
+              "scope": "Brain Soup",
+              "k": "5"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0 hit(s) (dark: fts, semantic).",
+              "structuredContent": {
+                "hits": [],
+                "armsQueried": [],
+                "armsDark": ["fts", "semantic"]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "hello",
+              "k": "0"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Too small: expected number to be >=1 at k",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Too small: expected number to be >=1 at k"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "hello",
+              "k": "101"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Too big: expected number to be <=100 at k",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Too big: expected number to be <=100 at k"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "hello",
+              "k": "1.5"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "query parameter \"k\" is not an integer"
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": ""
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Too small: expected string to have >=1 characters at query",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Too small: expected string to have >=1 characters at query"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: required: query",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "required: query"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "query": {
+              "query": "x",
+              "bogus": "1"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "unknown query parameter \"bogus\""
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/search",
+            "query": {},
+            "headers": {},
+            "body": {
+              "query": "x"
+            }
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "GET"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "POST is not served on this path"
+            }
+          },
+          "emits": []
+        }
+      ]
+    }
+  ]
+}

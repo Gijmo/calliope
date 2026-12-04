@@ -1,0 +1,453 @@
+{
+  "cases": [
+    {
+      "id": "tags/empty",
+      "note": "no tag has been written",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0 tag(s).",
+              "structuredContent": {
+                "tags": []
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "nothing"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0 note(s) carry #nothing.",
+              "structuredContent": {
+                "tag": "#nothing",
+                "node_ids": []
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "tags/explicit-and-inline",
+      "note": "explicit tags, inline tags reconciled on a write, normalisation",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha",
+              "tags": ["Topic", "#other/"]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000004",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "text with #inline and #Topic",
+                  "position": "a1"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "applied 1 op(s)",
+              "structuredContent": {
+                "noop": false,
+                "applied": [0],
+                "minted": {
+                  "0": "0000000000000000000000000000000000000000000000000000000000000006"
+                },
+                "blobIds": {
+                  "0": "2"
+                },
+                "tx": 6,
+                "tags": {
+                  "added": ["#inline", "#topic"],
+                  "removed": []
+                }
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:5460820381301721989",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "5460820381301721989",
+                "content": "\n\ntext with #inline and #Topic",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Beta",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "tags": ["#inline", "#topic"],
+                  "container": "0000000000000000000000000000000000000000000000000000000000000004",
+                  "revision": 3,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000004"
+              }
+            }
+          ]
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "3 tag(s).",
+              "structuredContent": {
+                "tags": [
+                  {
+                    "tag": "#inline",
+                    "count": 1
+                  },
+                  {
+                    "tag": "#other",
+                    "count": 1
+                  },
+                  {
+                    "tag": "#topic",
+                    "count": 2
+                  }
+                ]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "#TOPIC"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "2 note(s) carry #topic.",
+              "structuredContent": {
+                "tag": "#topic",
+                "node_ids": [
+                  "0000000000000000000000000000000000000000000000000000000000000002",
+                  "0000000000000000000000000000000000000000000000000000000000000004"
+                ]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "inline"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "1 note(s) carry #inline.",
+              "structuredContent": {
+                "tag": "#inline",
+                "node_ids": [
+                  "0000000000000000000000000000000000000000000000000000000000000004"
+                ]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000004",
+              "ops": [
+                {
+                  "op": "update",
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000006",
+                  "oldBlobId": "2",
+                  "text": "no tags now"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "applied 1 op(s)",
+              "structuredContent": {
+                "noop": false,
+                "applied": [0],
+                "minted": {},
+                "blobIds": {
+                  "0": "3"
+                },
+                "tx": 8,
+                "tags": {
+                  "added": [],
+                  "removed": ["#inline", "#topic"]
+                }
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:5460820381301721989",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "5460820381301721989",
+                "content": "\n\nno tags now",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Beta",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000004",
+                  "revision": 5,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000004"
+              }
+            }
+          ]
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "2 tag(s).",
+              "structuredContent": {
+                "tags": [
+                  {
+                    "tag": "#other",
+                    "count": 1
+                  },
+                  {
+                    "tag": "#topic",
+                    "count": 1
+                  }
+                ]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": ""
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Too small: expected string to have >=1 characters at tag",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Too small: expected string to have >=1 characters at tag"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {},
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: required: tag",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "required: tag"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_by_tag",
+            "query": {
+              "tag": "t",
+              "include_suppressed": "maybe"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "query parameter \"include_suppressed\" is not a boolean"
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/list_tags",
+            "query": {
+              "x": "1"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "unknown query parameter \"x\""
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/list_tags",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "GET"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "POST is not served on this path"
+            }
+          },
+          "emits": []
+        }
+      ]
+    }
+  ]
+}

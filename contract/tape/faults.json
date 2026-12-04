@@ -1,0 +1,1593 @@
+{
+  "cases": [
+    {
+      "id": "faults/create_note-admit-refused",
+      "note": "the gate refuses the root mint, then a note mint; clearing the fault lets the same call land",
+      "env": {},
+      "steps": [
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "admit_refused: ensureNotesRoot: mint refused (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
+              "structuredContent": {
+                "code": "admit_refused",
+                "detail": "ensureNotesRoot: mint refused (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "admit_refused: the gate refused the mint (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
+              "structuredContent": {
+                "code": "admit_refused",
+                "detail": "the gate refused the mint (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/write_container-admit-refused",
+      "note": "an admit refusal on a save and on a patch writes nothing",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "foo",
+                  "position": "a1"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "applied 1 op(s)",
+              "structuredContent": {
+                "noop": false,
+                "applied": [0],
+                "minted": {
+                  "0": "0000000000000000000000000000000000000000000000000000000000000004"
+                },
+                "blobIds": {
+                  "0": "2"
+                },
+                "tx": 4,
+                "tags": {
+                  "added": [],
+                  "removed": []
+                }
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nfoo",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "update",
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000004",
+                  "oldBlobId": "2",
+                  "text": "bar"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "admit_refused: write_container: the gate refused the batch (minted blobs remain as orphans for the census; no tree change landed) (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
+              "structuredContent": {
+                "code": "admit_refused",
+                "detail": "write_container: the gate refused the batch (minted blobs remain as orphans for the census; no tree change landed) (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "replacements": [
+                {
+                  "find": "foo",
+                  "replace": "bar",
+                  "expected_count": 1
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "admit_refused: write_container: the gate refused the batch (minted blobs remain as orphans for the census; no tree change landed) (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
+              "structuredContent": {
+                "code": "admit_refused",
+                "detail": "write_container: the gate refused the batch (minted blobs remain as orphans for the census; no tree change landed) (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/read_container",
+            "query": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "2 block(s)",
+              "structuredContent": {
+                "blocks": [
+                  {
+                    "slot": "0000000000000000000000000000000000000000000000000000000000000003",
+                    "position": "a0",
+                    "blobId": "1",
+                    "text": "",
+                    "dangling": false
+                  },
+                  {
+                    "slot": "0000000000000000000000000000000000000000000000000000000000000004",
+                    "position": "a1",
+                    "blobId": "2",
+                    "text": "foo",
+                    "dangling": false
+                  }
+                ]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/move_blocks-admit-refused",
+      "note": "an admit refusal on a move moves nothing",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "moving",
+                  "position": "a1"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "applied 1 op(s)",
+              "structuredContent": {
+                "noop": false,
+                "applied": [0],
+                "minted": {
+                  "0": "0000000000000000000000000000000000000000000000000000000000000006"
+                },
+                "blobIds": {
+                  "0": "2"
+                },
+                "tx": 5,
+                "tags": {
+                  "added": [],
+                  "removed": []
+                }
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nmoving",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/move_blocks",
+            "query": {},
+            "headers": {},
+            "body": {
+              "from": "0000000000000000000000000000000000000000000000000000000000000002",
+              "to": "0000000000000000000000000000000000000000000000000000000000000004",
+              "slots": [
+                "0000000000000000000000000000000000000000000000000000000000000006"
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "admit_refused: move_blocks: the gate refused the batch; nothing moved (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
+              "structuredContent": {
+                "code": "admit_refused",
+                "detail": "move_blocks: the gate refused the batch; nothing moved (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/read_container",
+            "query": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "2 block(s)",
+              "structuredContent": {
+                "blocks": [
+                  {
+                    "slot": "0000000000000000000000000000000000000000000000000000000000000003",
+                    "position": "a0",
+                    "blobId": "1",
+                    "text": "",
+                    "dangling": false
+                  },
+                  {
+                    "slot": "0000000000000000000000000000000000000000000000000000000000000006",
+                    "position": "a1",
+                    "blobId": "2",
+                    "text": "moving",
+                    "dangling": false
+                  }
+                ]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/set_properties-admit-refused",
+      "note": "an admit refusal on a property batch",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [
+                    {
+                      "literal": "v"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "admit_refused: the gate refused the property batch for 0000000000000000000000000000000000000000000000000000000000000002 (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
+              "structuredContent": {
+                "code": "admit_refused",
+                "detail": "the gate refused the property batch for 0000000000000000000000000000000000000000000000000000000000000002 (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [
+                    {
+                      "literal": "v"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "+1 -0 edge(s), +0 -0 tag(s).",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "added": ["p=v"],
+                "removed": [],
+                "tags_added": [],
+                "tags_removed": [],
+                "tags_skipped": [],
+                "tx": 4
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/delete_note-restore_note-admit-refused",
+      "note": "an admit refusal on suppress, purge and restore",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "admit_refused: the gate refused the suppression; nothing was written (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
+              "structuredContent": {
+                "code": "admit_refused",
+                "detail": "the gate refused the suppression; nothing was written (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "purge": true
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "admit_refused: the gate refused the retraction of 0000000000000000000000000000000000000000000000000000000000000002 (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
+              "structuredContent": {
+                "code": "admit_refused",
+                "detail": "the gate refused the retraction of 0000000000000000000000000000000000000000000000000000000000000002 (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "suppressed 1 note(s), 0 already suppressed, 0 not found.",
+              "structuredContent": {
+                "mode": "suppress",
+                "dry_run": false,
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "status": "suppressed"
+                  }
+                ],
+                "totals": {
+                  "suppressed": 1,
+                  "already_suppressed": 0,
+                  "not_found": 0
+                },
+                "tx": 4
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": null
+            }
+          ]
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "admit_refused: the gate refused the restore; nothing was written (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
+              "structuredContent": {
+                "code": "admit_refused",
+                "detail": "the gate refused the restore; nothing was written (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/blob_census-incomplete",
+      "note": "a reporter that cannot answer makes the census incomplete: nothing marked, nothing reaped",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "update",
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "oldBlobId": "99",
+                  "text": "orphan"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "conflict: write_container: conflict — slot 0000000000000000000000000000000000000000000000000000000000000003 no longer holds the content the update was based on (another writer changed it after oldBlobId was read); re-read the container and retry. Nothing was written (blobs minted for this save remain as orphans for the census). [admit: conflict: expect[0] s=0000000000000000000000000000000000000000000000000000000000000003 predicate=tree_content g=* want=held have=rev:1]",
+              "structuredContent": {
+                "code": "conflict",
+                "detail": "write_container: conflict — slot 0000000000000000000000000000000000000000000000000000000000000003 no longer holds the content the update was based on (another writer changed it after oldBlobId was read); re-read the container and retry. Nothing was written (blobs minted for this save remain as orphans for the census). [admit: conflict: expect[0] s=0000000000000000000000000000000000000000000000000000000000000003 predicate=tree_content g=* want=held have=rev:1]"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "held_blobs": "fail"
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/blob_census",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "INCOMPLETE census — nothing marked, nothing reaped",
+              "structuredContent": {
+                "complete": false,
+                "reporters": [
+                  {
+                    "graph": "notes",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  },
+                  {
+                    "graph": "documents",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  },
+                  {
+                    "graph": "comments",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  },
+                  {
+                    "graph": "governance",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  },
+                  {
+                    "graph": "issues",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  },
+                  {
+                    "graph": "threads",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  }
+                ],
+                "held": 0,
+                "dangling": [],
+                "marked": [],
+                "reaped": [],
+                "executed": false
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/blob_census",
+            "query": {},
+            "headers": {},
+            "body": {
+              "execute": true
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "INCOMPLETE census — nothing marked, nothing reaped",
+              "structuredContent": {
+                "complete": false,
+                "reporters": [
+                  {
+                    "graph": "notes",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  },
+                  {
+                    "graph": "documents",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  },
+                  {
+                    "graph": "comments",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  },
+                  {
+                    "graph": "governance",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  },
+                  {
+                    "graph": "issues",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  },
+                  {
+                    "graph": "threads",
+                    "ok": false,
+                    "count": 0,
+                    "error": "held_blobs: fixture refuses"
+                  }
+                ],
+                "held": 0,
+                "dangling": [],
+                "marked": [],
+                "reaped": [],
+                "executed": false
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "held_blobs": null
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/blob_census",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "complete: 1 held, 1 marked, 0 reaped, 0 dangling",
+              "structuredContent": {
+                "complete": true,
+                "reporters": [
+                  {
+                    "graph": "notes",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "documents",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "comments",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "governance",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "issues",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "threads",
+                    "ok": true,
+                    "count": 1
+                  }
+                ],
+                "held": 1,
+                "dangling": [],
+                "marked": ["2"],
+                "reaped": [],
+                "executed": false
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/act_assertion-unavailable",
+      "note": "a jti store that cannot record the spend answers 503 and spends nothing",
+      "env": {},
+      "steps": [
+        {
+          "fault": {
+            "jti": "jti store down"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {
+              "x-forwarded-client-cert": "URI=spiffe://cluster.local/ns/prime/sa/charon-sa",
+              "x-kairos-assertion-act": "calliope_create_note",
+              "x-kairos-assertion-jti": "11111111111111111111111111111111",
+              "x-kairos-assertion-args-sha256": "0fd22484a77e818aa26544528ab6300cd35df275f7f5512b5c0d36e14c043537",
+              "x-kairos-assertion-azp": "spiffe://notusmi.com/human/robfischer1"
+            },
+            "body": {
+              "title": "W"
+            }
+          },
+          "response": {
+            "status": 503,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_unavailable",
+              "detail": "single use could not be recorded"
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "jti": null
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {
+              "x-forwarded-client-cert": "URI=spiffe://cluster.local/ns/prime/sa/charon-sa",
+              "x-kairos-assertion-act": "calliope_create_note",
+              "x-kairos-assertion-jti": "11111111111111111111111111111111",
+              "x-kairos-assertion-args-sha256": "0fd22484a77e818aa26544528ab6300cd35df275f7f5512b5c0d36e14c043537",
+              "x-kairos-assertion-azp": "spiffe://notusmi.com/human/robfischer1"
+            },
+            "body": {
+              "title": "W"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/delete_note-protected",
+      "note": "a note claimed by another star or frozen in the archive is refused by delete and restore",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "chaos": [
+            {
+              "op": "createNode",
+              "kind": "Star",
+              "label": "rival"
+            },
+            {
+              "op": "addEdge",
+              "from_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "predicate": "ownedBy",
+              "to_literal": null,
+              "to_node": "rival"
+            },
+            {
+              "op": "addEdge",
+              "from_id": "0000000000000000000000000000000000000000000000000000000000000004",
+              "predicate": "isArchived",
+              "to_literal": "true",
+              "to_node": null
+            }
+          ]
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "batch_refused: 1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope)",
+              "structuredContent": {
+                "code": "batch_refused",
+                "detail": "1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope)"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000004"
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "batch_refused: 1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))",
+              "structuredContent": {
+                "code": "batch_refused",
+                "detail": "1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "purge": true
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "batch_refused: 1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope)",
+              "structuredContent": {
+                "code": "batch_refused",
+                "detail": "1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope)"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002",
+                "0000000000000000000000000000000000000000000000000000000000000004"
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "batch_refused: 2 of 2 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope; protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))",
+              "structuredContent": {
+                "code": "batch_refused",
+                "detail": "2 of 2 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope; protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002",
+                "0000000000000000000000000000000000000000000000000000000000000004"
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "batch_refused: 2 of 2 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope; protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))",
+              "structuredContent": {
+                "code": "batch_refused",
+                "detail": "2 of 2 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope; protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/write_container-dangling_slot",
+      "note": "a slot whose blob is gone reads dangling and cannot be patched",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "foo",
+                  "position": "a1"
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "applied 1 op(s)",
+              "structuredContent": {
+                "noop": false,
+                "applied": [0],
+                "minted": {
+                  "0": "0000000000000000000000000000000000000000000000000000000000000004"
+                },
+                "blobIds": {
+                  "0": "2"
+                },
+                "tx": 4,
+                "tags": {
+                  "added": [],
+                  "removed": []
+                }
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nfoo",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
+        },
+        {
+          "fault": {
+            "drop_blob": "2"
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/read_container",
+            "query": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "2 block(s)",
+              "structuredContent": {
+                "blocks": [
+                  {
+                    "slot": "0000000000000000000000000000000000000000000000000000000000000003",
+                    "position": "a0",
+                    "blobId": "1",
+                    "text": "",
+                    "dangling": false
+                  },
+                  {
+                    "slot": "0000000000000000000000000000000000000000000000000000000000000004",
+                    "position": "a1",
+                    "blobId": "2",
+                    "text": null,
+                    "dangling": true
+                  }
+                ]
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "slot": "0000000000000000000000000000000000000000000000000000000000000004",
+              "replacements": [
+                {
+                  "find": "foo",
+                  "replace": "bar",
+                  "expected_count": 1
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "dangling_slot: 0000000000000000000000000000000000000000000000000000000000000004 names an absent blob; there is no text to patch",
+              "structuredContent": {
+                "code": "dangling_slot",
+                "detail": "0000000000000000000000000000000000000000000000000000000000000004 names an absent blob; there is no text to patch"
+              },
+              "isError": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "replacements": [
+                {
+                  "find": "foo",
+                  "replace": "bar",
+                  "expected_count": 0
+                }
+              ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "noop: the replacements changed nothing",
+              "structuredContent": {
+                "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                "noop": true,
+                "counts": [
+                  {
+                    "expected": 0,
+                    "found": 0
+                  }
+                ],
+                "slots_changed": []
+              },
+              "isError": false
+            }
+          },
+          "emits": []
+        }
+      ]
+    }
+  ]
+}
