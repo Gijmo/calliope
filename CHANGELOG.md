@@ -30,6 +30,7 @@ project adheres to [Semantic Versioning](https://semver.org).
 - **calliope** — Keep violation order, settle ops, refuse a query repo `e44d42d5`
 - **calliope** — Reproduce the tape's discriminator, ts, body and probe wire forms `3b9df4e4`
 - **calliope** — Let the act gate judge a body before the body check does `00cccbe2`
+- **calliope** — Hold openapi.json to the served document by meaning, answer a bare /v1 with the plain 404 `c3ecbaa2`
 
 ## [0.20.1] - 2026-12-04
 
