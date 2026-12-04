@@ -3,3 +3,7 @@
 
 # Byte-identical copies of foundry-dies/schema/tool-output (digest-gated contracts).
 apps/calliope/src/mcp/output-schema/
+
+# The Go port embeds the same documents and the schemas openapi.json carried.
+internal/verbs/outputschema/
+internal/verbs/inputschema/
