@@ -310,7 +310,7 @@ func allClosed(shapes []*schema) bool {
 // is false for a field the call left out.
 func shapeIssue(path string, s *schema, v any, present bool) string {
 	at := func(msg string) string {
-		if path == "" {
+		if msg == "" || path == "" {
 			return msg
 		}
 		return msg + " at " + path
