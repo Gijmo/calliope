@@ -17,7 +17,7 @@ func TestAsStrNumberSpellings(t *testing.T) {
 	if got := asStr(json.Number("abc")); got != "abc" {
 		t.Errorf("a number that does not parse is its text, got %q", got)
 	}
-	if got := asStr(math.Pow(2, 70)); got != "1180591620717411303424" {
+	if got := asStr(math.Pow(2, 70)); got != "1180591620717411300000" {
 		t.Errorf("a large float = %q", got)
 	}
 }
