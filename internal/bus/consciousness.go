@@ -1,0 +1,280 @@
+package bus
+
+import (
+	"context"
+	"encoding/binary"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+	"golang.org/x/crypto/blake2b"
+
+	"git.notusmi.com/rob/calliope/internal/chaosdial"
+	"git.notusmi.com/rob/stellar-core-go/kafkatopics"
+)
+
+// What a note row says about itself on the consciousness topic.
+const (
+	// ConsciousnessTopic is the contract's consciousness topic.
+	ConsciousnessTopic = kafkatopics.TopicConsciousness
+	// SourceStar is the producing star.
+	SourceStar = "calliope"
+	// NotesSourceTable is eros's slice for note rows: the table from_calliope_note
+	// wrote.
+	NotesSourceTable = "calliope_notes"
+	// SchemaType is the row's kind.
+	SchemaType = "Note"
+	// SchemaVersion is the contract schema version.
+	SchemaVersion = "1.0.0"
+	// ConsciousnessClientID is the client id this producer connects under.
+	ConsciousnessClientID = "calliope-consciousness"
+)
+
+// MetadataKeys are the metadata keys this producer emits: the de facto
+// vocabulary.
+var MetadataKeys = []string{
+	"title", "date_sent", "source_path", "tags", "container", "revision",
+	"author_kind", "created_at", "updated_at", "lifecycle", "schema_type",
+}
+
+const mask63 = uint64(1)<<63 - 1
+
+// NoteProjection is what the producer needs to know about one note: assembled
+// from the container and the graph, never stored. An empty string field is
+// absent.
+type NoteProjection struct {
+	Node       string
+	Body       string
+	Title      string
+	SourcePath string
+	Tags       []string
+	Revision   *int
+	// AuthorKind is human, star or session.
+	AuthorKind string
+	CreatedAt  string
+	UpdatedAt  string
+	// Lifecycle is active or archived.
+	Lifecycle  string
+	SchemaType string
+}
+
+// NotePublisher is what the server hangs off its write verbs. Retract is the
+// other half: a suppressed or purged note leaves the index by a tombstone on its
+// row's compaction key, which eros's consumer reaps, and a restore brings it
+// back by an ordinary Publish. Neither fails: the answer is whether the broker
+// took it.
+type NotePublisher interface {
+	Publish(ctx context.Context, projection NoteProjection) bool
+	Retract(ctx context.Context, node string) bool
+}
+
+// StyxRef is the styx://<64-hex> constellation address eros keys the row on.
+func StyxRef(node string) (string, error) {
+	token := strings.ToLower(strings.TrimSpace(node))
+	if !chaosdial.IsNodeToken(token) {
+		return "", fmt.Errorf("not a chaos token: %s", node)
+	}
+	return "styx://" + token, nil
+}
+
+// RecordSourceID is eros's keys.record_source_id: blake2b with an 8-byte digest
+// of the ref, masked to 63 bits.
+func RecordSourceID(ref string) int64 {
+	h, _ := blake2b.New(8, nil)
+	h.Write([]byte(ref))
+	return int64(binary.BigEndian.Uint64(h.Sum(nil)) & mask63)
+}
+
+// NoteEvent is the event for one note. A key the note has nothing for is absent.
+func NoteEvent(p NoteProjection, now time.Time) (kafkatopics.ConsciousnessEvent, error) {
+	ref, err := StyxRef(p.Node)
+	if err != nil {
+		return kafkatopics.ConsciousnessEvent{}, err
+	}
+	metadata := map[string]any{}
+	if p.Title != "" {
+		metadata["title"] = p.Title
+	}
+	metadata["date_sent"] = now.UTC().Format("2006-01-02T15:04:05.000Z")
+	if p.UpdatedAt != "" {
+		metadata["date_sent"] = p.UpdatedAt
+	}
+	if p.SourcePath != "" {
+		metadata["source_path"] = p.SourcePath
+	}
+	if len(p.Tags) > 0 {
+		metadata["tags"] = slices.Compact(slices.Sorted(slices.Values(p.Tags)))
+	}
+	metadata["container"] = strings.TrimPrefix(ref, "styx://")
+	if p.Revision != nil {
+		metadata["revision"] = *p.Revision
+	}
+	for key, value := range map[string]string{
+		"author_kind": p.AuthorKind, "created_at": p.CreatedAt, "updated_at": p.UpdatedAt, "lifecycle": p.Lifecycle,
+		"schema_type": p.SchemaType,
+	} {
+		if value != "" {
+			metadata[key] = value
+		}
+	}
+	return kafkatopics.ConsciousnessEvent{
+		SchemaVersion: SchemaVersion,
+		SourceStar:    SourceStar,
+		SourceTable:   NotesSourceTable,
+		SourceID:      int(RecordSourceID(ref)),
+		Content:       p.Body,
+		SchemaType:    SchemaType,
+		Metadata:      metadata,
+		SourceRef:     &ref,
+	}, nil
+}
+
+// NoteKey is the compaction key of node's row, calliope_notes:<source_id>: the
+// key any event about that note carries, so a tombstone on it forgets exactly the
+// row a publish wrote.
+func NoteKey(node string) (string, error) {
+	ref, err := StyxRef(node)
+	if err != nil {
+		return "", err
+	}
+	return NotesSourceTable + ":" + strconv.FormatInt(RecordSourceID(ref), 10), nil
+}
+
+var published, retracted, failed, wired atomic.Int64
+
+// ConsciousnessMetrics are the heartbeat metrics: always present, so the absence
+// of a writer is a value.
+func ConsciousnessMetrics() map[string]int64 {
+	return map[string]int64{
+		"calliope_consciousness_published_total":      published.Load(),
+		"calliope_consciousness_retracted_total":      retracted.Load(),
+		"calliope_consciousness_publish_failed_total": failed.Load(),
+		"calliope_consciousness_publisher_wired":      wired.Load(),
+	}
+}
+
+// ResetConsciousnessMetrics zeroes the counters (tests).
+func ResetConsciousnessMetrics() {
+	for _, c := range []*atomic.Int64{&published, &retracted, &failed, &wired} {
+		c.Store(0)
+	}
+}
+
+// Escalates is the 1-2-5 series (1, 2, 5, 10, 20, 50, ...): the failure counts
+// worth a warning.
+func Escalates(total int64) bool {
+	unit := int64(1)
+	for unit*10 <= total {
+		unit *= 10
+	}
+	return total == unit || total == 2*unit || total == 5*unit
+}
+
+// ConsciousnessPublisher publishes note rows to the consciousness topic.
+type ConsciousnessPublisher struct {
+	producer  Producer
+	now       func() time.Time
+	record    func(topic string, v any) (*kgo.Record, error)
+	tombstone func(topic, key string) (*kgo.Record, error)
+}
+
+// NewConsciousnessPublisher is a publisher over producer; now is its clock (nil
+// is the wall clock).
+func NewConsciousnessPublisher(producer Producer, now func() time.Time) *ConsciousnessPublisher {
+	if now == nil {
+		now = time.Now
+	}
+	wired.Store(1)
+	return &ConsciousnessPublisher{producer: producer, now: now, record: kafkatopics.Record, tombstone: kafkatopics.Tombstone}
+}
+
+// Publish publishes one note and reports whether the broker took it. The
+// contract fills its schema defaults and validates the event before a byte is
+// handed to the producer: a refusal there is handled exactly like a broker
+// fault, counted and logged, never crashing the star.
+func (p *ConsciousnessPublisher) Publish(ctx context.Context, projection NoteProjection) bool {
+	event, err := NoteEvent(projection, p.now())
+	if err != nil {
+		p.fail(projection.Node, err)
+		return false
+	}
+	record, err := p.record(ConsciousnessTopic, &event)
+	if err != nil {
+		p.fail(projection.Node, err)
+		return false
+	}
+	if err := p.producer.Produce(ctx, record); err != nil {
+		p.fail(projection.Node, err)
+		return false
+	}
+	published.Add(1)
+	return true
+}
+
+// Retract tombstones one note's row and reports whether the broker took it. A
+// tombstone for a row eros never held reaps nothing, so it is safe to repeat (an
+// already-suppressed note is retracted again, which heals a row a pre-tombstone
+// suppress left behind).
+func (p *ConsciousnessPublisher) Retract(ctx context.Context, node string) bool {
+	key, err := NoteKey(node)
+	if err == nil {
+		var record *kgo.Record
+		if record, err = p.tombstone(ConsciousnessTopic, key); err == nil {
+			err = p.producer.Produce(ctx, record)
+		}
+	}
+	if err != nil {
+		p.fail(node, err)
+		return false
+	}
+	retracted.Add(1)
+	return true
+}
+
+func (p *ConsciousnessPublisher) fail(node string, err error) {
+	n := failed.Add(1)
+	if !Escalates(n) {
+		return
+	}
+	slog.Warn("calliope-consciousness: a note did NOT reach the index; the index is behind",
+		"node", node[:min(16, len(node))], "reason", err, "failed_since_start", n)
+}
+
+// Bootstrap is the trimmed KAFKA_BOOTSTRAP, or "" when publishing is off: an
+// explicit CALLIOPE_CONSCIOUSNESS_EMIT=0, or nothing (or only blank) in
+// KAFKA_BOOTSTRAP.
+func Bootstrap(getenv func(string) string) string {
+	if getenv("CALLIOPE_CONSCIOUSNESS_EMIT") == "0" {
+		return ""
+	}
+	return strings.TrimSpace(getenv("KAFKA_BOOTSTRAP"))
+}
+
+// EmitEnabled is whether publishing is on: whenever the fleet hands this process
+// a broker, and only an explicit CALLIOPE_CONSCIOUSNESS_EMIT=0 turns it off.
+func EmitEnabled(getenv func(string) string) bool { return Bootstrap(getenv) != "" }
+
+// MakeConsciousnessPublisher is the boot-time factory: a publisher when enabled,
+// else nil, and a log line either way, so the absence of a writer is never quiet.
+func MakeConsciousnessPublisher(getenv func(string) string, open func(bootstrap, clientID string) (Producer, error)) (*ConsciousnessPublisher, error) {
+	bootstrap := Bootstrap(getenv)
+	if bootstrap == "" {
+		reason := "KAFKA_BOOTSTRAP is unset"
+		if getenv("CALLIOPE_CONSCIOUSNESS_EMIT") == "0" {
+			reason = "CALLIOPE_CONSCIOUSNESS_EMIT=0"
+		}
+		slog.Warn("calliope-consciousness: NOT publishing note events; notes written by this process will not reach the index", "reason", reason)
+		return nil, nil
+	}
+	producer, err := open(bootstrap, ConsciousnessClientID)
+	if err != nil {
+		return nil, err
+	}
+	slog.Info("calliope-consciousness: publishing note events", "topic", ConsciousnessTopic, "bootstrap", bootstrap)
+	return NewConsciousnessPublisher(producer, nil), nil
+}

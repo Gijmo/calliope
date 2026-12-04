@@ -1,0 +1,404 @@
+package notes
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"git.notusmi.com/rob/calliope/internal/chaosdial"
+	"git.notusmi.com/rob/calliope/internal/instant"
+)
+
+// Frontmatter is the literal that carries the source YAML.
+const Frontmatter = "frontmatter"
+
+// ReservedPredicates are the predicates another writer owns: identity and
+// structure (create_note, the tree), the tag path, the dissolve sink's
+// provenance attributes and the migration plumbing.
+var ReservedPredicates = map[string]struct{}{
+	"hasName": {}, "hasType": {}, "parent": {}, "kind": {}, HasTag: {}, Frontmatter: {},
+	"tree_member": {}, "tree_position": {}, "tree_content": {}, "anchorsRole": {},
+	"source_path": {}, "raw_hash": {}, "source_kind": {}, "mtime": {}, "ctime": {},
+	"title": {}, "schema_type": {}, "file_path": {}, "dissolved_at": {}, "document_id": {},
+	"sections_migrated": {}, "migration_provenance": {}, "migrated_from_section": {},
+	"migrated_container_id": {}, "comments_on": {}, IsArchived: {}, "ownedBy": {}, SuppressedPredicate: {},
+}
+
+// PropertyValue is one value: a literal string or a node token (a resolved
+// wikilink). Exactly one field is set.
+type PropertyValue struct {
+	Literal *string `json:"literal,omitempty"`
+	Node    *string `json:"node,omitempty"`
+}
+
+// Property is a predicate with the values it should hold.
+type Property struct {
+	Predicate string          `json:"predicate"`
+	Values    []PropertyValue `json:"values"`
+}
+
+// SetPropertiesInput is set_properties's call.
+type SetPropertiesInput struct {
+	ContainerID string
+	Properties  []Property
+	Tags        []string
+	// Frontmatter is the source YAML to hold; nil leaves it.
+	Frontmatter *string
+	Retract     bool
+}
+
+// SetPropertiesResult is set_properties's success.
+type SetPropertiesResult struct {
+	NodeID string `json:"node_id"`
+	// Added is the edges asserted, as predicate=value (node values are tokens).
+	Added []string `json:"added"`
+	// Removed is the edges retracted, same spelling.
+	Removed     []string `json:"removed"`
+	TagsAdded   []string `json:"tags_added"`
+	TagsRemoved []string `json:"tags_removed"`
+	// TagsSkipped is the tags not landed: the F11 junk rule, or a node whose
+	// hasType is not Note (tags are a Note-type side effect).
+	TagsSkipped []string `json:"tags_skipped"`
+	// Tx is the graph transaction the edge batch landed as, when one did.
+	Tx *int64 `json:"tx,omitempty"`
+}
+
+// SetPropertiesError is set_properties's structured miss.
+type SetPropertiesError struct {
+	// Code is not_a_note, bad_args or admit_refused.
+	Code       string `json:"code"`
+	Detail     string `json:"detail"`
+	Violations []any  `json:"violations,omitempty"`
+}
+
+func (e *SetPropertiesError) Error() string { return e.Code + ": " + e.Detail }
+
+// edgeKey is one edge's identity for set arithmetic: domain-tagged so a literal
+// that looks like a token never equals a node edge.
+func edgeKey(predicate string, isNode bool, value string) string {
+	if !isNode && instant.IsTimePredicate(predicate) {
+		if micros, ok := instant.ParseMicros(value); ok {
+			return "i\x00" + strconv.FormatInt(micros, 10)
+		}
+	}
+	if isNode {
+		return "n\x00" + value
+	}
+	return "l\x00" + value
+}
+
+func heldTargets(predicate string, e chaosdial.NodeEdge) []chaosdial.Target {
+	if e.IsNode {
+		return []chaosdial.Target{chaosdial.Node(e.Value)}
+	}
+	return chaosdial.RetractTargets(predicate, e.Value)
+}
+
+func spell(predicate, value string) string { return predicate + "=" + value }
+
+func valueOf(v PropertyValue) string {
+	if v.Node != nil {
+		return *v.Node
+	}
+	return *v.Literal
+}
+
+func validateProperties(input SetPropertiesInput) *SetPropertiesError {
+	for _, p := range input.Properties {
+		name := strings.TrimSpace(p.Predicate)
+		if name == "" || name != p.Predicate {
+			return &SetPropertiesError{Code: "bad_args", Detail: fmt.Sprintf("predicate %s must be non-empty and untrimmed", chaosdial.JSONText(p.Predicate))}
+		}
+		if _, reserved := ReservedPredicates[name]; reserved {
+			return &SetPropertiesError{Code: "bad_args", Detail: name + " is reserved — another writer owns it"}
+		}
+		for _, v := range p.Values {
+			switch {
+			case v.Node != nil:
+				if !chaosdial.IsNodeToken(*v.Node) {
+					return &SetPropertiesError{Code: "bad_args", Detail: fmt.Sprintf("%s: %s is not a 64-hex node token", name, *v.Node)}
+				}
+			case v.Literal == nil || *v.Literal == "":
+				return &SetPropertiesError{Code: "bad_args", Detail: name + ": empty literal"}
+			}
+		}
+	}
+	return nil
+}
+
+// desire is a predicate with every value wanted under it, in first-seen order.
+type desire struct {
+	predicate string
+	values    []PropertyValue
+}
+
+func desiredOf(input SetPropertiesInput) []desire {
+	var out []desire
+	add := func(predicate string, values ...PropertyValue) {
+		for i := range out {
+			if out[i].predicate == predicate {
+				out[i].values = append(out[i].values, values...)
+				return
+			}
+		}
+		out = append(out, desire{predicate: predicate, values: values})
+	}
+	for _, p := range input.Properties {
+		add(p.Predicate, p.Values...)
+	}
+	if input.Frontmatter != nil {
+		out = append(out, desire{predicate: Frontmatter, values: []PropertyValue{{Literal: input.Frontmatter}}})
+	}
+	return out
+}
+
+// keyed is an insertion-ordered map: a repeated key keeps its first position
+// and takes the last value.
+type keyed[V any] struct {
+	keys []string
+	vals map[string]V
+}
+
+func newKeyed[V any]() *keyed[V] { return &keyed[V]{vals: map[string]V{}} }
+
+func (m *keyed[V]) put(k string, v V) {
+	if _, ok := m.vals[k]; !ok {
+		m.keys = append(m.keys, k)
+	}
+	m.vals[k] = v
+}
+
+func (m *keyed[V]) get(k string) (V, bool) {
+	v, ok := m.vals[k]
+	return v, ok
+}
+
+func edgeOps(nodeID string, current []chaosdial.NodeEdge, desired []desire, retract bool) (ops []chaosdial.Op, added, removed []string) {
+	ops, added, removed = []chaosdial.Op{}, []string{}, []string{}
+	for _, d := range desired {
+		have := newKeyed[chaosdial.NodeEdge]()
+		for _, e := range current {
+			if e.Predicate == d.predicate {
+				have.put(edgeKey(d.predicate, e.IsNode, e.Value), e)
+			}
+		}
+		want := newKeyed[PropertyValue]()
+		for _, v := range d.values {
+			want.put(edgeKey(d.predicate, v.Node != nil, valueOf(v)), v)
+		}
+		if retract {
+			for _, k := range want.keys {
+				held, ok := have.get(k)
+				if !ok {
+					continue
+				}
+				for _, target := range heldTargets(d.predicate, held) {
+					ops = append(ops, chaosdial.OpRemove(nodeID, d.predicate, target, ""))
+				}
+				removed = append(removed, spell(d.predicate, valueOf(want.vals[k])))
+			}
+			continue
+		}
+		for _, k := range have.keys {
+			if _, wanted := want.get(k); wanted {
+				continue
+			}
+			e := have.vals[k]
+			for _, target := range heldTargets(d.predicate, e) {
+				ops = append(ops, chaosdial.OpRemove(nodeID, d.predicate, target, ""))
+			}
+			removed = append(removed, spell(d.predicate, e.Value))
+		}
+		for _, k := range want.keys {
+			if _, held := have.get(k); held {
+				continue
+			}
+			v := want.vals[k]
+			var target chaosdial.Target
+			if v.Node != nil {
+				target = chaosdial.Node(*v.Node)
+			} else {
+				target = chaosdial.LiteralTarget(d.predicate, *v.Literal)
+			}
+			ops = append(ops, chaosdial.OpAdd(nodeID, d.predicate, target))
+			added = append(added, spell(d.predicate, valueOf(v)))
+		}
+	}
+	return ops, added, removed
+}
+
+// retractTags removes the explicit-sourced tags (the revert form). Inline rows
+// are the body's, and never this verb's to take.
+func retractTags(ctx context.Context, dial chaosdial.Dial, scope string, store TagStore, nodeID string, tags []string) ([]string, error) {
+	standing, err := store.ByNode(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	explicit := map[string]struct{}{}
+	for _, r := range standing {
+		if r.Source == SourceExplicit {
+			explicit[r.Tag] = struct{}{}
+		}
+	}
+	gone := []string{}
+	for _, t := range tags {
+		if _, ok := explicit[t]; ok && !slices.Contains(gone, t) {
+			gone = append(gone, t)
+		}
+	}
+	slices.Sort(gone)
+	if len(gone) == 0 {
+		return []string{}, nil
+	}
+	ops := make([]chaosdial.Op, 0, len(gone))
+	for _, t := range gone {
+		ops = append(ops, chaosdial.OpRemove(nodeID, HasTag, chaosdial.Literal(t), ""))
+	}
+	res, err := dial.Admit(ctx, ops, scope, nil)
+	if err != nil {
+		return nil, err
+	}
+	if !res.Admitted {
+		return nil, &chaosdial.Error{
+			Code:       chaosdial.CodeAdmitRefused,
+			Msg:        fmt.Sprintf("set_properties: the gate refused the tag retraction for %s", nodeID),
+			Violations: res.Violations,
+		}
+	}
+	for _, t := range gone {
+		if err := store.Remove(ctx, nodeID, t); err != nil {
+			return nil, err
+		}
+	}
+	return gone, nil
+}
+
+// SetProperties is the set_properties verb body. A structured miss is a
+// *SetPropertiesError; a wire fault is any other error.
+func SetProperties(ctx context.Context, dial chaosdial.Dial, scope string, tags TagStore, input SetPropertiesInput) (SetPropertiesResult, error) {
+	if invalid := validateProperties(input); invalid != nil {
+		return SetPropertiesResult{}, invalid
+	}
+	nodeID := input.ContainerID
+	current, err := dial.Edges(ctx, nodeID)
+	if err != nil {
+		return SetPropertiesResult{}, err
+	}
+	refs, err := dial.ResolveNodeRefs(ctx, []string{nodeID})
+	if err != nil {
+		return SetPropertiesResult{}, err
+	}
+	row, found := refs[nodeID]
+	for _, r := range refs {
+		if r.Ref == nodeID {
+			row, found = r, true
+			break
+		}
+	}
+	if !found || row.Kind != NoteKind {
+		return SetPropertiesResult{}, &SetPropertiesError{Code: "not_a_note", Detail: fmt.Sprintf("%s is not a node of kind %s", nodeID, NoteKind)}
+	}
+	isNoteType := slices.ContainsFunc(current, func(e chaosdial.NodeEdge) bool {
+		return e.Predicate == "hasType" && e.Value == NoteKind
+	})
+
+	targets := []string{}
+	for _, p := range input.Properties {
+		for _, v := range p.Values {
+			if v.Node != nil && !slices.Contains(targets, *v.Node) {
+				targets = append(targets, *v.Node)
+			}
+		}
+	}
+	if len(targets) > 0 && !input.Retract {
+		known, err := dial.ResolveNodes(ctx, targets)
+		if err != nil {
+			return SetPropertiesResult{}, err
+		}
+		for _, t := range targets {
+			if _, ok := known[t]; !ok {
+				return SetPropertiesResult{}, &SetPropertiesError{Code: "bad_args", Detail: t + " is not on the node dictionary"}
+			}
+		}
+	}
+
+	ops, added, removed := edgeOps(nodeID, current, desiredOf(input), input.Retract)
+	var tx *int64
+	if len(ops) > 0 {
+		res, err := dial.Admit(ctx, ops, scope, nil)
+		if err != nil {
+			return SetPropertiesResult{}, err
+		}
+		if !res.Admitted {
+			return SetPropertiesResult{}, &SetPropertiesError{
+				Code:       "admit_refused",
+				Detail:     fmt.Sprintf("the gate refused the property batch for %s", nodeID),
+				Violations: res.Violations,
+			}
+		}
+		tx = res.Tx
+	}
+
+	normalized := []string{}
+	for _, t := range input.Tags {
+		if strings.TrimSpace(t) != "" {
+			normalized = append(normalized, NormalizeTag(t))
+		}
+	}
+	skipped := []string{}
+	for _, t := range normalized {
+		if IsJunkTag(t) || !isNoteType {
+			skipped = append(skipped, t)
+		}
+	}
+	tagsAdded, tagsRemoved := []string{}, []string{}
+	if isNoteType && tags != nil && len(normalized) > 0 {
+		if input.Retract {
+			if tagsRemoved, err = retractTags(ctx, dial, scope, tags, nodeID, normalized); err != nil {
+				return SetPropertiesResult{}, err
+			}
+		} else {
+			r, err := ReconcileNoteTags(ctx, dial, scope, tags, nodeID, TagNext{Explicit: normalized})
+			if err != nil {
+				return SetPropertiesResult{}, err
+			}
+			tagsAdded = r.Added
+		}
+	}
+	slices.Sort(skipped)
+	return SetPropertiesResult{
+		NodeID:      nodeID,
+		Added:       added,
+		Removed:     removed,
+		TagsAdded:   tagsAdded,
+		TagsRemoved: tagsRemoved,
+		TagsSkipped: slices.Compact(skipped),
+		Tx:          tx,
+	}, nil
+}
+
+// FrontmatterOf is the frontmatter literal on a note's edges, or false.
+func FrontmatterOf(edges []chaosdial.NodeEdge) (string, bool) {
+	for _, e := range edges {
+		if e.Predicate == Frontmatter && !e.IsNode {
+			return e.Value, true
+		}
+	}
+	return "", false
+}
+
+// WithFrontmatter re-attaches the source YAML to an exported body: ---\n{yaml}\n---
+// as the leading block, unless the body already opens with a fence (a note whose
+// import kept its frontmatter in the prose).
+func WithFrontmatter(markdown string, yaml *string) string {
+	if yaml == nil || strings.HasPrefix(markdown, "---\n") || markdown == "---" {
+		return markdown
+	}
+	fence := "---\n" + *yaml + "\n---"
+	if markdown == "" {
+		return fence
+	}
+	return fence + "\n\n" + markdown
+}

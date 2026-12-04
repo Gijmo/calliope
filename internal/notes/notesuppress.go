@@ -1,0 +1,272 @@
+package notes
+
+import (
+	"context"
+
+	"git.notusmi.com/rob/calliope/internal/chaosdial"
+)
+
+const (
+	// SuppressedPredicate is the marker's predicate: the graph's existing
+	// "hidden, kept" literal.
+	SuppressedPredicate = "suppressed"
+	// SuppressedValue is the marker's value.
+	SuppressedValue = "true"
+)
+
+// SuppressedNotes is the notes the marker hides on scope: one indexed point
+// lookup.
+func SuppressedNotes(ctx context.Context, dial chaosdial.Dial, scope string) (IDSet, error) {
+	ids, err := dial.FindByValue(ctx, scope, SuppressedPredicate, SuppressedValue)
+	if err != nil {
+		return nil, err
+	}
+	set := make(IDSet, len(ids))
+	for _, id := range ids {
+		set[id] = struct{}{}
+	}
+	return set, nil
+}
+
+// NoteSuppression is one note's suppress status: would_suppress, suppressed,
+// already_suppressed or not_found.
+type NoteSuppression struct {
+	NodeID string `json:"node_id"`
+	Status string `json:"status"`
+}
+
+// SuppressTotals is the suppress call's counts.
+type SuppressTotals struct {
+	Suppressed        int `json:"suppressed"`
+	AlreadySuppressed int `json:"already_suppressed"`
+	NotFound          int `json:"not_found"`
+}
+
+// SuppressNotesResult is the suppress mode's success.
+type SuppressNotesResult struct {
+	Mode   string            `json:"mode"`
+	DryRun bool              `json:"dry_run"`
+	Notes  []NoteSuppression `json:"notes"`
+	Totals SuppressTotals    `json:"totals"`
+	// Tx is the graph transaction the markers landed as (real runs that wrote).
+	Tx *int64 `json:"tx,omitempty"`
+}
+
+// SuppressInput is the suppress mode's call.
+type SuppressInput struct {
+	IDs []string
+	// DryRun defaults to true when nil.
+	DryRun *bool
+}
+
+func countSuppression(notes []NoteSuppression, status string) int {
+	n := 0
+	for _, s := range notes {
+		if s.Status == status {
+			n++
+		}
+	}
+	return n
+}
+
+// SuppressNotes suppresses up to DeleteNoteMax notes. The protection rule is
+// purge's, decided for the whole call before anything is written. Every new
+// marker lands in one admit, so a call hides all its notes or none. A note that
+// already carries the marker is a no-op (already_suppressed). types is what
+// counts as a note: a Note unless the verb widened it for its caller (nomos may
+// hide a Governance note). A structured miss is a *DeleteNotesError.
+func SuppressNotes(ctx context.Context, dial chaosdial.Dial, scope string, input SuppressInput, types NoteTypeSet) (SuppressNotesResult, error) {
+	if invalid := validateIDs(input.IDs); invalid != nil {
+		return SuppressNotesResult{}, invalid
+	}
+	placed, ok := placedOf(dial)
+	if !ok {
+		return SuppressNotesResult{}, errUnplaced
+	}
+	dryRun := input.DryRun == nil || *input.DryRun
+	batch := batchOf(input.IDs)
+
+	hidden, err := SuppressedNotes(ctx, dial, scope)
+	if err != nil {
+		return SuppressNotesResult{}, err
+	}
+	notes := []NoteSuppression{}
+	refused := []DeleteRefusal{}
+	for _, id := range input.IDs {
+		c, refusal, err := checkNote(ctx, placed, id, batch, types.OrDefault())
+		if err != nil {
+			return SuppressNotesResult{}, err
+		}
+		switch {
+		case refusal != nil:
+			refused = append(refused, *refusal)
+		case c == nil:
+			notes = append(notes, NoteSuppression{NodeID: id, Status: "not_found"})
+		case hidden.Has(id):
+			notes = append(notes, NoteSuppression{NodeID: id, Status: "already_suppressed"})
+		default:
+			notes = append(notes, NoteSuppression{NodeID: id, Status: "would_suppress"})
+		}
+	}
+	if len(refused) > 0 {
+		return SuppressNotesResult{}, refusedBatch(refused, len(input.IDs))
+	}
+
+	pending := []int{}
+	for i, n := range notes {
+		if n.Status == "would_suppress" {
+			pending = append(pending, i)
+		}
+	}
+	var tx *int64
+	if !dryRun && len(pending) > 0 {
+		ops := make([]chaosdial.Op, 0, len(pending))
+		for _, i := range pending {
+			ops = append(ops, chaosdial.OpAdd(notes[i].NodeID, SuppressedPredicate, chaosdial.Literal(SuppressedValue)))
+		}
+		res, err := dial.Admit(ctx, ops, scope, nil)
+		if err != nil {
+			return SuppressNotesResult{}, err
+		}
+		if !res.Admitted {
+			return SuppressNotesResult{}, &DeleteNotesError{
+				Code:       "admit_refused",
+				Detail:     "the gate refused the suppression; nothing was written",
+				Violations: res.Violations,
+			}
+		}
+		tx = res.Tx
+		for _, i := range pending {
+			notes[i].Status = "suppressed"
+		}
+	}
+	suppressed := countSuppression(notes, "suppressed")
+	if dryRun {
+		suppressed = countSuppression(notes, "would_suppress")
+	}
+	return SuppressNotesResult{
+		Mode:   "suppress",
+		DryRun: dryRun,
+		Notes:  notes,
+		Totals: SuppressTotals{
+			Suppressed:        suppressed,
+			AlreadySuppressed: countSuppression(notes, "already_suppressed"),
+			NotFound:          countSuppression(notes, "not_found"),
+		},
+		Tx: tx,
+	}, nil
+}
+
+// NoteRestore is one note's restore status: restored, not_suppressed or
+// not_found.
+type NoteRestore struct {
+	NodeID string `json:"node_id"`
+	Status string `json:"status"`
+}
+
+// RestoreTotals is the restore call's counts.
+type RestoreTotals struct {
+	Restored      int `json:"restored"`
+	NotSuppressed int `json:"not_suppressed"`
+	NotFound      int `json:"not_found"`
+}
+
+// RestoreNotesResult is restore_note's success.
+type RestoreNotesResult struct {
+	Notes  []NoteRestore `json:"notes"`
+	Totals RestoreTotals `json:"totals"`
+	Tx     *int64        `json:"tx,omitempty"`
+}
+
+// RestoreNotes restores up to DeleteNoteMax suppressed notes: it retracts the
+// marker, and only the marker, pinned to the notes scope it was asserted in. A
+// note never suppressed is not_suppressed; an id with no current facts (never a
+// note, or purged) is not_found: a purge is not undone here. A non-Note or a
+// protected note refuses the call, writing nothing. One admit for the whole
+// call. A structured miss is a *DeleteNotesError.
+func RestoreNotes(ctx context.Context, dial chaosdial.Dial, scope string, ids []string, types NoteTypeSet) (RestoreNotesResult, error) {
+	if invalid := validateIDs(ids); invalid != nil {
+		return RestoreNotesResult{}, invalid
+	}
+	placed, ok := placedOf(dial)
+	if !ok {
+		return RestoreNotesResult{}, errUnplaced
+	}
+
+	home := chaosdial.GraphToken(scope)
+	hidden, err := SuppressedNotes(ctx, dial, scope)
+	if err != nil {
+		return RestoreNotesResult{}, err
+	}
+	notes := []NoteRestore{}
+	refused := []DeleteRefusal{}
+	ops := []chaosdial.Op{}
+	for _, id := range ids {
+		all, err := placed.PlacedEdges(ctx, id)
+		if err != nil {
+			return RestoreNotesResult{}, err
+		}
+		out := semantic(all)
+		if len(out) == 0 {
+			notes = append(notes, NoteRestore{NodeID: id, Status: "not_found"})
+			continue
+		}
+		refusal, err := guard(ctx, placed, id, out, all, types.OrDefault())
+		if err != nil {
+			return RestoreNotesResult{}, err
+		}
+		if refusal != nil {
+			refused = append(refused, *refusal)
+			continue
+		}
+		if !hidden.Has(id) {
+			notes = append(notes, NoteRestore{NodeID: id, Status: "not_suppressed"})
+			continue
+		}
+		ops = append(ops, chaosdial.OpRemove(id, SuppressedPredicate, chaosdial.Literal(SuppressedValue), home))
+		notes = append(notes, NoteRestore{NodeID: id, Status: "restored"})
+	}
+	if len(refused) > 0 {
+		return RestoreNotesResult{}, refusedBatch(refused, len(ids))
+	}
+	var tx *int64
+	if len(ops) > 0 {
+		res, err := dial.Admit(ctx, ops, scope, nil)
+		if err != nil {
+			return RestoreNotesResult{}, err
+		}
+		if !res.Admitted {
+			return RestoreNotesResult{}, &DeleteNotesError{
+				Code:       "admit_refused",
+				Detail:     "the gate refused the restore; nothing was written",
+				Violations: res.Violations,
+			}
+		}
+		tx = res.Tx
+	}
+	count := func(status string) int {
+		n := 0
+		for _, r := range notes {
+			if r.Status == status {
+				n++
+			}
+		}
+		return n
+	}
+	return RestoreNotesResult{
+		Notes:  notes,
+		Totals: RestoreTotals{Restored: count("restored"), NotSuppressed: count("not_suppressed"), NotFound: count("not_found")},
+		Tx:     tx,
+	}, nil
+}
+
+// Visible is items without the suppressed ids, keeping its order.
+func Visible[T any](items []T, hidden IDSet, idOf func(T) string) []T {
+	out := make([]T, 0, len(items))
+	for _, item := range items {
+		if !hidden.Has(idOf(item)) {
+			out = append(out, item)
+		}
+	}
+	return out
+}

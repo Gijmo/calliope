@@ -142,7 +142,9 @@ func nameKey(kind, label string) string {
 	return kind + "\x1f" + strings.ToLower(strings.TrimSpace(label))
 }
 
-func jsonText(s string) string {
+// JSONText is JSON.stringify of a string: the quoted form a detail line spells a
+// value in, with no markup escaping.
+func JSONText(s string) string {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -162,7 +164,7 @@ func storedLiteral(value, dtype string) (string, error) {
 		canonical, ok = instant.CanonicalWallclock(value)
 	}
 	if !ok {
-		return "", newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", jsonText(value), dtype))
+		return "", newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", JSONText(value), dtype))
 	}
 	return canonical, nil
 }
@@ -302,7 +304,7 @@ func (f *Fixture) applyAdd(op Op, graph string, tx int64, resolveRef func(any) s
 				edge.Value, perr = instant.RenderEastern(micros)
 			}
 			if perr != nil {
-				return newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", jsonText(stored), dtype))
+				return newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", JSONText(stored), dtype))
 			}
 		}
 	}
