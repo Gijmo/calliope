@@ -26,6 +26,7 @@ project adheres to [Semantic Versioning](https://semver.org).
 
 - **go** — Cover the foundation's error paths and mend ordkey.Between `d1a4687a`
 - **verbs** — Drop a comparison to a bool constant `dddbc538`
+- **verbs** — Name no path when no rule is broken `e8f834bf`
 
 ## [0.20.1] - 2026-12-04
 
