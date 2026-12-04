@@ -340,6 +340,23 @@ func encodeQuery(raw json.RawMessage) (string, error) {
 	return "?" + strings.Join(parts, "&"), nil
 }
 
+// settle waits for the case's op to finish: the door runs a call on its own
+// goroutine, so an op answered 202 is not done by the time the next request is
+// sent.
+func (r *running) settle(t *testing.T) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, r.base+"/v1/_ops/"+r.opID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Prefer", "wait=10")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+}
+
 type observed struct {
 	Status      int
 	ContentType string
@@ -354,6 +371,9 @@ func (r *running) observe(t *testing.T, req *tapeRequest) observed {
 		t.Fatal(err)
 	}
 	target := r.base + strings.Replace(req.Path, "<<op>>", r.opID, 1) + query
+	if strings.HasPrefix(req.Path, "/v1/_ops/<<op>>") && r.opID != "" {
+		r.settle(t)
+	}
 	var body io.Reader
 	hasType := false
 	for k := range req.Headers {
@@ -490,12 +510,16 @@ func (r *running) fault(t *testing.T, f map[string]json.RawMessage) {
 	for name, raw := range f {
 		switch name {
 		case "chaos_admit":
-			var violations []any
-			if err := json.Unmarshal(raw, &violations); err != nil || violations == nil {
+			var recorded []json.RawMessage
+			if err := json.Unmarshal(raw, &recorded); err != nil || recorded == nil {
 				r.be.fixture.AcceptAll()
-			} else {
-				r.be.fixture.RefuseAll(violations)
+				break
 			}
+			violations := make([]any, len(recorded))
+			for i, v := range recorded {
+				violations[i] = v
+			}
+			r.be.fixture.RefuseAll(violations)
 		case "held_blobs":
 			r.be.fixture.FailHeldBlobs = string(raw) == `"fail"`
 		case "jti":

@@ -33,9 +33,9 @@ func mountDoor(ctx context.Context, mux *http.ServeMux, server *mcp.Server, reg 
 	opts := doorOptions()
 	opts.Getenv = getenv
 	opts.Registerer = reg
-	wrap := statusOfRefusal
+	wrap := func(next http.Handler) http.Handler { return refuseQueryRepo(statusOfRefusal(next)) }
 	if gate != nil {
-		wrap = func(next http.Handler) http.Handler { return statusOfRefusal(gate.wrap(next)) }
+		wrap = func(next http.Handler) http.Handler { return refuseQueryRepo(statusOfRefusal(gate.wrap(next))) }
 	}
 	closeREST, err := rest.MountWitnessed(ctx, mux, server, nil, reg, rest.WitnessedOptions{
 		Options: withWrap(opts, wrap), Brokers: brokers,
@@ -98,3 +98,19 @@ func (w *refusalWriter) Write(b []byte) (int, error) {
 }
 
 func (w *refusalWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// refuseQueryRepo refuses a repo named in a query string: repo is an
+// authorization argument, read from the path (/v1/file_revisions/repo/{repo})
+// and nowhere else.
+func refuseQueryRepo(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/file_revisions" && r.URL.Query().Has("repo") {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-Star", Star)
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"code":"bad_args","detail":"repo is an authorization argument and is never read from the query string"}`))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
