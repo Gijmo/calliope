@@ -31,6 +31,7 @@ project adheres to [Semantic Versioning](https://semver.org).
 - **calliope** — Reproduce the tape's discriminator, ts, body and probe wire forms `3b9df4e4`
 - **calliope** — Let the act gate judge a body before the body check does `00cccbe2`
 - **calliope** — Hold openapi.json to the served document by meaning, answer a bare /v1 with the plain 404 `c3ecbaa2`
+- **verbs** — Replay the tape's recorded telemetry fault; keep GET /v1 a named hold `ab89592e`
 
 ## [0.20.1] - 2026-12-04
 
