@@ -581,3 +581,11 @@ func TestDeleteNotesPurgeNeverWidensTheTypes(t *testing.T) {
 	_, err = bPurge(r, g.NodeID)
 	bEq(t, "purge", bRefusals(t, err).Refused[0].Detail, g.NodeID+" carries no hasType=Note edge")
 }
+
+func TestCompareDecimalOrdersByMagnitude(t *testing.T) {
+	ids := []string{"10", "9", "100", "2"}
+	slices.SortFunc(ids, compareDecimal)
+	if want := []string{"2", "9", "10", "100"}; !slices.Equal(ids, want) {
+		t.Fatalf("sorted = %v, want %v", ids, want)
+	}
+}
