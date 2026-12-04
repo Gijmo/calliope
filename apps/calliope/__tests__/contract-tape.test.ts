@@ -375,7 +375,7 @@ function emitsDiff(want: TapeEmit[], got: TapeEmit[]): string[] {
 }
 
 function responseDiff(want: TapeResponse | undefined, got: Observed): string[] {
-  if (want === undefined) return ["no recorded response"];
+  if (want === undefined) return [];
   const expected = {
     status: want.status,
     content_type: want.content_type ?? "",
@@ -385,9 +385,11 @@ function responseDiff(want: TapeResponse | undefined, got: Observed): string[] {
   return diff(expected, got, "response");
 }
 
+const unrecorded: string[] = [];
+
 function report(id: string, i: number, got: Observed, emits: TapeEmit[]): void {
   const line = JSON.stringify({ ...got, emits });
-  process.stdout.write(`TAPE|${id}|${String(i)}|${line}\n`);
+  unrecorded.push(`TAPE|${id}|${String(i)}|${line}`);
 }
 
 function feedFocus(running: Running, message: Json): void {
@@ -418,12 +420,15 @@ async function runStep(
   if (step.emits !== undefined) {
     issues.push(...emitsDiff(step.emits, running.emitted));
   }
-  if (issues.length === 0) return { problem: undefined, opId: next };
+  if (issues.length === 0 && step.response !== undefined) {
+    return { problem: undefined, opId: next };
+  }
   const witnessed = step.emits !== undefined;
   const emits = running.emitted.filter(
     (e) => witnessed || e.topic !== WITNESS_TOPIC,
   );
   report(c.id, i, got, emits);
+  if (issues.length === 0) return { problem: undefined, opId: next };
   return { problem: `step ${String(i)}: ${issues.join("; ")}`, opId: next };
 }
 
@@ -492,3 +497,7 @@ for (const { file, tape } of loadTape()) {
     });
   }
 }
+
+it("every step carries its recorded response", () => {
+  if (unrecorded.length > 0) expect.fail(unrecorded.join("\n"));
+});
