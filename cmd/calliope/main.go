@@ -209,8 +209,8 @@ func busDeps(cfg Config, be *backend) (verbs.Deps, func(), error) {
 			c()
 		}
 	}
-	if search := bus.MakeErosProvider(cfg.Getenv); search != nil {
-		deps.Search = search
+	if provider := bus.MakeErosProvider(cfg.Getenv); provider != nil {
+		deps.Search = provider
 	}
 	publisher, err := bus.MakeConsciousnessPublisher(cfg.Getenv, func(bootstrap, clientID string) (bus.Producer, error) {
 		p, err := newProducer(bootstrap, clientID)

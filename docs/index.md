@@ -2,7 +2,7 @@
 
 Calliope is the prose and body service of the Forge fleet. It stores and serves note and work-node **bodies**: ordered blocks of prose, kept the way git keeps files. Blobs are immutable and deduplicated in Calliope's own Postgres, the tree and its history are facts in the `chaos` graph, and one save is one transaction. Calliope owns every body; `chaos` owns graph structure (parent, status, edges).
 
-The same engine also ships as the Grace desktop sidecar (a bundled PostgreSQL plus the `chaosstore` binary). The UI that used to live here moved to `@forge/aglaia`; this repo is service-only.
+The same engine also ships as the Grace desktop sidecar (`calliope-sidecar`, over a bundled PostgreSQL and the `chaosstore` binary). The UI that used to live here moved to `@forge/aglaia`; this repo is service-only. The code is Go: module `git.notusmi.com/rob/calliope`, built by CI alone.
 
 ## Where it runs
 
@@ -31,4 +31,5 @@ The same engine also ships as the Grace desktop sidecar (a bundled PostgreSQL pl
 - [Architecture](architecture.md): components, the save path, stores, identity.
 - [Operations](operations.md): deploy, configuration, health, failure modes.
 - [Reference](reference.md): the verb and REST surface.
-- [Development](development.md): layout, gate, how a change lands.
+- [Development](development.md): layout, how CI builds and tests, how a change lands.
+- [Search architecture](search-architecture.md), [Body facet](body-facet.md), [Consciousness producer](consciousness-producer.md): the standing rulings and the event vocabulary.

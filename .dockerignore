@@ -1,17 +1,27 @@
-# Canonical .dockerignore for a Forge frontend repo (mirrors SRSC #1314).
-# Keeps the build context lean; no host state / secrets / deps leak into the image.
+# Canonical .dockerignore for a Forge service repo (SRSC #1314).
+# Keeps the build context lean and ensures no host state / secrets / venv leak
+# into the image. Generic across services — adopt as-is.
 
 # Version control / CI
 .git
 .github
 
-# Installed deps + build caches (the image installs + builds its own)
-**/node_modules
-**/.next
-**/.turbo
-**/dist
-**/*.tsbuildinfo
-coverage
+# Local virtualenv + caches (the image builds its own .venv)
+.venv
+**/__pycache__
+*.py[cod]
+.mypy_cache
+.pytest_cache
+.ruff_cache
+
+# Runtime state must never enter the image (externalize to a volume / Postgres)
+*.db
+*.sqlite
+*.sqlite3
+*-wal
+*-shm
+*.log
+*.gz
 
 # Secrets / local env
 .env
@@ -23,10 +33,10 @@ coverage
 .vscode
 .DS_Store
 
-# Dev-only artifacts not needed in the runtime image
-**/__tests__
-**/*.test.ts
-**/*.test.tsx
+# Docs / dev-only artifacts not needed at runtime
+docs
+benchmarks
+tests
 
 # The AI governance layer (poured separately; not part of the runtime image)
 .claude

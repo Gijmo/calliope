@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/search"
 	"git.notusmi.com/rob/stellar-core-go/mcpclient"
 )
 
@@ -35,13 +36,13 @@ func TestErosHitsMapToTheRuledEnvelopeWithTheSourceFilterOnTheWire(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := SearchResponse{
-		Hits: []SearchHit{
-			{ID: "42", Snippet: "The Note — matched text", Score: 0.031, Arms: []SearchArm{ArmEros}},
-			{ID: "43", Snippet: "bare", Score: 0.02, Arms: []SearchArm{ArmEros}},
+	want := search.SearchResponse{
+		Hits: []search.SearchHit{
+			{ID: "42", Snippet: "The Note — matched text", Score: 0.031, Arms: []search.SearchArm{search.ArmEros}},
+			{ID: "43", Snippet: "bare", Score: 0.02, Arms: []search.SearchArm{search.ArmEros}},
 		},
-		ArmsQueried: []SearchArm{ArmEros},
-		ArmsDark:    []SearchArm{},
+		ArmsQueried: []search.SearchArm{search.ArmEros},
+		ArmsDark:    []search.SearchArm{},
 	}
 	if !reflect.DeepEqual(res, want) {
 		t.Errorf("response = %+v, want %+v", res, want)
@@ -66,7 +67,7 @@ func TestErosReadsTheTextWhenNoStructuredBodyRode(t *testing.T) {
 		"null body": {Structured: []byte("null"), Texts: []string{`{"results":[{"source_id":9,"title":"T","snippet":"s","score":0.5}]}`}},
 	} {
 		res, _ := NewErosSearchProvider(&fakeCaller{reply: reply}).Search(bg, "x", "", 0)
-		want := []SearchHit{{ID: "9", Snippet: "T — s", Score: 0.5, Arms: []SearchArm{ArmEros}}}
+		want := []search.SearchHit{{ID: "9", Snippet: "T — s", Score: 0.5, Arms: []search.SearchArm{search.ArmEros}}}
 		if !reflect.DeepEqual(res.Hits, want) || len(res.ArmsDark) != 0 {
 			t.Errorf("%s: response = %+v", name, res)
 		}
@@ -87,7 +88,7 @@ func TestErosReportsADarkArmNotZeroHits(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: error = %v", name, err)
 		}
-		want := SearchResponse{Hits: []SearchHit{}, ArmsQueried: []SearchArm{}, ArmsDark: []SearchArm{ArmEros}}
+		want := search.SearchResponse{Hits: []search.SearchHit{}, ArmsQueried: []search.SearchArm{}, ArmsDark: []search.SearchArm{search.ArmEros}}
 		if !reflect.DeepEqual(res, want) {
 			t.Errorf("%s: response = %+v, want %+v", name, res, want)
 		}

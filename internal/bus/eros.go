@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"git.notusmi.com/rob/calliope/internal/search"
 	"git.notusmi.com/rob/stellar-core-go/mcpclient"
 )
 
@@ -89,10 +90,10 @@ func scoreOf(raw json.RawMessage) float64 {
 	return f
 }
 
-// Search implements SearchProvider. scope is unused: the eros source is fixed.
+// Search implements search.SearchProvider. scope is unused: the eros source is fixed.
 // Any failure answers the arm dark.
-func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, k int) (SearchResponse, error) {
-	dark := SearchResponse{Hits: []SearchHit{}, ArmsQueried: []SearchArm{}, ArmsDark: []SearchArm{ArmEros}}
+func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, k int) (search.SearchResponse, error) {
+	dark := search.SearchResponse{Hits: []search.SearchHit{}, ArmsQueried: []search.SearchArm{}, ArmsDark: []search.SearchArm{search.ArmEros}}
 	if k <= 0 {
 		k = DefaultK
 	}
@@ -100,7 +101,7 @@ func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, k int)
 	if err != nil {
 		return dark, nil
 	}
-	out := make([]SearchHit, 0, len(hits))
+	out := make([]search.SearchHit, 0, len(hits))
 	for _, hit := range hits {
 		title, snippet := textOf(hit.Title), textOf(hit.Snippet)
 		id := idOf(hit.SourceID)
@@ -110,9 +111,9 @@ func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, k int)
 		if title != "" {
 			snippet = title + " — " + snippet
 		}
-		out = append(out, SearchHit{ID: id, Snippet: snippet, Score: scoreOf(hit.Score), Arms: []SearchArm{ArmEros}})
+		out = append(out, search.SearchHit{ID: id, Snippet: snippet, Score: scoreOf(hit.Score), Arms: []search.SearchArm{search.ArmEros}})
 	}
-	return SearchResponse{Hits: out, ArmsQueried: []SearchArm{ArmEros}, ArmsDark: []SearchArm{}}, nil
+	return search.SearchResponse{Hits: out, ArmsQueried: []search.SearchArm{search.ArmEros}, ArmsDark: []search.SearchArm{}}, nil
 }
 
 // call is one REST round trip per query, bounded by the eros timeout.

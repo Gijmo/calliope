@@ -14,6 +14,7 @@ import (
 	"git.notusmi.com/rob/calliope/internal/bus"
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
+	"git.notusmi.com/rob/calliope/internal/search"
 	"git.notusmi.com/rob/calliope/internal/tree"
 	"git.notusmi.com/rob/stellar-core-go/mcpserve"
 )
@@ -34,7 +35,7 @@ type Deps struct {
 	Chaos         *chaosdial.Facet
 	Tags          notes.TagStore
 	Focus         *bus.FocusRegister
-	Search        bus.SearchProvider
+	Search        search.SearchProvider
 	Containers    *tree.Facet
 	Consciousness bus.NotePublisher
 	Telemetry     bus.Producer

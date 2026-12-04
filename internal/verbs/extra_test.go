@@ -9,9 +9,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"git.notusmi.com/rob/calliope/internal/bus"
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
+	"git.notusmi.com/rob/calliope/internal/search"
 	"git.notusmi.com/rob/calliope/internal/tree"
 )
 
@@ -99,18 +99,18 @@ func TestDepsEnvReadsTheProcessWhenGivenNoReader(t *testing.T) {
 }
 
 type fixedSearch struct {
-	res bus.SearchResponse
+	res search.SearchResponse
 	err error
 }
 
-func (f fixedSearch) Search(context.Context, string, string, int) (bus.SearchResponse, error) {
+func (f fixedSearch) Search(context.Context, string, string, int) (search.SearchResponse, error) {
 	return f.res, f.err
 }
 
 func TestSearchFiltersTheHiddenAndSurfacesAFailure(t *testing.T) {
 	dial := chaosdial.NewFixture()
 	facet := &chaosdial.Facet{Dial: dial, Scope: "notes"}
-	deps := Deps{Chaos: facet, Search: fixedSearch{res: bus.SearchResponse{Hits: []bus.SearchHit{{ID: "a"}}}}}
+	deps := Deps{Chaos: facet, Search: fixedSearch{res: search.SearchResponse{Hits: []search.SearchHit{{ID: "a"}}}}}
 	failing := Deps{Chaos: facet, Search: fixedSearch{err: errors.New("down")}}
 	res := callOn(t, failing, "search", map[string]any{"query": "q"})
 	if !res.IsError || !strings.HasPrefix(textOf(res), "internal: down") {

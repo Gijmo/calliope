@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"git.notusmi.com/rob/calliope/internal/bus"
+	"git.notusmi.com/rob/calliope/internal/search"
 )
 
 const (
@@ -132,33 +132,33 @@ func dedupe(in []string) []string {
 	return out
 }
 
-var _ bus.SearchProvider = (*Store)(nil)
+var _ search.SearchProvider = (*Store)(nil)
 
 // Search is a full-text search of the working tree's bodies. The semantic arm
 // is always dark here, the full-text arm dark when no index is wired or the
 // query fails. scope narrows by path prefix; k zero is the default depth.
-func (s *Store) Search(ctx context.Context, query, scope string, k int) (bus.SearchResponse, error) {
+func (s *Store) Search(ctx context.Context, query, scope string, k int) (search.SearchResponse, error) {
 	trimmed := strings.TrimSpace(query)
 	if trimmed == "" {
-		return bus.SearchResponse{}, refuse(CodeBadRequest, "empty query.")
+		return search.SearchResponse{}, refuse(CodeBadRequest, "empty query.")
 	}
 	if k == 0 {
 		k = defaultK
 	}
-	out := bus.SearchResponse{
-		Hits: []bus.SearchHit{}, ArmsQueried: []bus.SearchArm{}, ArmsDark: []bus.SearchArm{bus.ArmSemantic},
+	out := search.SearchResponse{
+		Hits: []search.SearchHit{}, ArmsQueried: []search.SearchArm{}, ArmsDark: []search.SearchArm{search.ArmSemantic},
 	}
 	hits, err := s.ftsHits(ctx, trimmed, scope, min(k, armDepth))
 	if err != nil {
-		out.ArmsDark = []bus.SearchArm{bus.ArmFTS, bus.ArmSemantic}
+		out.ArmsDark = []search.SearchArm{search.ArmFTS, search.ArmSemantic}
 		return out, nil
 	}
-	out.ArmsQueried = []bus.SearchArm{bus.ArmFTS}
+	out.ArmsQueried = []search.SearchArm{search.ArmFTS}
 	out.Hits = hits
 	return out, nil
 }
 
-func (s *Store) ftsHits(ctx context.Context, query, scope string, limit int) ([]bus.SearchHit, error) {
+func (s *Store) ftsHits(ctx context.Context, query, scope string, limit int) ([]search.SearchHit, error) {
 	if err := s.ensureSearch(ctx); err != nil {
 		return nil, err
 	}
@@ -176,14 +176,14 @@ func (s *Store) ftsHits(ctx context.Context, query, scope string, limit int) ([]
 		return nil, err
 	}
 	defer rows.Close()
-	hits := []bus.SearchHit{}
+	hits := []search.SearchHit{}
 	for rows.Next() {
 		var path, snippet string
 		var rank float64
 		if err := rows.Scan(&path, &rank, &snippet); err != nil {
 			return nil, err
 		}
-		hits = append(hits, bus.SearchHit{ID: path, Snippet: clip(snippet), Score: rank, Arms: []bus.SearchArm{bus.ArmFTS}})
+		hits = append(hits, search.SearchHit{ID: path, Snippet: clip(snippet), Score: rank, Arms: []search.SearchArm{search.ArmFTS}})
 	}
 	return hits, rows.Err()
 }
@@ -191,8 +191,8 @@ func (s *Store) ftsHits(ctx context.Context, query, scope string, limit int) ([]
 // Mentions is where a node is mentioned: the notes that wikilink it are linked;
 // the notes whose text matches its title and do not are unlinked candidates. A
 // store with no index, or an index that fails, mentions nothing.
-func (s *Store) Mentions(ctx context.Context, nodeID string) (bus.MentionsResponse, error) {
-	empty := bus.MentionsResponse{Linked: []bus.Mention{}, Unlinked: []bus.Mention{}}
+func (s *Store) Mentions(ctx context.Context, nodeID string) (search.MentionsResponse, error) {
+	empty := search.MentionsResponse{Linked: []search.Mention{}, Unlinked: []search.Mention{}}
 	title := titleOf(nodeID)
 	if err := s.ensureSearch(ctx); err != nil {
 		return empty, nil
@@ -206,16 +206,16 @@ func (s *Store) Mentions(ctx context.Context, nodeID string) (bus.MentionsRespon
 	for _, m := range linked {
 		linkedPaths[m.ID] = struct{}{}
 	}
-	unlinked := []bus.Mention{}
+	unlinked := []search.Mention{}
 	for _, h := range hits {
 		if _, isLinked := linkedPaths[h.ID]; h.ID != nodeID && !isLinked {
-			unlinked = append(unlinked, bus.Mention{ID: h.ID, Snippet: h.Snippet})
+			unlinked = append(unlinked, search.Mention{ID: h.ID, Snippet: h.Snippet})
 		}
 	}
-	return bus.MentionsResponse{Linked: linked, Unlinked: unlinked}, nil
+	return search.MentionsResponse{Linked: linked, Unlinked: unlinked}, nil
 }
 
-func (s *Store) linkedMentions(ctx context.Context, nodeID, title string) ([]bus.Mention, error) {
+func (s *Store) linkedMentions(ctx context.Context, nodeID, title string) ([]search.Mention, error) {
 	rows, err := s.pool.Query(ctx, `SELECT s.path, s.body FROM local_links l
            JOIN local_search s ON s.path = l.path
           WHERE l.target = $1 AND l.path <> $2 ORDER BY s.path`, strings.ToLower(title), nodeID)
@@ -223,13 +223,13 @@ func (s *Store) linkedMentions(ctx context.Context, nodeID, title string) ([]bus
 		return nil, err
 	}
 	defer rows.Close()
-	linked := []bus.Mention{}
+	linked := []search.Mention{}
 	for rows.Next() {
 		var path, body string
 		if err := rows.Scan(&path, &body); err != nil {
 			return nil, err
 		}
-		linked = append(linked, bus.Mention{ID: path, Snippet: clip(body)})
+		linked = append(linked, search.Mention{ID: path, Snippet: clip(body)})
 	}
 	return linked, rows.Err()
 }

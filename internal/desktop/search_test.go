@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"git.notusmi.com/rob/calliope/internal/bus"
 	"git.notusmi.com/rob/calliope/internal/pgdb"
+	"git.notusmi.com/rob/calliope/internal/search"
 )
 
 // pgCall is one statement a fakePool was asked for, whitespace collapsed.
@@ -231,7 +231,7 @@ func TestSearchWithNoIndexNamesBothArmsDark(t *testing.T) {
 	if len(got.Hits) != 0 || got.Hits == nil || got.ArmsQueried == nil || len(got.ArmsQueried) != 0 {
 		t.Fatalf("answer = %+v", got)
 	}
-	if !reflect.DeepEqual(got.ArmsDark, []bus.SearchArm{bus.ArmFTS, bus.ArmSemantic}) {
+	if !reflect.DeepEqual(got.ArmsDark, []search.SearchArm{search.ArmFTS, search.ArmSemantic}) {
 		t.Fatalf("dark = %v", got.ArmsDark)
 	}
 	_, err = r.store.Search(bg, "  ", "", 0)
@@ -248,14 +248,14 @@ func TestSearchAnswersRankedHitsWithTheSemanticArmDark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []bus.SearchHit{
-		{ID: "Ideas/blobs.md", Snippet: "the <b>blob</b> store", Score: 0.9, Arms: []bus.SearchArm{bus.ArmFTS}},
-		{ID: "Ideas/trees.md", Snippet: clip(strings.Repeat("x", 300)), Score: 0.4, Arms: []bus.SearchArm{bus.ArmFTS}},
+	want := []search.SearchHit{
+		{ID: "Ideas/blobs.md", Snippet: "the <b>blob</b> store", Score: 0.9, Arms: []search.SearchArm{search.ArmFTS}},
+		{ID: "Ideas/trees.md", Snippet: clip(strings.Repeat("x", 300)), Score: 0.4, Arms: []search.SearchArm{search.ArmFTS}},
 	}
 	if !reflect.DeepEqual(got.Hits, want) {
 		t.Fatalf("hits = %+v", got.Hits)
 	}
-	if !reflect.DeepEqual(got.ArmsQueried, []bus.SearchArm{bus.ArmFTS}) || !reflect.DeepEqual(got.ArmsDark, []bus.SearchArm{bus.ArmSemantic}) {
+	if !reflect.DeepEqual(got.ArmsQueried, []search.SearchArm{search.ArmFTS}) || !reflect.DeepEqual(got.ArmsDark, []search.SearchArm{search.ArmSemantic}) {
 		t.Fatalf("arms = %v dark %v", got.ArmsQueried, got.ArmsDark)
 	}
 	query := pool.statements("ts_rank")
@@ -278,7 +278,7 @@ func TestASearchThatFailsNamesTheFullTextArmDark(t *testing.T) {
 	} {
 		r := indexed(t, &fakePool{fail: fail})
 		got, err := r.store.Search(bg, "q", "", 0)
-		if err != nil || len(got.Hits) != 0 || !reflect.DeepEqual(got.ArmsDark, []bus.SearchArm{bus.ArmFTS, bus.ArmSemantic}) {
+		if err != nil || len(got.Hits) != 0 || !reflect.DeepEqual(got.ArmsDark, []search.SearchArm{search.ArmFTS, search.ArmSemantic}) {
 			t.Fatalf("answer = %+v, %v", got, err)
 		}
 	}
@@ -305,10 +305,10 @@ func TestMentionsSplitsLinkedFromTextMatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got.Linked, []bus.Mention{{ID: "Ideas/trees.md", Snippet: "A tree of slots; see [[blobs]]."}}) {
+	if !reflect.DeepEqual(got.Linked, []search.Mention{{ID: "Ideas/trees.md", Snippet: "A tree of slots; see [[blobs]]."}}) {
 		t.Fatalf("linked = %+v", got.Linked)
 	}
-	if !reflect.DeepEqual(got.Unlinked, []bus.Mention{{ID: "Journal/monday.md", Snippet: "mentions blobs in passing"}}) {
+	if !reflect.DeepEqual(got.Unlinked, []search.Mention{{ID: "Journal/monday.md", Snippet: "mentions blobs in passing"}}) {
 		t.Fatalf("unlinked = %+v", got.Unlinked)
 	}
 	linkQuery := pool.statements("FROM local_links")[0]
@@ -358,7 +358,7 @@ func TestLinkedMentionsReportAFailedScanOrCursor(t *testing.T) {
 }
 
 // ftsOf runs the full-text query over a pool answering rows.
-func ftsOf(t *testing.T, pool *fakePool, rows *fakeRows) ([]bus.SearchHit, error) {
+func ftsOf(t *testing.T, pool *fakePool, rows *fakeRows) ([]search.SearchHit, error) {
 	t.Helper()
 	r := indexed(t, &rowPool{fakePool: pool, rows: rows, row: []any{"a.md", 1.0, "s"}})
 	return r.store.ftsHits(bg, "q", "", 10)

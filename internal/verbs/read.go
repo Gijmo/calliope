@@ -10,6 +10,7 @@ import (
 	"git.notusmi.com/rob/calliope/internal/bus"
 	"git.notusmi.com/rob/calliope/internal/instant"
 	"git.notusmi.com/rob/calliope/internal/notes"
+	"git.notusmi.com/rob/calliope/internal/search"
 	"git.notusmi.com/rob/calliope/internal/tree"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -20,7 +21,7 @@ func (r *registry) search() {
 		Scope *string `json:"scope"`
 		K     *int    `json:"k"`
 	}) *mcp.CallToolResult {
-		res := bus.SearchResponse{Hits: []bus.SearchHit{}, ArmsQueried: []bus.SearchArm{}, ArmsDark: []bus.SearchArm{bus.ArmFTS, bus.ArmSemantic}}
+		res := search.SearchResponse{Hits: []search.SearchHit{}, ArmsQueried: []search.SearchArm{}, ArmsDark: []search.SearchArm{search.ArmFTS, search.ArmSemantic}}
 		if r.deps.Search != nil {
 			scope, k := "", 0
 			if a.Scope != nil {
@@ -39,12 +40,12 @@ func (r *registry) search() {
 		if err != nil {
 			return failure(err)
 		}
-		res.Hits = notes.Visible(res.Hits, hidden, func(h bus.SearchHit) string { return h.ID })
+		res.Hits = notes.Visible(res.Hits, hidden, func(h search.SearchHit) string { return h.ID })
 		if res.ArmsQueried == nil {
-			res.ArmsQueried = []bus.SearchArm{}
+			res.ArmsQueried = []search.SearchArm{}
 		}
 		if res.ArmsDark == nil {
-			res.ArmsDark = []bus.SearchArm{}
+			res.ArmsDark = []search.SearchArm{}
 		}
 		dark := ""
 		if len(res.ArmsDark) > 0 {

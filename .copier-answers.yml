@@ -1,35 +1,29 @@
 # This file records the copier template + answers for this repo.
 # Managed by Copier — do not edit by hand. Run `copier update` to pull template
 # changes (3-way merged against your local edits).
-_commit: v0.56.0
-_src_path: https://git.notusmi.com/rob/frontend-repo-template.git
-app: true
-app_name: calliope
+_commit: v0.42.2
+_src_path: https://git.notusmi.com/rob/go-repo-template.git
 author_name: Rob Fischer
 catalog_annotations: {}
 catalog_links: []
 catalog_managed: true
 catalog_owner: rob
-catalog_tags: typescript
+catalog_tags: go
 component_type: service
-critical_modules: ''
-db_kind: postgres
 depends_on: chaos
 description: 'The Notes & Prose Muse''s wire: the MCP body service over the section
     body model.'
-framework: mcp
-host_port: 8204
-interstellar: true
 kubernetes_namespace: prime
 lifecycle: production
+mcp: true
+module_path: git.notusmi.com/rob/calliope
 openapi_url: http://calliope.prime.svc.cluster.local:8207/openapi.json
 port: 8204
 project_name: Calliope
-repo_name: calliope
 repo_owner: rob
 scaffolded_from: ''
-scope: calliope
-sovereign_database: true
+service_name: calliope
+star_namespace: calliope
 system: ''
 variant: star
 verb_prefix: calliope

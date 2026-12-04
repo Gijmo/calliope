@@ -2,7 +2,7 @@
 
 ## Surface
 
-The served surface is the REST door on port `8207`. The machine-readable contract is [`openapi.json`](https://git.notusmi.com/rob/calliope/src/branch/main/openapi.json), also served live at `/openapi.json`. The verb set is pinned by `__tests__/mcp-http.test.ts`; change it only alongside the plan that licenses it.
+The served surface is the REST door on port `8207`. The machine-readable contract is [`openapi.json`](https://git.notusmi.com/rob/calliope/src/branch/main/openapi.json), also served live at `/openapi.json`. The verb set is pinned by the contract tape (`contract/tape/`) and `internal/verbs` tests (`TestToolsAnswerTheTape`); change it only alongside the plan that licenses it. `openapi.json` is the TypeScript build's document; the Go-served document is held to it semantically with a named allow-list.
 
 ## REST routes
 
@@ -58,13 +58,12 @@ Verbs are registered only when their facet exists. Path-addressed body verbs (`r
 
 An `add` op, and an `update` for `contentHash`, `quotes` and `links`, may carry `facts` written on the slot in the same batch. The predicate set is closed: `authoredBy`, `writtenIn`, `fromCheckpoint`, `quotes`, `links`, `authored`, `writtenAt`, `authorKind`, `signedAs`, `inSeat`, `legacyId`, `spanFrom`, `spanTo`, `turnsDigest` and `contentHash` (computed server-side; a mismatching caller value refuses `bad_args`).
 
-## Library export
+## Binaries
 
-`@forge/calliope` (`apps/calliope/src/index.ts`) exports the `Section`, `SectionInput` and `BodyClient` types, order-key helpers and the document and revision store classes.
-
-## Bins
-
-| Bin | Entry | Transport |
+| Binary | Entry | Transport |
 | :--- | :--- | :--- |
-| `calliope-mcp` | `mcp/main.ts` | stdio MCP |
-| `calliope-mcp-http` | `mcp/http.ts` | the REST door (what the image runs) |
+| `calliope` | `cmd/calliope` | the REST door (what the image runs) |
+| `calliope-sidecar` | `cmd/calliope-sidecar` | loopback HTTP for Grace's desktop shell |
+| `calliope-payload` | `cmd/calliope-payload` | build tool: assembles the sidecar's Postgres and chaosstore payload |
+
+There is no stdio MCP entry and no importable library surface: everything is under `internal/`.
