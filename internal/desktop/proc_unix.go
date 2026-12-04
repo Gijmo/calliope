@@ -8,6 +8,9 @@ import (
 	"syscall"
 )
 
+// exeSuffix is the extension of an executable.
+const exeSuffix = ""
+
 // terminate asks a child to stop.
 func terminate(p *os.Process) error { return p.Signal(syscall.SIGTERM) }
 

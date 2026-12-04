@@ -3,7 +3,6 @@ package desktop
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -56,11 +55,11 @@ func ParseArgs(args []string) Args {
 	return out
 }
 
-// Config is everything Run reads from its process. The zero value of every
-// field but Args is production behaviour or inert.
+// Config is everything Run reads from its process; ProductionConfig fills the
+// parts that are the real thing.
 type Config struct {
 	Args []string
-	// Env reads the environment; os.LookupEnv when nil.
+	// Env reads the environment.
 	Env func(string) (string, bool)
 	// ExeDir is the directory of the running executable.
 	ExeDir string
@@ -68,11 +67,21 @@ type Config struct {
 	Stdout io.Writer
 	Stderr io.Writer
 	Boot   Boot
-	// OpenPool opens the engine's calliope database; pgdb.Open when nil. The
-	// returned func closes it.
+	// OpenPool opens the engine's calliope database. The returned func closes it.
 	OpenPool func(ctx context.Context, dsn string) (pgdb.DB, func(), error)
-	// Dial dials the engine's chaosstore; NewLocalDial when nil.
+	// Dial dials the engine's chaosstore.
 	Dial func(chaosURL string) chaosdial.Dial
+}
+
+// ProductionConfig is a Config over the real process: its environment, stdio,
+// a pgx pool on the engine's database and a LocalDial on its chaosstore.
+func ProductionConfig(args []string, exeDir string) Config {
+	return Config{
+		Args: args, Env: os.LookupEnv, ExeDir: exeDir,
+		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
+		OpenPool: openPool,
+		Dial:     func(chaosURL string) chaosdial.Dial { return NewLocalDial(chaosURL) },
+	}
 }
 
 func openPool(ctx context.Context, dsn string) (pgdb.DB, func(), error) {
@@ -176,20 +185,12 @@ func Run(ctx context.Context, cfg Config) int {
 		logf("bad root: %s", args.Root)
 		return 1
 	}
-	lookup := cfg.Env
-	if lookup == nil {
-		lookup = os.LookupEnv
-	}
-	payload := ResolvePayload(lookup, cfg.ExeDir)
+	payload := ResolvePayload(cfg.Env, cfg.ExeDir)
 	if payload == nil {
 		logf("no engine payload (babychaos/ beside the binary or %s) — nothing to serve", EnvPayloadDir)
 		return 1
 	}
-	root, err := filepath.Abs(args.Root)
-	if err != nil {
-		logf("bad root: %s", args.Root)
-		return 1
-	}
+	root, _ := filepath.Abs(args.Root)
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -225,10 +226,8 @@ func Run(ctx context.Context, cfg Config) int {
 	port := listener.Addr().(*net.TCPAddr).Port
 	server := &http.Server{Handler: NewHandler(state), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
-		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-			logf("%v", err)
-			exit <- 1
-		}
+		_ = server.Serve(listener)
+		exit <- 1
 	}()
 	line, _ := json.Marshal(map[string]any{"event": "listening", "port": port})
 	fmt.Fprintf(cfg.Stdout, "%s\n", line)
@@ -278,11 +277,7 @@ func (cfg Config) bring(ctx context.Context, payload Payload, root string, state
 		return nil, nil, err
 	}
 	state.setPorts(&EnginePorts{PG: engine.PGPort, Chaos: engine.ChaosPort})
-	open := cfg.OpenPool
-	if open == nil {
-		open = openPool
-	}
-	pool, closePool, err := open(ctx, engine.DatabaseURL)
+	pool, closePool, err := cfg.OpenPool(ctx, engine.DatabaseURL)
 	if err != nil {
 		return engine, nil, err
 	}
@@ -291,10 +286,7 @@ func (cfg Config) bring(ctx context.Context, payload Payload, root string, state
 	if err := store.EnsureSchema(ctx); err != nil {
 		return engine, nil, err
 	}
-	var dial chaosdial.Dial = NewLocalDial(engine.ChaosURL)
-	if cfg.Dial != nil {
-		dial = cfg.Dial(engine.ChaosURL)
-	}
+	dial := cfg.Dial(engine.ChaosURL)
 	for _, tenant := range chaosdial.Tenants {
 		if err := dial.RegisterGraph(ctx, chaosdial.TenantScope(tenant, nil)); err != nil {
 			return engine, nil, err

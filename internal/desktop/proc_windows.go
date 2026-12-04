@@ -12,6 +12,9 @@ import (
 // console window.
 const createNoWindow = 0x08000000
 
+// exeSuffix is the extension of an executable.
+const exeSuffix = ".exe"
+
 // terminate ends a child: Windows has no SIGTERM to send.
 func terminate(p *os.Process) error { return p.Kill() }
 

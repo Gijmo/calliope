@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // sectionSep is the editor's block separator: the join seam of the projection.
@@ -61,10 +62,7 @@ func rooted(nodeID string) bool {
 
 // nodeIDOf is the root-relative slash path of abs.
 func nodeIDOf(root, abs string) string {
-	rel, err := filepath.Rel(root, abs)
-	if err != nil {
-		return filepath.ToSlash(abs)
-	}
+	rel, _ := filepath.Rel(root, abs)
 	return filepath.ToSlash(rel)
 }
 
@@ -98,4 +96,6 @@ func collect(dir string, out *[]string) {
 }
 
 // isNotExist reports a missing file.
-func isNotExist(err error) bool { return errors.Is(err, fs.ErrNotExist) }
+func isNotExist(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+}

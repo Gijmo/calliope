@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -332,5 +333,20 @@ func TestLimitOfTruncatesTowardZeroAndHoldsTo32Bits(t *testing.T) {
 		if got := limitOf(in); got != want {
 			t.Errorf("limitOf(%v) = %d, want %d", in, got, want)
 		}
+	}
+}
+
+type brokenBody struct{}
+
+func (brokenBody) Read([]byte) (int, error) { return 0, errors.New("connection reset") }
+
+func TestABodyThatCannotBeReadAnswers500(t *testing.T) {
+	r := newRig(t, quiet())
+	backend := &staticBackend{state: EngineReady, root: r.root, ready: func(context.Context) (*Store, error) { return r.store, nil }}
+	req := httptest.NewRequest(http.MethodPost, "/body", brokenBody{})
+	rec := httptest.NewRecorder()
+	NewHandler(backend).ServeHTTP(rec, req)
+	if rec.Code != 500 || !strings.Contains(rec.Body.String(), "connection reset") {
+		t.Fatalf("answer = %d %s", rec.Code, rec.Body.String())
 	}
 }

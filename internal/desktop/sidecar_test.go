@@ -359,3 +359,22 @@ func TestTheDefaultPoolOpenerRefusesAnEmptyDSN(t *testing.T) {
 		t.Fatal("an empty DSN opened")
 	}
 }
+
+func TestProductionConfigWiresTheRealProcess(t *testing.T) {
+	cfg := ProductionConfig([]string{"--root", "/x"}, "/bin")
+	if cfg.Env == nil || cfg.OpenPool == nil || cfg.Dial == nil || cfg.Stdout != os.Stdout || cfg.ExeDir != "/bin" || len(cfg.Args) != 2 {
+		t.Fatalf("config = %+v", cfg)
+	}
+	if cfg.Dial("http://127.0.0.1:1") == nil {
+		t.Fatal("the production dial is nil")
+	}
+}
+
+func TestReadyGivesUpWhenItsRequestDoes(t *testing.T) {
+	state := &bootState{ready: make(chan struct{})}
+	ctx, cancel := context.WithCancel(bg)
+	cancel()
+	if _, err := state.Ready(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+}

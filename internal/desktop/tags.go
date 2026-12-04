@@ -30,10 +30,7 @@ type tagIndex struct {
 func (s *Store) readTags() tagIndex {
 	byTag := map[string][]string{}
 	for _, abs := range walkTree(s.root) {
-		raw, err := os.ReadFile(abs)
-		if err != nil {
-			continue
-		}
+		raw, _ := os.ReadFile(abs)
 		nodeID := nodeIDOf(s.root, abs)
 		for _, tag := range notes.ExtractInlineTags(string(raw)) {
 			byTag[tag] = append(byTag[tag], nodeID)

@@ -11,12 +11,15 @@ import (
 	"git.notusmi.com/rob/aiws-lib/resilience/debounce"
 )
 
+// newWatcher is how a watcher is made.
+var newWatcher = fsnotify.NewWatcher
+
 // startWatch watches root and every directory under it, calling onChange with
 // the root-relative path of each file an event names. A directory created later
 // is watched from then on. It answers nil when the watch cannot start; a watcher
 // that fails later simply stops reporting.
 func startWatch(root string, onChange func(rel string)) *fsnotify.Watcher {
-	w, err := fsnotify.NewWatcher()
+	w, err := newWatcher()
 	if err != nil {
 		return nil
 	}

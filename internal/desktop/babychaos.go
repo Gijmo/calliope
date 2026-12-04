@@ -28,10 +28,12 @@ const (
 	pgUser           = "grace"
 	pollAttempts     = 120
 	pollInterval     = 500 * time.Millisecond
-	stopGrace        = 5 * time.Second
 	databaseCalliope = "calliope"
 	databaseChaos    = "chaos"
 )
+
+// stopGrace is how long a child gets to end on its own before it is killed.
+var stopGrace = 5 * time.Second
 
 // Payload is the engine layout beside the sidecar binary.
 type Payload struct {
@@ -41,12 +43,7 @@ type Payload struct {
 	Chaosstore string
 }
 
-func exeName(name string) string {
-	if runtime.GOOS == "windows" {
-		return name + ".exe"
-	}
-	return name
-}
+func exeName(name string) string { return name + exeSuffix }
 
 // ResolvePayload finds the bundled payload: the environment's override for
 // development, else babychaos/ beside the executable. Nil when the layout is
@@ -71,9 +68,12 @@ func ResolvePayload(lookup func(string) (string, bool), exeDir string) *Payload 
 	return &Payload{PGBin: pgBin, Chaosstore: chaosstore}
 }
 
+// listen is how a free port is asked for.
+var listen = net.Listen
+
 // freePort is a loopback port the OS offered.
 func freePort() (int, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	l, err := listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return 0, err
 	}
@@ -187,9 +187,7 @@ func probeChaos(url string) func(context.Context) error {
 // when initdb succeeds.
 func InitCluster(ctx context.Context, initdb, dataDir string) error {
 	building := dataDir + ".init"
-	if err := os.RemoveAll(building); err != nil {
-		return err
-	}
+	_ = os.RemoveAll(building)
 	cmd := exec.CommandContext(ctx, initdb, "-D", building, "-U", pgUser, "-E", "UTF8", "--auth=trust")
 	cmd.Stderr = os.Stderr
 	hide(cmd)

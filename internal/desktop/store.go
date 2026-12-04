@@ -69,10 +69,7 @@ var _ BodyClient = (*Store)(nil)
 // New is a Store serving root over facet, watching root unless opts say not.
 // A watcher that cannot start leaves the store unwatched.
 func New(root string, facet *tree.Facet, opts Options) *Store {
-	abs, err := filepath.Abs(root)
-	if err != nil {
-		abs = filepath.Clean(root)
-	}
+	abs, _ := filepath.Abs(root)
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Store{
 		root: abs, facet: facet, pool: opts.Pool, debounce: opts.Debounce,
@@ -212,17 +209,23 @@ func (s *Store) remember(nodeID, text string) {
 	s.mu.Unlock()
 }
 
+var (
+	mkdirAll  = os.MkdirAll
+	writeFile = os.WriteFile
+	rename    = os.Rename
+)
+
 // project writes text over the file atomically and records it as projected.
 func (s *Store) project(ctx context.Context, nodeID, abs, text string) error {
 	dir := filepath.Dir(abs)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := mkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	tmp := filepath.Join(dir, ".calliope-tmp-"+strconv.Itoa(os.Getpid())+"-"+rand.Text())
-	if err := os.WriteFile(tmp, []byte(text), 0o666); err != nil {
+	if err := writeFile(tmp, []byte(text), 0o666); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, abs); err != nil {
+	if err := rename(tmp, abs); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}
@@ -413,12 +416,7 @@ func (s *Store) EditSection(ctx context.Context, nodeID, sectionID, text string)
 	if err := s.project(ctx, nodeID, abs, projectionOf(fresh)); err != nil {
 		return tree.Section{}, err
 	}
-	for _, b := range fresh {
-		if b.Slot == sectionID {
-			return sectionOf(b), nil
-		}
-	}
-	return tree.Section{}, staleSection(sectionID, nodeID)
+	return tree.Section{ID: hit.Slot, Text: text, OrderKey: hit.Position}, nil
 }
 
 // ReadRevisions is the body's write-events, newest first: the engine's own

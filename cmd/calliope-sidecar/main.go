@@ -14,16 +14,12 @@ import (
 	"git.notusmi.com/rob/calliope/internal/desktop"
 )
 
+var exit = os.Exit
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	exe, _ := os.Executable()
-	code := desktop.Run(ctx, desktop.Config{
-		Args:   os.Args[1:],
-		ExeDir: filepath.Dir(exe),
-		Stdin:  os.Stdin,
-		Stdout: os.Stdout,
-		Stderr: os.Stderr,
-	})
+	code := desktop.Run(ctx, desktop.ProductionConfig(os.Args[1:], filepath.Dir(exe)))
 	stop()
-	os.Exit(code)
+	exit(code)
 }

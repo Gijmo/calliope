@@ -4,16 +4,22 @@ package desktop
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
+	"io"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
 	"github.com/jackc/pgx/v5"
 
 	"git.notusmi.com/rob/calliope/internal/pgdb"
@@ -33,6 +39,9 @@ func TestMain(m *testing.M) {
 // runHelper is the stand-in process. Which program it plays is told by its
 // arguments, as the real ones are.
 func runHelper(args []string) int {
+	if os.Getenv("DESKTOP_TEST_IGNORE_TERM") != "" {
+		signal.Ignore(syscall.SIGTERM)
+	}
 	value := func(flag string) string {
 		for i, a := range args {
 			if a == flag && i+1 < len(args) {
@@ -282,11 +291,19 @@ func TestAPostgresThatNeverAnswersFailsTheBoot(t *testing.T) {
 
 func TestACancelledBootFails(t *testing.T) {
 	_, payload := payloadOf(t, "1")
+	root := t.TempDir()
+	cluster := filepath.Join(root, ".grace", "babychaos", "pgdata")
+	if err := os.MkdirAll(cluster, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cluster, "PG_VERSION"), []byte("17"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(bg)
 	cancel()
-	_, err := Boot{Attempts: 3, Interval: time.Millisecond, Connect: fakeConnect(&fakePool{})}.Start(ctx, payload, t.TempDir(), func(string) {})
-	if err == nil {
-		t.Fatal("a cancelled boot succeeded")
+	_, err := Boot{Attempts: 3, Interval: time.Millisecond, Connect: fakeConnect(&fakePool{})}.Start(ctx, payload, root, func(string) {})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
 	}
 }
 
@@ -327,12 +344,6 @@ func TestADatabaseThatCannotBeEnsuredFailsTheBoot(t *testing.T) {
 	}
 }
 
-func TestTheDefaultConnectionFailsFastOnABadURL(t *testing.T) {
-	if _, _, err := (Boot{}).connect(bg, "postgresql://grace@127.0.0.1:1/postgres?connect_timeout=1"); err == nil {
-		t.Fatal("connected to nothing")
-	}
-}
-
 func TestBootDefaultsToTheDocumentedPollBudget(t *testing.T) {
 	b := Boot{}
 	if b.attempts() != pollAttempts || b.interval() != pollInterval {
@@ -363,4 +374,125 @@ func TestTheChaosProbeNeedsAnOKOpenAPIDocument(t *testing.T) {
 	if err := probeChaos("http://[::bad")(bg); err == nil {
 		t.Fatal("a malformed URL passed the probe")
 	}
+}
+
+func TestAChildThatIgnoresTermIsKilledAfterTheGrace(t *testing.T) {
+	t.Setenv("DESKTOP_TEST_IGNORE_TERM", "1")
+	saved := stopGrace
+	stopGrace = 300 * time.Millisecond
+	defer func() { stopGrace = saved }()
+	_, payload := payloadOf(t, "1")
+	engine, err := fastBoot(&fakePool{}).Start(bg, payload, t.TempDir(), func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine.Stop()
+}
+
+func TestAFreePortThatCannotBeAskedForFailsTheBootAtEachAsk(t *testing.T) {
+	saved := listen
+	defer func() { listen = saved }()
+	_, payload := payloadOf(t, "1")
+	for failAt := 1; failAt <= 2; failAt++ {
+		calls := 0
+		listen = func(network, address string) (net.Listener, error) {
+			calls++
+			if calls == failAt {
+				return nil, errors.New("no ports")
+			}
+			return saved(network, address)
+		}
+		_, err := fastBoot(&fakePool{}).Start(bg, payload, t.TempDir(), func(string) {})
+		if err == nil || err.Error() != "no ports" {
+			t.Fatalf("ask %d: err = %v", failAt, err)
+		}
+	}
+}
+
+func TestAPayloadWithNoPostgresFailsTheBootNamingIt(t *testing.T) {
+	_, payload := payloadOf(t, "1")
+	if err := os.Remove(filepath.Join(payload.PGBin, "postgres")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := fastBoot(&fakePool{}).Start(bg, payload, t.TempDir(), func(string) {})
+	if err == nil || !strings.Contains(err.Error(), "babychaos: start postgres") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAWatcherThatCannotBeMadeLeavesTheTreeUnwatched(t *testing.T) {
+	saved := newWatcher
+	defer func() { newWatcher = saved }()
+	newWatcher = func() (*fsnotify.Watcher, error) { return nil, errors.New("no inotify") }
+	if w := startWatch(t.TempDir(), func(string) {}); w != nil {
+		t.Fatal("a watcher started")
+	}
+}
+
+func TestAddTreeOverAMissingDirectoryReportsNothing(t *testing.T) {
+	r := watched(t)
+	addTree(r.store.watcher, r.root, filepath.Join(r.root, "missing"), func(string) { t.Error("a file was reported") })
+}
+
+// pgStub answers a Postgres client's startup and its simple queries, no more.
+func pgStub(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	frame := func(kind byte, body ...byte) []byte {
+		out := []byte{kind, 0, 0, 0, 0}
+		binary.BigEndian.PutUint32(out[1:], uint32(len(body)+4))
+		return append(out, body...)
+	}
+	serve := func(c net.Conn) {
+		defer c.Close()
+		var head [4]byte
+		if _, err := io.ReadFull(c, head[:]); err != nil {
+			return
+		}
+		if _, err := io.ReadFull(c, make([]byte, binary.BigEndian.Uint32(head[:])-4)); err != nil {
+			return
+		}
+		_, _ = c.Write(append(frame('R', 0, 0, 0, 0), frame('Z', 'I')...))
+		for {
+			var h [5]byte
+			if _, err := io.ReadFull(c, h[:]); err != nil {
+				return
+			}
+			if _, err := io.ReadFull(c, make([]byte, binary.BigEndian.Uint32(h[1:])-4)); err != nil {
+				return
+			}
+			if h[0] == 'X' {
+				return
+			}
+			_, _ = c.Write(append(frame('I'), frame('Z', 'I')...))
+		}
+	}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go serve(c)
+		}
+	}()
+	return "postgresql://grace@" + ln.Addr().String() + "/calliope?sslmode=disable"
+}
+
+func TestTheDefaultConnectionAndPoolOpenAgainstAPostgres(t *testing.T) {
+	dsn := pgStub(t)
+	_, closeConn, err := Boot{}.connect(bg, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeConn()
+	pool, closePool, err := openPool(bg, dsn)
+	if err != nil || pool == nil {
+		t.Fatalf("pool = %v, %v", pool, err)
+	}
+	closePool()
 }
