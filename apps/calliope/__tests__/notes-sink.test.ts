@@ -80,15 +80,16 @@ describe("sinkNoteVersion (F6)", () => {
     expect(hashes).toHaveLength(1);
     expect(hashes[0]?.value).toBe(sha256("v2"));
 
+    const idsBefore = (await client.readBody(v1.node_id)).map((s) => s.id);
     const admitsBefore = dial.admits.length;
     const v3 = await sinkNoteVersion(client, dial, SCOPE, tags, {
       source_path: "Notes/n.md",
       body_text: "v2",
     });
     expect(v3.generation).toBe("nooped");
-    expect((await client.readBody(v1.node_id)).map((s) => s.text)).toEqual([
-      "v2",
-    ]);
+    const after = await client.readBody(v1.node_id);
+    expect(after.map((s) => s.text)).toEqual(["v2"]);
+    expect(after.map((s) => s.id)).toEqual(idsBefore);
     expect(dial.admits.length).toBe(admitsBefore);
   });
 
