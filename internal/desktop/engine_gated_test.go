@@ -1,3 +1,5 @@
+//go:build engine && !windows
+
 package desktop
 
 import (
@@ -19,10 +21,10 @@ import (
 	"git.notusmi.com/rob/calliope/internal/tree"
 )
 
-// These tests need a real Postgres and chaosstore. They run when
-// CALLIOPE_TEST_PG_ADMIN_URL names a Postgres superuser's DSN and
-// CALLIOPE_CHAOSSTORE_BIN a chaosstore binary (the sidecar boot test needs
-// CALLIOPE_BABYCHAOS_DIR instead); anywhere else they skip.
+// These tests need a real Postgres and chaosstore, so they build only under
+// the engine tag: CALLIOPE_TEST_PG_ADMIN_URL names a Postgres superuser's DSN,
+// CALLIOPE_CHAOSSTORE_BIN a chaosstore binary, and the sidecar boot test takes
+// CALLIOPE_BABYCHAOS_DIR instead.
 
 const (
 	envPGAdmin     = "CALLIOPE_TEST_PG_ADMIN_URL"
@@ -51,7 +53,7 @@ func needEngine(t *testing.T) (admin, chaosBin string) {
 	t.Helper()
 	admin, chaosBin = os.Getenv(envPGAdmin), os.Getenv(envChaosBinary)
 	if admin == "" {
-		t.Skip(envPGAdmin + " is not set")
+		t.Fatal(envPGAdmin + " is not set")
 	}
 	return admin, chaosBin
 }
@@ -63,7 +65,7 @@ func engineFacet(t *testing.T) (*tree.Facet, *LocalDial, pgdb.DB) {
 	t.Helper()
 	admin, chaosBin := needEngine(t)
 	if chaosBin == "" {
-		t.Skip(envChaosBinary + " is not set")
+		t.Fatal(envChaosBinary + " is not set")
 	}
 	calliopeURL := withDatabase(t, admin, "calliope_t"+suffix())
 	chaosURL := withDatabase(t, admin, "chaos_t"+suffix())
@@ -203,7 +205,7 @@ func TestLocalSearchRanksPostgresFullTextHitsAndResolvesMentions(t *testing.T) {
 func TestTheSidecarBootsTheBundledEngineAndServesBodies(t *testing.T) {
 	payloadDir := os.Getenv(EnvPayloadDir)
 	if payloadDir == "" || !exists(filepath.Join(payloadDir, "pg", "bin")) {
-		t.Skip(EnvPayloadDir + " is not set to a bundled payload")
+		t.Fatal(EnvPayloadDir + " is not set to a bundled payload")
 	}
 	root := t.TempDir()
 	stdout, stderr := &syncBuffer{}, &syncBuffer{}

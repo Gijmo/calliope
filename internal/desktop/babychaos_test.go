@@ -1,3 +1,5 @@
+//go:build !windows
+
 package desktop
 
 import (
@@ -6,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -74,9 +75,6 @@ func runHelper(args []string) int {
 // chaosstore playing mode.
 func payloadOf(t *testing.T, mode string) (base string, payload Payload) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("the payload stand-ins are shell scripts")
-	}
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -147,9 +145,6 @@ func TestResolvePayloadIsNilWithoutTheLayout(t *testing.T) {
 // fakeInitdb is a stand-in initdb: -D <dir> arrives as $2; PG_VERSION at once.
 func fakeInitdb(t *testing.T, dir, body string) string {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("the initdb stand-in is a shell script")
-	}
 	path := filepath.Join(dir, "initdb")
 	script := "#!/bin/sh\nmkdir -p \"$2\"\necho 17 > \"$2/PG_VERSION\"\n" + body + "\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {

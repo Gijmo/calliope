@@ -13,7 +13,7 @@ func watched(t *testing.T) *rig {
 	t.Helper()
 	r := newRig(t, Options{Debounce: settle})
 	if r.store.watcher == nil {
-		t.Skip("this platform cannot watch a directory here")
+		t.Fatal("the platform cannot watch a directory here")
 	}
 	return r
 }
