@@ -562,8 +562,6 @@ func TestContractTape(t *testing.T) {
 // packages it is built from, keyed by case and step. The replayer holds each to
 // the status it does answer instead of the recorded response.
 var unreproducible = map[string]int{
-	// the sole listener's mux redirects /v1 to /v1/, where the adapter answers
-	// its JSON not_found: the recording is the TypeScript mux's text 404.
 	"door.json: door/routing-refusals#16": http.StatusNotFound,
 }
 
