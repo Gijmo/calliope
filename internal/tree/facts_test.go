@@ -242,3 +242,9 @@ func TestFactsFromQuadsResolvesScalarsAndTakesAnUnresolvedObjectForANode(t *test
 	}}, "facts")
 	eq(t, FactScalarHashes(rows), []string{chaosdial.ScopeHash("ai"), node}, "scalar hashes")
 }
+
+func TestAFactWithoutALiteralReadsAsEmptyAndErrorsSpellTheirMessage(t *testing.T) {
+	eq(t, len(HeldSpanFacts([]chaosdial.NodeEdge{edge("spanFrom", "")}, []SlotFact{{Predicate: "spanFrom"}})), 1, "an unvalidated span fact")
+	eq(t, (&SlotFactError{Msg: "m"}).Error(), "m", "SlotFactError")
+	eq(t, (&MoveBlocksError{Code: CodeBadArgs, Msg: "n"}).Error(), "n", "MoveBlocksError")
+}
