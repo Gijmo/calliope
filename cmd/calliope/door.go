@@ -120,11 +120,11 @@ func refuseNonObjectBody(next http.Handler) http.Handler {
 			return
 		}
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+		r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), r.Body))
 		if err != nil || len(body) > maxBody {
 			next.ServeHTTP(w, r)
 			return
 		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
 		trimmed := bytes.TrimSpace(body)
 		var obj map[string]json.RawMessage
 		if len(trimmed) > 0 && json.Valid(trimmed) && (json.Unmarshal(trimmed, &obj) != nil || obj == nil) {

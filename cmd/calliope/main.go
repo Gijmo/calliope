@@ -24,16 +24,24 @@ import (
 	"git.notusmi.com/rob/stellar-core-go/telemetry"
 )
 
-func main() {
-	if code, handled := subcommand(os.Args[1:]); handled {
-		os.Exit(code)
+// exit ends the process; a test replaces it.
+var exit = os.Exit
+
+func main() { exit(execute(os.Args[1:])) }
+
+// execute is the process: a subcommand's code, else the star's own, 0 when it
+// ends cleanly and 1 when it exits on an error.
+func execute(args []string) int {
+	if code, handled := subcommand(args); handled {
+		return code
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log)
 	if err := run(log); err != nil {
 		log.Error("calliope exiting", "err", err.Error())
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 // subcommand dispatches argv. An unknown word refuses rather than booting a
@@ -100,6 +108,25 @@ func run(log *slog.Logger) error {
 	return serve(ctx, cfg, log)
 }
 
+// startTelemetry and newProducer are the process's seams to the telemetry
+// exporter and the broker; a test replaces them.
+var (
+	startTelemetry = telemetry.Start
+	newProducer    = func(bootstrap, clientID string) (producer, error) {
+		p, err := bus.NewKafkaProducer(bootstrap, clientID)
+		if err != nil {
+			return nil, err
+		}
+		return p, nil
+	}
+)
+
+// producer is a bus producer that is closed with the star.
+type producer interface {
+	bus.Producer
+	Close()
+}
+
 // probes answers /live and /ready: ok while the process serves, and ok on
 // /ready once the schemas are in.
 func probes(mux *http.ServeMux, ready *ops.Ready) {
@@ -122,7 +149,7 @@ func probes(mux *http.ServeMux, ready *ops.Ready) {
 // bootstrap, or a facet that will not build, ends the process before it serves.
 func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 	reg := ops.Registry(ops.RegistryOpts{Star: Star, Version: Version})
-	shutdownTelemetry := telemetry.Start(context.Background(), telemetry.Config{
+	shutdownTelemetry := startTelemetry(context.Background(), telemetry.Config{
 		Endpoint: cfg.OTLPEndpoint, Service: Star, Version: Version, Gatherer: reg,
 	}, 10*time.Second)
 	defer func() {
@@ -186,7 +213,7 @@ func busDeps(cfg Config, be *backend) (verbs.Deps, func(), error) {
 		deps.Search = search
 	}
 	publisher, err := bus.MakeConsciousnessPublisher(cfg.Getenv, func(bootstrap, clientID string) (bus.Producer, error) {
-		p, err := bus.NewKafkaProducer(bootstrap, clientID)
+		p, err := newProducer(bootstrap, clientID)
 		if err != nil {
 			return nil, err
 		}
@@ -203,7 +230,7 @@ func busDeps(cfg Config, be *backend) (verbs.Deps, func(), error) {
 	consumer := bus.StartFocusConsumer(focus, bus.FocusOptions{Getenv: cfg.Getenv})
 	closers = append(closers, consumer.Stop)
 	deps.Focus = focus
-	telemetryProducer, err := bus.NewKafkaProducer(bus.ResolveBootstrap(cfg.Getenv), bus.TelemetryClientID)
+	telemetryProducer, err := newProducer(bus.ResolveBootstrap(cfg.Getenv), bus.TelemetryClientID)
 	if err != nil {
 		return deps, closeAll, err
 	}
