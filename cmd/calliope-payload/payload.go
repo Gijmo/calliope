@@ -76,21 +76,17 @@ func (o Options) jarURL() (string, error) {
 
 // Assemble fetches the Postgres binaries into Out/pg and builds chaosstore
 // from the chaos repository beside them.
-func Assemble(ctx context.Context, o Options) error {
+func Assemble(ctx context.Context, o Options) (err error) {
 	jarURL, err := o.jarURL()
 	if err != nil {
 		return err
 	}
 	pgDir := filepath.Join(o.Out, "pg")
 	work := filepath.Join(o.Out, ".work")
-	for _, dir := range []string{pgDir, work} {
-		if err := os.RemoveAll(dir); err != nil {
-			return err
-		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
+	if err := reset(pgDir, work); err != nil {
+		return err
 	}
+	defer func() { err = errors.Join(err, os.RemoveAll(work)) }()
 	fmt.Fprintf(o.Log, "fetching %s\n", jarURL)
 	jar := filepath.Join(work, "pg.jar")
 	if err := download(ctx, o.Client, jarURL, jar); err != nil {
@@ -101,9 +97,6 @@ func Assemble(ctx context.Context, o Options) error {
 		return err
 	}
 	if err := o.Run(ctx, "", nil, "tar", "-xJf", txz, "-C", pgDir); err != nil {
-		return err
-	}
-	if err := os.RemoveAll(work); err != nil {
 		return err
 	}
 	initdb := filepath.Join(pgDir, "bin", o.Platform.exe("initdb"))
@@ -126,6 +119,15 @@ func Assemble(ctx context.Context, o Options) error {
 	return nil
 }
 
+// reset leaves each directory existing and empty.
+func reset(dirs ...string) error {
+	var errs []error
+	for _, dir := range dirs {
+		errs = append(errs, os.RemoveAll(dir), os.MkdirAll(dir, 0o755))
+	}
+	return errors.Join(errs...)
+}
+
 // download writes the body of url to dest.
 func download(ctx context.Context, client *http.Client, url, dest string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -145,11 +147,8 @@ func download(ctx context.Context, client *http.Client, url, dest string) error 
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(f, res.Body); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	_, err = io.Copy(f, res.Body)
+	return errors.Join(err, f.Close())
 }
 
 // extractTxz writes the jar's .txz entry into dir and returns its path.
@@ -164,23 +163,23 @@ func extractTxz(jar, dir string) (string, error) {
 			continue
 		}
 		dest := filepath.Join(dir, filepath.Base(f.Name))
-		rc, err := f.Open()
-		if err != nil {
-			return "", err
-		}
-		out, err := os.Create(dest)
-		if err != nil {
-			rc.Close()
-			return "", err
-		}
-		_, err = io.Copy(out, rc)
-		rc.Close()
-		if cerr := out.Close(); err == nil {
-			err = cerr
-		}
-		return dest, err
+		return dest, copyEntry(f, dest)
 	}
 	return "", errors.New("no .txz inside the zonky jar")
+}
+
+// copyEntry writes the zip entry to dest.
+func copyEntry(f *zip.File, dest string) error {
+	rc, err := f.Open()
+	if err != nil {
+		return err
+	}
+	out, err := os.Create(dest)
+	if err != nil {
+		return errors.Join(err, rc.Close())
+	}
+	_, err = io.Copy(out, rc)
+	return errors.Join(err, rc.Close(), out.Close())
 }
 
 // execRunner runs the command with this process's environment plus env,

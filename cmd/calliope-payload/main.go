@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -17,11 +18,12 @@ import (
 var exit = os.Exit
 
 func main() {
-	exit(run(context.Background(), os.Args[1:], os.Getenv, os.Stderr))
+	exit(run(context.Background(), os.Args[1:], os.Getenv, os.Stderr, Assemble))
 }
 
-// run parses args and assembles the payload; the return is the exit code.
-func run(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer) int {
+// run parses args and assembles the payload through assemble; the return is
+// the exit code.
+func run(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer, assemble func(context.Context, Options) error) int {
 	fs := flag.NewFlagSet("calliope-payload", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	platform := fs.String("platform", "", "linux or windows (required)")
@@ -35,26 +37,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		fmt.Fprintln(stderr, "--platform linux|windows is required")
 		return 2
 	}
-	if *out == "" {
-		*out = filepath.Join("dist", "babychaos-"+*platform)
-	}
-	if *chaos == "" {
-		*chaos = getenv("CHAOS_REPO")
-	}
-	if *chaos == "" {
-		*chaos = filepath.Join("..", "chaos")
-	}
-	outAbs, err := filepath.Abs(*out)
+	outAbs, err := filepath.Abs(cmp.Or(*out, filepath.Join("dist", "babychaos-"+*platform)))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	chaosAbs, err := filepath.Abs(*chaos)
+	chaosAbs, err := filepath.Abs(cmp.Or(*chaos, getenv("CHAOS_REPO"), filepath.Join("..", "chaos")))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	err = Assemble(ctx, Options{
+	err = assemble(ctx, Options{
 		Platform: p, Out: outAbs, Chaos: chaosAbs, BaseURL: mavenBase,
 		Client: &http.Client{Timeout: 10 * time.Minute}, Run: execRunner, Log: stderr,
 	})
