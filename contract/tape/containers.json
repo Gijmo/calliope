@@ -26,7 +26,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -125,7 +126,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -167,7 +169,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -197,7 +200,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -238,7 +242,29 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nhello",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -338,7 +364,29 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nhello world",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 4,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -374,7 +422,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -442,7 +491,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -495,7 +545,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -533,7 +584,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -563,7 +615,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -629,7 +682,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -670,7 +724,29 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nfoo bar foo",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -772,7 +848,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -845,7 +922,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -890,7 +968,29 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nz bar z",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 4,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -926,7 +1026,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -956,7 +1057,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -986,7 +1088,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1017,7 +1120,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1047,7 +1151,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1077,7 +1182,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -1107,7 +1213,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1138,7 +1245,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1169,7 +1277,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1206,7 +1315,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -1236,7 +1346,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1259,7 +1370,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1296,7 +1408,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1327,7 +1440,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1358,7 +1472,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1387,7 +1502,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -1417,7 +1533,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1440,7 +1557,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1525,7 +1643,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1561,7 +1680,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1592,7 +1712,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1638,7 +1759,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1677,7 +1799,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1707,7 +1830,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1737,7 +1861,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1773,7 +1898,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1804,7 +1930,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -1834,7 +1961,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1881,7 +2009,29 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nfact",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -1926,7 +2076,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1962,7 +2113,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1997,7 +2149,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2033,7 +2186,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2069,7 +2223,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2109,7 +2264,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2146,7 +2302,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -2183,7 +2340,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2207,7 +2365,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2235,7 +2394,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2266,7 +2426,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2295,7 +2456,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2326,7 +2488,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2355,7 +2518,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2387,7 +2551,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2404,7 +2569,8 @@
               "code": "bad_args",
               "detail": "the body is not a JSON object"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2419,9 +2585,10 @@
             "content_type": "application/json",
             "body": {
               "code": "bad_args",
-              "detail": "<<any>>"
+              "detail": "<<string>>"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2440,7 +2607,8 @@
               "code": "bad_args",
               "detail": "GET is not served on this path"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -2470,7 +2638,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2493,7 +2662,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2534,7 +2704,29 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nmoving",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -2596,7 +2788,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2632,7 +2825,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2673,7 +2867,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2706,7 +2901,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2739,7 +2935,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -2769,7 +2966,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2792,7 +2990,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2819,7 +3018,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2847,7 +3047,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2874,7 +3075,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2902,7 +3104,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2930,7 +3133,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2955,7 +3159,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -2980,7 +3185,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3008,7 +3214,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3034,7 +3241,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3066,7 +3274,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3098,7 +3307,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -3128,7 +3338,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3157,7 +3368,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3178,7 +3390,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3201,7 +3414,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3224,7 +3438,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3243,7 +3458,8 @@
               "code": "bad_args",
               "detail": "query parameter \"as_of_tx\" is not an integer"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3262,7 +3478,8 @@
               "code": "bad_args",
               "detail": "query parameter \"facts\" is not a boolean"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3284,7 +3501,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3306,7 +3524,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3328,7 +3547,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3348,7 +3568,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3367,7 +3588,8 @@
               "code": "bad_args",
               "detail": "unknown query parameter \"bogus\""
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3386,7 +3608,8 @@
               "code": "bad_args",
               "detail": "unknown query parameter \"container2\""
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3408,7 +3631,8 @@
               "code": "bad_args",
               "detail": "POST is not served on this path"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -3438,7 +3662,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3461,7 +3686,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3508,7 +3734,29 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\none",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -3573,7 +3821,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3631,7 +3880,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3680,7 +3930,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3703,7 +3954,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3726,7 +3978,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -4251,7 +4504,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5276,7 +5530,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5299,7 +5554,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5320,7 +5576,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5346,7 +5603,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5365,7 +5623,8 @@
               "code": "bad_args",
               "detail": "GET is not served on this path"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -5395,7 +5654,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5424,7 +5684,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5446,7 +5707,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5468,7 +5730,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5488,7 +5751,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5510,7 +5774,8 @@
               "code": "bad_args",
               "detail": "POST is not served on this path"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -5540,7 +5805,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5571,7 +5837,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5628,7 +5895,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5687,7 +5955,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5746,7 +6015,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5769,7 +6039,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5792,7 +6063,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5812,7 +6084,8 @@
               "code": "bad_args",
               "detail": "POST is not served on this path"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -5842,7 +6115,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5917,7 +6191,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -5945,7 +6220,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         }
       ]
     }

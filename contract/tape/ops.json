@@ -26,7 +26,8 @@
               "progress": 0,
               "message": ""
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -51,7 +52,8 @@
                 "body": "{\"text\":\"0 tag(s).\",\"structuredContent\":{\"tags\":[]},\"isError\":false}"
               }
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -76,7 +78,8 @@
                 "body": "{\"text\":\"0 tag(s).\",\"structuredContent\":{\"tags\":[]},\"isError\":false}"
               }
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -101,7 +104,8 @@
                 "body": "{\"text\":\"0 tag(s).\",\"structuredContent\":{\"tags\":[]},\"isError\":false}"
               }
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -121,7 +125,8 @@
               "code": "bad_args",
               "detail": "POST is not served on an operation"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -144,7 +149,8 @@
               "code": "not_found",
               "detail": "no such operation"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -160,7 +166,8 @@
               "code": "not_found",
               "detail": "no such operation"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -176,7 +183,8 @@
               "code": "not_found",
               "detail": "no such route"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -192,7 +200,8 @@
               "code": "not_found",
               "detail": "no such route"
             }
-          }
+          },
+          "emits": []
         }
       ]
     }

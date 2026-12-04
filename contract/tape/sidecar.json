@@ -22,7 +22,7 @@
             },
             "body": {
               "ok": true,
-              "root": "<<any>>",
+              "root": "<<string>>",
               "backend": "engine",
               "engine": "ready",
               "engine_ports": {
@@ -58,7 +58,7 @@
             },
             "body": {
               "ok": true,
-              "root": "<<any>>",
+              "root": "<<string>>",
               "backend": "engine",
               "engine": "booting",
               "engine_ports": null
@@ -91,7 +91,7 @@
             },
             "body": {
               "ok": false,
-              "root": "<<any>>",
+              "root": "<<string>>",
               "backend": "engine",
               "engine": "failed",
               "engine_ports": null
@@ -265,7 +265,7 @@
             },
             "body": {
               "ok": true,
-              "root": "<<any>>",
+              "root": "<<string>>",
               "backend": "engine",
               "engine": "ready",
               "engine_ports": {

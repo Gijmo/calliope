@@ -24,7 +24,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -42,7 +43,8 @@
               "code": "bad_args",
               "detail": "unknown query parameter \"x\""
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -62,7 +64,8 @@
               "code": "bad_args",
               "detail": "POST is not served on this path"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -91,7 +94,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -118,7 +122,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -338,7 +343,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3869,7 +3875,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3892,7 +3899,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3915,7 +3923,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3936,7 +3945,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3968,7 +3978,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -3987,7 +3998,8 @@
               "code": "bad_args",
               "detail": "GET is not served on this path"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },

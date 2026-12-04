@@ -16,7 +16,8 @@
             "status": 200,
             "content_type": "text/plain",
             "body": "ok\n"
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -29,7 +30,8 @@
             "status": 200,
             "content_type": "text/plain",
             "body": "ok\n"
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -41,8 +43,11 @@
           "response": {
             "status": 200,
             "content_type": "text/plain",
-            "body": "<<any>>"
-          }
+            "body": {
+              "$metric_names": ["rest_plaintext_listener"]
+            }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -56,7 +61,8 @@
             "status": 404,
             "content_type": "text/plain",
             "body": "404 page not found\n"
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -69,7 +75,8 @@
             "status": 404,
             "content_type": "text/plain",
             "body": "404 page not found\n"
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -82,7 +89,8 @@
             "status": 404,
             "content_type": "text/plain",
             "body": "404 page not found\n"
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -95,7 +103,8 @@
             "status": 404,
             "content_type": "text/plain",
             "body": "404 page not found\n"
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -128,11 +137,11 @@
               "key": null,
               "value": {
                 "caller_class": "unidentified",
-                "latency_ms": "<<any>>",
-                "listener": "<<any>>",
+                "latency_ms": "<<number>>",
+                "listener": "<<listener>>",
                 "outcome": "ok",
                 "path": "unknown",
-                "peer_ip": "<<any>>",
+                "peer_ip": "<<ip>>",
                 "star": "calliope",
                 "transport": "rest",
                 "ts": "2026-12-03T07:00:00-05:00",
@@ -169,11 +178,11 @@
               "key": null,
               "value": {
                 "caller_class": "unidentified",
-                "latency_ms": "<<any>>",
-                "listener": "<<any>>",
+                "latency_ms": "<<number>>",
+                "listener": "<<listener>>",
                 "outcome": "ok",
                 "path": "unknown",
-                "peer_ip": "<<any>>",
+                "peer_ip": "<<ip>>",
                 "star": "calliope",
                 "transport": "rest",
                 "ts": "2026-12-03T07:00:00-05:00",
@@ -208,11 +217,11 @@
               "key": null,
               "value": {
                 "caller_class": "unidentified",
-                "latency_ms": "<<any>>",
-                "listener": "<<any>>",
+                "latency_ms": "<<number>>",
+                "listener": "<<listener>>",
                 "outcome": "star_error",
                 "path": "unknown",
-                "peer_ip": "<<any>>",
+                "peer_ip": "<<ip>>",
                 "star": "calliope",
                 "transport": "rest",
                 "ts": "2026-12-03T07:00:00-05:00",
@@ -294,7 +303,8 @@
             "body": {
               "$file": "openapi.json"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -318,7 +328,8 @@
               "code": "not_found",
               "detail": "no such operation"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -334,7 +345,8 @@
               "code": "not_found",
               "detail": "no such operation"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -353,7 +365,8 @@
               "code": "bad_args",
               "detail": "PUT is not served on this path"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -373,7 +386,8 @@
               "code": "bad_args",
               "detail": "POST is not served on this path"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -392,7 +406,8 @@
               "code": "bad_args",
               "detail": "GET is not served on this path"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -411,7 +426,8 @@
               "code": "bad_args",
               "detail": "DELETE is not served on this path"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -429,7 +445,8 @@
               "code": "bad_args",
               "detail": "unknown query parameter \"x\""
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -448,7 +465,8 @@
               "code": "bad_args",
               "detail": "query parameter \"as_of_tx\" is not an integer"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -469,7 +487,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -484,9 +503,10 @@
             "content_type": "application/json",
             "body": {
               "code": "bad_args",
-              "detail": "<<any>>"
+              "detail": "<<string>>"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -503,7 +523,8 @@
               "code": "bad_args",
               "detail": "the body is not a JSON object"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -520,7 +541,8 @@
               "code": "bad_args",
               "detail": "the body is not a JSON object"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -545,7 +567,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -581,7 +604,14 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:692228541352729945",
+              "value": null
+            }
+          ]
         },
         {
           "request": {
@@ -602,7 +632,8 @@
               "code": "not_found",
               "detail": "no such operation"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -621,7 +652,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -634,7 +666,8 @@
             "status": 404,
             "content_type": "text/plain",
             "body": "404 page not found\n"
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -666,7 +699,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -694,7 +728,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -715,7 +750,8 @@
               "code": "bad_args",
               "detail": "Idempotency-Key reused with a different request"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -740,7 +776,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -768,7 +805,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -794,7 +832,8 @@
               "code": "personal_history_denied",
               "detail": "authz_v2: \"list_tags\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -815,7 +854,8 @@
               "code": "personal_history_denied",
               "detail": "authz_v2: \"search\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -836,7 +876,8 @@
               "code": "personal_history_denied",
               "detail": "authz_v2: \"read_container\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -858,7 +899,8 @@
               "code": "personal_history_denied",
               "detail": "authz_v2: \"create_note\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -887,7 +929,8 @@
               "code": "personal_history_denied",
               "detail": "authz_v2: \"write_container\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -906,7 +949,8 @@
               "code": "personal_history_denied",
               "detail": "authz_v2: \"/openapi.json\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -925,7 +969,8 @@
               "code": "personal_history_denied",
               "detail": "authz_v2: \"no_such_verb\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -943,7 +988,8 @@
               "code": "personal_history_denied",
               "detail": "authz_v2: \"list_tags\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -972,7 +1018,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -994,7 +1041,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1013,7 +1061,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -1044,7 +1093,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1062,7 +1112,8 @@
             "body": {
               "$file": "openapi.json"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -1096,7 +1147,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1121,7 +1173,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1148,7 +1201,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1175,7 +1229,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1198,7 +1253,8 @@
               "code": "personal_history_denied",
               "detail": "authz_v2: \"create_note\" is a personal-history call and \"spiffe://notusmi.com/human/robfischer1/extra\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -1234,7 +1290,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1263,7 +1320,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1306,7 +1364,14 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": null
+            }
+          ]
         },
         {
           "request": {
@@ -1348,7 +1413,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1389,7 +1455,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -1425,7 +1492,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1450,7 +1518,8 @@
               "code": "act_assertion_replayed",
               "detail": "already used"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1475,7 +1544,8 @@
               "code": "act_assertion_invalid",
               "detail": "args do not match the assertion"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1500,7 +1570,8 @@
               "code": "act_assertion_forbidden",
               "detail": "the assertion names another act"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1524,7 +1595,8 @@
               "code": "act_assertion_invalid",
               "detail": "malformed"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1549,7 +1621,8 @@
               "code": "act_assertion_invalid",
               "detail": "azp is not a human of this trust domain"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1574,7 +1647,8 @@
               "code": "act_assertion_invalid",
               "detail": "azp is not a human of this trust domain"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1599,7 +1673,8 @@
               "code": "act_assertion_invalid",
               "detail": "args do not match the assertion"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1624,7 +1699,8 @@
               "code": "act_assertion_invalid",
               "detail": "args do not match the assertion"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1646,7 +1722,8 @@
               "code": "act_assertion_forbidden",
               "detail": "an act assertion rides only the note write verbs"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1670,7 +1747,8 @@
               "code": "act_assertion_forbidden",
               "detail": "an act assertion rides only the note write verbs"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1696,7 +1774,8 @@
               "code": "act_assertion_forbidden",
               "detail": "an act assertion rides only the note write verbs"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1721,7 +1800,8 @@
               "code": "act_assertion_invalid",
               "detail": "malformed"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1744,7 +1824,8 @@
               "code": "act_assertion_invalid",
               "detail": "malformed"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1767,7 +1848,8 @@
               "code": "act_assertion_invalid",
               "detail": "malformed"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1790,7 +1872,8 @@
               "code": "act_assertion_invalid",
               "detail": "malformed"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1812,7 +1895,8 @@
               "code": "act_assertion_forbidden",
               "detail": "an act assertion rides only the note write verbs"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1840,7 +1924,8 @@
               "code": "act_assertion_invalid",
               "detail": "malformed"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1867,7 +1952,8 @@
               "code": "act_assertion_invalid",
               "detail": "args do not match the assertion"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -1905,7 +1991,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -1930,7 +2017,8 @@
               "code": "act_assertion_invalid",
               "detail": "azp is not a human of this trust domain"
             }
-          }
+          },
+          "emits": []
         }
       ]
     }

@@ -1,0 +1,300 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "calliope-contract-tape",
+  "title": "A calliope contract tape file",
+  "description": "See FORMAT.md for the replay rules. A string anywhere in a recorded response or emit that equals a <<placeholder>> is a typed match, not a literal.",
+  "type": "object",
+  "required": ["cases"],
+  "additionalProperties": false,
+  "properties": {
+    "door": {
+      "enum": ["rest", "sidecar"],
+      "default": "rest"
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/case"
+      }
+    }
+  },
+  "$defs": {
+    "case": {
+      "type": "object",
+      "required": ["id", "note", "env", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "setup": {
+          "$ref": "#/$defs/setup"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        }
+      }
+    },
+    "setup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "revisions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/revision"
+              }
+            },
+            "deltas": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/delta"
+              }
+            }
+          }
+        },
+        "faults": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "telemetry": {
+              "type": "string"
+            }
+          }
+        },
+        "state": {
+          "enum": ["ready", "booting", "failed"]
+        }
+      }
+    },
+    "revision": {
+      "type": "object",
+      "required": ["id", "file_path"],
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "schema_type": {
+          "type": ["string", "null"]
+        },
+        "repo": {
+          "type": ["string", "null"]
+        },
+        "commit_sha": {
+          "type": ["string", "null"]
+        },
+        "file_path": {
+          "type": "string"
+        },
+        "prior_file_path": {
+          "type": ["string", "null"]
+        },
+        "change_type": {
+          "type": ["string", "null"]
+        },
+        "authorship": {
+          "type": ["string", "null"]
+        },
+        "summary": {
+          "type": ["string", "null"]
+        },
+        "summary_model": {
+          "type": ["string", "null"]
+        },
+        "summary_generated_at": {
+          "type": ["string", "null"]
+        },
+        "git_blob_sha": {
+          "type": ["string", "null"]
+        },
+        "parent_blob_sha": {
+          "type": ["string", "null"]
+        },
+        "captured_at": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "delta": {
+      "type": "object",
+      "required": ["id", "revision_id"],
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "revision_id": {
+          "type": "integer"
+        },
+        "op": {
+          "type": ["string", "null"]
+        },
+        "subject": {
+          "type": ["string", "null"]
+        },
+        "predicate": {
+          "type": ["string", "null"]
+        },
+        "object": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "required": ["method", "path", "query", "headers"],
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {
+          "description": "any JSON value"
+        },
+        "raw_body": {
+          "type": "string"
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["status", "content_type", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "integer"
+        },
+        "content_type": {
+          "type": "string"
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {
+          "description": "any JSON value"
+        }
+      }
+    },
+    "faults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "chaos_admit": {
+          "type": ["array", "null"]
+        },
+        "held_blobs": {
+          "enum": ["fail", null]
+        },
+        "jti": {
+          "type": ["string", "null"]
+        },
+        "drop_blob": {
+          "type": "string"
+        }
+      }
+    },
+    "step": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["request", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "request": {
+              "$ref": "#/$defs/request"
+            },
+            "response": {
+              "$ref": "#/$defs/response"
+            },
+            "emits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["topic", "key", "value"],
+                "additionalProperties": false,
+                "properties": {
+                  "topic": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": ["string", "null"]
+                  },
+                  "value": {
+                    "description": "any JSON value"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["focus_message"],
+          "additionalProperties": false,
+          "properties": {
+            "focus_message": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["fault"],
+          "additionalProperties": false,
+          "properties": {
+            "fault": {
+              "$ref": "#/$defs/faults"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["chaos"],
+          "additionalProperties": false,
+          "properties": {
+            "chaos": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["op"]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -23,7 +23,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -46,7 +47,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -87,7 +89,29 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nstable text",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
         },
         {
           "focus_message": {
@@ -137,7 +161,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "focus_message": {
@@ -270,7 +295,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -293,7 +319,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -316,7 +343,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -339,7 +367,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -360,7 +389,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -384,7 +414,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -446,7 +477,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "focus_message": {
@@ -505,7 +537,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -523,7 +556,8 @@
               "code": "bad_args",
               "detail": "unknown query parameter \"x\""
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -543,7 +577,8 @@
               "code": "bad_args",
               "detail": "POST is not served on this path"
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -573,7 +608,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -614,7 +650,29 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nstable text",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
         },
         {
           "focus_message": {
@@ -664,7 +722,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -701,7 +760,14 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": null
+            }
+          ]
         },
         {
           "request": {
@@ -721,7 +787,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         }
       ]
     }

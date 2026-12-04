@@ -22,7 +22,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -44,7 +45,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         }
       ]
     },
@@ -75,7 +77,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -98,7 +101,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -139,7 +143,30 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:5460820381301721989",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "5460820381301721989",
+                "content": "\n\ntext with #inline and #Topic",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Beta",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "tags": ["#inline", "#topic"],
+                  "container": "0000000000000000000000000000000000000000000000000000000000000004",
+                  "revision": 3,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000004"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -171,7 +198,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -196,7 +224,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -220,7 +249,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -260,7 +290,29 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:5460820381301721989",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "5460820381301721989",
+                "content": "\n\nno tags now",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Beta",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000004",
+                  "revision": 5,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000004"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -288,7 +340,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -310,7 +363,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -330,7 +384,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -349,7 +404,8 @@
               "code": "bad_args",
               "detail": "query parameter \"include_suppressed\" is not a boolean"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -367,7 +423,8 @@
               "code": "bad_args",
               "detail": "unknown query parameter \"x\""
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -387,7 +444,8 @@
               "code": "bad_args",
               "detail": "POST is not served on this path"
             }
-          }
+          },
+          "emits": []
         }
       ]
     }

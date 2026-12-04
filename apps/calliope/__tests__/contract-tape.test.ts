@@ -9,17 +9,23 @@ import { RequestLog, witnessSink } from "@forge/stellar-core-ts";
 import type { Transport } from "@forge/stellar-core-ts/kafkatopics";
 import { FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial } from "../src/chaos-client.js";
+import type { ChaosOp } from "../src/chaos-client.js";
 import {
   FocusRegister,
   handleTelemetryMessage,
 } from "../src/focus-register.js";
 import { LocalEngineStore } from "../src/local-store.js";
 import { makeBackend } from "../src/mcp/backend.js";
+import type { Backend } from "../src/mcp/backend.js";
 import { ConsciousnessPublisher } from "../src/mcp/consciousness-emit.js";
 import { createSidecarServer } from "../src/mcp/sidecar.js";
 import type { SidecarBackend } from "../src/mcp/sidecar.js";
 import type { TelemetryProducerLike } from "../src/aglaia-ingest.js";
-import type { RevisionDeltaRow, RevisionRow } from "../src/revision-store.js";
+import type {
+  RevisionDeltaRow,
+  RevisionRow,
+  RevisionStore,
+} from "../src/revision-store.js";
 import { serveDoor } from "./rest-door.js";
 
 const PINNED = "2026-12-03T12:00:00.000Z";
@@ -27,7 +33,8 @@ const WITNESS_TOPIC = "calliope._ops.calls";
 const TAPE_URL = new URL("../../../contract/tape/", import.meta.url);
 const TAPE_DIR = fileURLToPath(TAPE_URL);
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const SETTLE_MS = 15;
+const FLUSH_TURNS = 3;
+const SCHEMA_FILE = "tape.schema.json";
 const RECORDED_HEADERS = [
   "allow",
   "idempotent-replayed",
@@ -61,9 +68,18 @@ interface TapeResponse {
   body: Json;
 }
 
+interface TapeFaults {
+  chaos_admit?: Json[] | null;
+  held_blobs?: "fail" | null;
+  jti?: string | null;
+  drop_blob?: string;
+}
+
 interface TapeStep {
   request?: TapeRequest;
   focus_message?: Json;
+  fault?: TapeFaults;
+  chaos?: ChaosOp[];
   response?: TapeResponse;
   emits?: TapeEmit[];
 }
@@ -94,18 +110,38 @@ interface Observed {
   body: Json;
 }
 
+interface Hooks {
+  dial: FixtureChaosDial;
+  blobs: FixtureBlobStore;
+  scope: string;
+  jti: { fault: string | null };
+}
+
 interface Running {
   base: string;
   emitted: TapeEmit[];
   focus: FocusRegister | undefined;
+  hooks: Hooks | undefined;
+  requiresEmits: boolean;
   stop: () => Promise<void>;
 }
 
-const PLACEHOLDERS: Record<string, RegExp> = {
-  "<<instant>>": /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/,
-  "<<uuid>>": /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
-  "<<hex64>>": /^[0-9a-f]{64}$/,
-  "<<hex32>>": /^[0-9a-f]{32}$/,
+type Rule = (v: unknown) => boolean;
+
+function text(re: RegExp): Rule {
+  return (v) => typeof v === "string" && re.test(v);
+}
+
+const PLACEHOLDERS: Record<string, Rule> = {
+  "<<instant>>": text(/^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/),
+  "<<uuid>>": text(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/),
+  "<<hex64>>": text(/^[0-9a-f]{64}$/),
+  "<<hex32>>": text(/^[0-9a-f]{32}$/),
+  "<<ip>>": text(/^(::ffff:)?(\d{1,3}\.){3}\d{1,3}$|^[0-9a-f:]+$/i),
+  "<<listener>>": text(/^plaintext:\d+$/),
+  "<<number>>": (v) => typeof v === "number" && Number.isFinite(v),
+  "<<string>>": (v) => typeof v === "string" && v !== "",
+  "<<any>>": (v) => v !== undefined,
 };
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -146,13 +182,9 @@ function diffScalar(want: unknown, got: unknown, at: string): string[] {
 }
 
 function diffPlaceholder(want: string, got: unknown, at: string): string[] {
-  if (want === "<<any>>") {
-    return got === undefined ? [`${at}: want a value, got none`] : [];
-  }
   const rule = PLACEHOLDERS[want];
   if (rule === undefined) return diffScalar(want, got, at);
-  if (typeof got === "string" && rule.test(got)) return [];
-  return mismatch(want, got, at);
+  return rule(got) ? [] : mismatch(want, got, at);
 }
 
 /** The differences between a recorded value and an observed one. */
@@ -181,7 +213,7 @@ function expandBody(body: Json): unknown {
 
 function loadTape(): { file: string; tape: TapeFile }[] {
   return readdirSync(TAPE_DIR)
-    .filter((f) => f.endsWith(".json"))
+    .filter((f) => f.endsWith(".json") && f !== SCHEMA_FILE)
     .sort()
     .map((file) => {
       const text = readFileSync(path.join(TAPE_DIR, file), "utf8");
@@ -266,6 +298,38 @@ function telemetryDouble(
   };
 }
 
+function fixtureHooks(backend: Backend, revisions: RevisionStore): Hooks {
+  const dial = backend.chaos?.dial;
+  const blobs = backend.containers?.blobs;
+  if (!(dial instanceof FixtureChaosDial)) throw new Error("no fixture dial");
+  if (!(blobs instanceof FixtureBlobStore)) throw new Error("no fixture blobs");
+  const jti: { fault: string | null } = { fault: null };
+  const claim = revisions.claimJti.bind(revisions);
+  revisions.claimJti = (id, exp) => {
+    if (jti.fault !== null) return Promise.reject(new Error(jti.fault));
+    return claim(id, exp);
+  };
+  return { dial, blobs, scope: backend.chaos?.scope ?? "notes", jti };
+}
+
+function applyFault(hooks: Hooks, fault: TapeFaults): void {
+  if (fault.chaos_admit !== undefined) {
+    hooks.dial.refuseWith = fault.chaos_admit;
+  }
+  if (fault.held_blobs !== undefined) {
+    hooks.dial.failHeldBlobs = fault.held_blobs === "fail";
+  }
+  if (fault.jti !== undefined) hooks.jti.fault = fault.jti;
+  if (fault.drop_blob !== undefined) hooks.blobs.reapIds([fault.drop_blob]);
+}
+
+async function applyHooks(running: Running, step: TapeStep): Promise<void> {
+  const hooks = running.hooks;
+  if (hooks === undefined) throw new Error("no fixture hooks");
+  if (step.fault !== undefined) applyFault(hooks, step.fault);
+  if (step.chaos !== undefined) await hooks.dial.admit(step.chaos, hooks.scope);
+}
+
 async function startRest(
   setup: TapeSetup,
   env: Record<string, string>,
@@ -287,6 +351,7 @@ async function startRest(
   const backend = makeBackend("fixture");
   const revisions = backend.revisions;
   if (revisions === undefined) throw new Error("no revision store");
+  const hooks = fixtureHooks(backend, revisions);
   for (const row of setup.seed?.revisions ?? []) {
     await revisions.importRevision(row);
   }
@@ -313,6 +378,8 @@ async function startRest(
     base: served.base,
     emitted,
     focus,
+    hooks,
+    requiresEmits: true,
     stop: () => served.rest.close(),
   };
 }
@@ -354,6 +421,8 @@ async function startSidecar(setup: TapeSetup): Promise<Running> {
     base: `http://127.0.0.1:${String(address.port)}`,
     emitted: [],
     focus: undefined,
+    hooks: undefined,
+    requiresEmits: false,
     stop: async () => {
       store.close();
       await new Promise((resolve) => server.close(resolve));
@@ -362,10 +431,12 @@ async function startSidecar(setup: TapeSetup): Promise<Running> {
   };
 }
 
-function settle(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, SETTLE_MS);
-  });
+async function flush(): Promise<void> {
+  for (let i = 0; i < FLUSH_TURNS; i += 1) {
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+  }
 }
 
 function emitsDiff(want: TapeEmit[], got: TapeEmit[]): string[] {
@@ -374,15 +445,29 @@ function emitsDiff(want: TapeEmit[], got: TapeEmit[]): string[] {
   return diff(want, actual, "emits");
 }
 
+function metricsDiff(names: unknown, body: Json): string[] {
+  if (!Array.isArray(names) || typeof body !== "string") {
+    return ["response.body: want metrics text"];
+  }
+  const lines = body.split("\n").filter((l) => l.startsWith("# TYPE "));
+  const have = new Set(lines.map((l) => l.split(" ")[2]));
+  return names
+    .filter((n) => typeof n !== "string" || !have.has(n))
+    .map((n) => `response.body: missing metric ${render(n)}`);
+}
+
 function responseDiff(want: TapeResponse | undefined, got: Observed): string[] {
   if (want === undefined) return [];
+  const body = expandBody(want.body);
+  const names = isRecord(body) ? body.$metric_names : undefined;
   const expected = {
     status: want.status,
     content_type: want.content_type ?? "",
     headers: want.headers ?? {},
-    body: expandBody(want.body),
+    body: names === undefined ? body : got.body,
   };
-  return diff(expected, got, "response");
+  const extra = names === undefined ? [] : metricsDiff(names, got.body);
+  return [...diff(expected, got, "response"), ...extra];
 }
 
 const unrecorded: string[] = [];
@@ -414,13 +499,16 @@ async function runStep(
   if (step?.request === undefined) throw new Error(`${c.id}#${String(i)}`);
   running.emitted.length = 0;
   const got = await observe(running.base, step.request, opId);
-  await settle();
+  await flush();
   const next = opIdOf(got, opId);
   const issues = responseDiff(step.response, got);
   if (step.emits !== undefined) {
     issues.push(...emitsDiff(step.emits, running.emitted));
   }
-  if (issues.length === 0 && step.response !== undefined) {
+  const complete =
+    step.response !== undefined &&
+    (step.emits !== undefined || !running.requiresEmits);
+  if (issues.length === 0 && complete) {
     return { problem: undefined, opId: next };
   }
   const witnessed = step.emits !== undefined;
@@ -438,6 +526,10 @@ async function runSteps(running: Running, c: TapeCase): Promise<string[]> {
   for (const [i, step] of c.steps.entries()) {
     if (step.focus_message !== undefined) {
       feedFocus(running, step.focus_message);
+      continue;
+    }
+    if (step.fault !== undefined || step.chaos !== undefined) {
+      await applyHooks(running, step);
       continue;
     }
     const out = await runStep(running, c, i, opId);

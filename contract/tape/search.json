@@ -26,7 +26,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -51,7 +52,8 @@
               },
               "isError": false
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -74,7 +76,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -97,7 +100,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -116,7 +120,8 @@
               "code": "bad_args",
               "detail": "query parameter \"k\" is not an integer"
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -138,7 +143,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -158,7 +164,8 @@
               },
               "isError": true
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -177,7 +184,8 @@
               "code": "bad_args",
               "detail": "unknown query parameter \"bogus\""
             }
-          }
+          },
+          "emits": []
         },
         {
           "request": {
@@ -199,7 +207,8 @@
               "code": "bad_args",
               "detail": "POST is not served on this path"
             }
-          }
+          },
+          "emits": []
         }
       ]
     }

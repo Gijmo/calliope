@@ -1,0 +1,817 @@
+{
+  "cases": [
+    {
+      "id": "faults/create_note-admit-refused",
+      "note": "the gate refuses the root mint, then a note mint; clearing the fault lets the same call land",
+      "env": {},
+      "steps": [
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/write_container-admit-refused",
+      "note": "an admit refusal on a save and on a patch writes nothing",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "foo",
+                  "position": "a1"
+                }
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "update",
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000004",
+                  "oldBlobId": "2",
+                  "text": "bar"
+                }
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "replacements": [
+                {
+                  "find": "foo",
+                  "replace": "bar",
+                  "expected_count": 1
+                }
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/read_container",
+            "query": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/move_blocks-admit-refused",
+      "note": "an admit refusal on a move moves nothing",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "moving",
+                  "position": "a1"
+                }
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/move_blocks",
+            "query": {},
+            "headers": {},
+            "body": {
+              "from": "0000000000000000000000000000000000000000000000000000000000000002",
+              "to": "0000000000000000000000000000000000000000000000000000000000000004",
+              "slots": [
+                "0000000000000000000000000000000000000000000000000000000000000006"
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/read_container",
+            "query": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/set_properties-admit-refused",
+      "note": "an admit refusal on a property batch",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [
+                    {
+                      "literal": "v"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/set_properties",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "properties": [
+                {
+                  "predicate": "p",
+                  "values": [
+                    {
+                      "literal": "v"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/delete_note-restore_note-admit-refused",
+      "note": "an admit refusal on suppress, purge and restore",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "purge": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": null
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "chaos_admit": [
+              {
+                "rule": "fixture",
+                "detail": "refused"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/blob_census-incomplete",
+      "note": "a reporter that cannot answer makes the census incomplete: nothing marked, nothing reaped",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "update",
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "oldBlobId": "99",
+                  "text": "orphan"
+                }
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "held_blobs": "fail"
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/blob_census",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/blob_census",
+            "query": {},
+            "headers": {},
+            "body": {
+              "execute": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "held_blobs": null
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/blob_census",
+            "query": {},
+            "headers": {},
+            "body": {}
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/act_assertion-unavailable",
+      "note": "a jti store that cannot record the spend answers 503 and spends nothing",
+      "env": {},
+      "steps": [
+        {
+          "fault": {
+            "jti": "jti store down"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {
+              "x-forwarded-client-cert": "URI=spiffe://cluster.local/ns/prime/sa/charon-sa",
+              "x-kairos-assertion-act": "calliope_create_note",
+              "x-kairos-assertion-jti": "11111111111111111111111111111111",
+              "x-kairos-assertion-args-sha256": "0fd22484a77e818aa26544528ab6300cd35df275f7f5512b5c0d36e14c043537",
+              "x-kairos-assertion-azp": "spiffe://notusmi.com/human/robfischer1"
+            },
+            "body": {
+              "title": "W"
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "jti": null
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {
+              "x-forwarded-client-cert": "URI=spiffe://cluster.local/ns/prime/sa/charon-sa",
+              "x-kairos-assertion-act": "calliope_create_note",
+              "x-kairos-assertion-jti": "11111111111111111111111111111111",
+              "x-kairos-assertion-args-sha256": "0fd22484a77e818aa26544528ab6300cd35df275f7f5512b5c0d36e14c043537",
+              "x-kairos-assertion-azp": "spiffe://notusmi.com/human/robfischer1"
+            },
+            "body": {
+              "title": "W"
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/delete_note-protected",
+      "note": "a note claimed by another star or frozen in the archive is refused by delete and restore",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Beta"
+            }
+          },
+          "emits": []
+        },
+        {
+          "chaos": [
+            {
+              "op": "createNode",
+              "kind": "Star",
+              "label": "rival"
+            },
+            {
+              "op": "addEdge",
+              "from_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "predicate": "ownedBy",
+              "to_literal": null,
+              "to_node": "rival"
+            },
+            {
+              "op": "addEdge",
+              "from_id": "0000000000000000000000000000000000000000000000000000000000000004",
+              "predicate": "isArchived",
+              "to_literal": "true",
+              "to_node": null
+            }
+          ]
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000004"
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note/live",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002"
+              ],
+              "purge": true
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/restore_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002",
+                "0000000000000000000000000000000000000000000000000000000000000004"
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/delete_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "ids": [
+                "0000000000000000000000000000000000000000000000000000000000000002",
+                "0000000000000000000000000000000000000000000000000000000000000004"
+              ]
+            }
+          },
+          "emits": []
+        }
+      ]
+    },
+    {
+      "id": "faults/write_container-dangling_slot",
+      "note": "a slot whose blob is gone reads dangling and cannot be patched",
+      "env": {},
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/v1/create_note",
+            "query": {},
+            "headers": {},
+            "body": {
+              "title": "Alpha"
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "ops": [
+                {
+                  "op": "add",
+                  "text": "foo",
+                  "position": "a1"
+                }
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "fault": {
+            "drop_blob": "2"
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/read_container",
+            "query": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002"
+            },
+            "headers": {}
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "slot": "0000000000000000000000000000000000000000000000000000000000000004",
+              "replacements": [
+                {
+                  "find": "foo",
+                  "replace": "bar",
+                  "expected_count": 1
+                }
+              ]
+            }
+          },
+          "emits": []
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/write_container",
+            "query": {},
+            "headers": {},
+            "body": {
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "replacements": [
+                {
+                  "find": "foo",
+                  "replace": "bar",
+                  "expected_count": 0
+                }
+              ]
+            }
+          },
+          "emits": []
+        }
+      ]
+    }
+  ]
+}
