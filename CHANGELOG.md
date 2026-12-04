@@ -22,6 +22,10 @@ project adheres to [Semantic Versioning](https://semver.org).
 - **go** — Port the notes package and the bus to Go `d1b1bdcc`
 - **go** — Serve calliope's verbs on the REST door in Go `cf781807`
 
+### Changed
+
+- **verbs** — Drop the empty-arguments default the SDK never reaches `a8ff22fe`
+
 ### Fixed
 
 - **go** — Cover the foundation's error paths and mend ordkey.Between `d1a4687a`
