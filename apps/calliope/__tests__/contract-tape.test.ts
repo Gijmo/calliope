@@ -4,12 +4,15 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RequestLog, witnessSink } from "@forge/stellar-core-ts";
 import type { Transport } from "@forge/stellar-core-ts/kafkatopics";
 import { FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial } from "../src/chaos-client.js";
-import { FocusRegister, handleTelemetryMessage } from "../src/focus-register.js";
+import {
+  FocusRegister,
+  handleTelemetryMessage,
+} from "../src/focus-register.js";
 import { LocalEngineStore } from "../src/local-store.js";
 import { makeBackend } from "../src/mcp/backend.js";
 import { ConsciousnessPublisher } from "../src/mcp/consciousness-emit.js";
@@ -21,7 +24,8 @@ import { serveDoor } from "./rest-door.js";
 
 const PINNED = "2026-12-03T12:00:00.000Z";
 const WITNESS_TOPIC = "calliope._ops.calls";
-const TAPE_DIR = fileURLToPath(new URL("../../../contract/tape/", import.meta.url));
+const TAPE_URL = new URL("../../../contract/tape/", import.meta.url);
+const TAPE_DIR = fileURLToPath(TAPE_URL);
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const SETTLE_MS = 15;
 const RECORDED_HEADERS = [
@@ -90,78 +94,128 @@ interface Observed {
   body: Json;
 }
 
+interface Running {
+  base: string;
+  emitted: TapeEmit[];
+  focus: FocusRegister | undefined;
+  stop: () => Promise<void>;
+}
+
 const PLACEHOLDERS: Record<string, RegExp> = {
-  "<<instant>>":
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/,
-  "<<uuid>>": /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  "<<instant>>": /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/,
+  "<<uuid>>": /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
   "<<hex64>>": /^[0-9a-f]{64}$/,
   "<<hex32>>": /^[0-9a-f]{32}$/,
 };
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
 
-const render = (v: unknown): string => JSON.stringify(v) ?? "undefined";
+function render(v: unknown): string {
+  return JSON.stringify(v) ?? "undefined";
+}
+
+function mismatch(want: unknown, got: unknown, at: string): string[] {
+  return [`${at}: want ${render(want)}, got ${render(got)}`];
+}
+
+function diffList(want: unknown[], got: unknown, at: string): string[] {
+  if (!Array.isArray(got) || got.length !== want.length) {
+    return mismatch(want, got, at);
+  }
+  return want.flatMap((w, i) => diff(w, got[i], `${at}[${String(i)}]`));
+}
+
+function diffRecord(
+  want: Record<string, unknown>,
+  got: unknown,
+  at: string,
+): string[] {
+  if (!isRecord(got)) return mismatch(want, got, at);
+  const keys = new Set([...Object.keys(want), ...Object.keys(got)]);
+  return [...keys].flatMap((k) => {
+    if (!(k in want)) return [`${at}.${k}: unexpected ${render(got[k])}`];
+    if (!(k in got)) return [`${at}.${k}: missing, want ${render(want[k])}`];
+    return diff(want[k], got[k], `${at}.${k}`);
+  });
+}
+
+function diffScalar(want: unknown, got: unknown, at: string): string[] {
+  return Object.is(want, got) ? [] : mismatch(want, got, at);
+}
+
+function diffPlaceholder(want: string, got: unknown, at: string): string[] {
+  if (want === "<<any>>") {
+    return got === undefined ? [`${at}: want a value, got none`] : [];
+  }
+  const rule = PLACEHOLDERS[want];
+  if (rule === undefined) return diffScalar(want, got, at);
+  if (typeof got === "string" && rule.test(got)) return [];
+  return mismatch(want, got, at);
+}
 
 /** The differences between a recorded value and an observed one. */
 function diff(want: unknown, got: unknown, at: string): string[] {
-  if (typeof want === "string") {
-    if (want === "<<any>>") {
-      return got === undefined ? [`${at}: want a value, got none`] : [];
-    }
-    const rule = PLACEHOLDERS[want];
-    if (rule !== undefined) {
-      return typeof got === "string" && rule.test(got)
-        ? []
-        : [`${at}: want ${want}, got ${render(got)}`];
-    }
-  }
-  if (Array.isArray(want)) {
-    if (!Array.isArray(got) || got.length !== want.length) {
-      return [`${at}: want ${render(want)}, got ${render(got)}`];
-    }
-    return want.flatMap((w: unknown, i) =>
-      diff(w, got[i], `${at}[${String(i)}]`),
-    );
-  }
-  if (isRecord(want)) {
-    if (!isRecord(got)) return [`${at}: want ${render(want)}, got ${render(got)}`];
-    const keys = new Set([...Object.keys(want), ...Object.keys(got)]);
-    return [...keys].flatMap((k) => {
-      if (!(k in want)) return [`${at}.${k}: unexpected ${render(got[k])}`];
-      if (!(k in got)) return [`${at}.${k}: missing, want ${render(want[k])}`];
-      return diff(want[k], got[k], `${at}.${k}`);
-    });
-  }
-  return Object.is(want, got) ? [] : [`${at}: want ${render(want)}, got ${render(got)}`];
+  if (typeof want === "string") return diffPlaceholder(want, got, at);
+  if (Array.isArray(want)) return diffList(want, got, at);
+  if (isRecord(want)) return diffRecord(want, got, at);
+  return diffScalar(want, got, at);
 }
 
-/** An emitted value as a document: a 63-bit `source_id` is a raw integer on the wire and a decimal string here. */
+/** An emitted value as a document; a 63-bit source_id is a raw integer on
+ *  the wire and a decimal string here. */
 function parseEmitted(value: string | null | undefined): Json {
   if (value === null || value === undefined) return null;
-  return JSON.parse(
-    value.replace(/"source_id":(\d{16,})/g, '"source_id":"$1"'),
-  ) as Json;
+  const quoted = value.replace(/"source_id":(\d{16,})/g, '"source_id":"$1"');
+  return JSON.parse(quoted) as Json;
 }
 
 function expandBody(body: Json): unknown {
-  if (isRecord(body) && Object.keys(body).length === 1 && "$file" in body) {
-    const file = body.$file;
-    if (typeof file === "string") {
-      return JSON.parse(readFileSync(path.join(REPO_ROOT, file), "utf8")) as unknown;
-    }
-  }
-  return body;
+  if (!isRecord(body) || Object.keys(body).length !== 1) return body;
+  const file = body.$file;
+  if (typeof file !== "string") return body;
+  const text = readFileSync(path.join(REPO_ROOT, file), "utf8");
+  return JSON.parse(text) as unknown;
 }
 
 function loadTape(): { file: string; tape: TapeFile }[] {
   return readdirSync(TAPE_DIR)
     .filter((f) => f.endsWith(".json"))
     .sort()
-    .map((f) => ({
-      file: f,
-      tape: JSON.parse(readFileSync(path.join(TAPE_DIR, f), "utf8")) as TapeFile,
-    }));
+    .map((file) => {
+      const text = readFileSync(path.join(TAPE_DIR, file), "utf8");
+      return { file, tape: JSON.parse(text) as TapeFile };
+    });
+}
+
+function mediaType(raw: string | null): string {
+  return (raw ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
+function parseBody(text: string, contentType: string): Json {
+  if (!contentType.includes("json")) return text;
+  try {
+    return JSON.parse(text) as Json;
+  } catch {
+    return text;
+  }
+}
+
+function hasContentType(headers: Record<string, string>): boolean {
+  return Object.keys(headers).some((k) => k.toLowerCase() === "content-type");
+}
+
+function requestInit(r: TapeRequest): RequestInit {
+  const headers: Record<string, string> = { ...r.headers };
+  let body: string | undefined;
+  if (r.raw_body !== undefined) {
+    body = r.raw_body;
+  } else if (r.body !== undefined) {
+    body = JSON.stringify(r.body);
+    if (!hasContentType(headers)) headers["Content-Type"] = "application/json";
+  }
+  return { method: r.method, headers, body };
 }
 
 async function observe(
@@ -170,58 +224,54 @@ async function observe(
   opId: string,
 ): Promise<Observed> {
   const query = new URLSearchParams(r.query).toString();
-  const url = `${base}${r.path.replace("<<op>>", opId)}${query === "" ? "" : `?${query}`}`;
-  const headers: Record<string, string> = { ...r.headers };
-  let body: string | undefined;
-  if (r.raw_body !== undefined) {
-    body = r.raw_body;
-  } else if (r.body !== undefined) {
-    body = JSON.stringify(r.body);
-    if (!Object.keys(headers).some((k) => k.toLowerCase() === "content-type")) {
-      headers["Content-Type"] = "application/json";
-    }
-  }
-  const res = await fetch(url, { method: r.method, headers, body });
+  const suffix = query === "" ? "" : `?${query}`;
+  const url = `${base}${r.path.replace("<<op>>", opId)}${suffix}`;
+  const res = await fetch(url, requestInit(r));
   const text = await res.text();
-  const contentType = (res.headers.get("content-type") ?? "")
-    .split(";")[0]
-    ?.trim()
-    .toLowerCase() ?? "";
+  const contentType = mediaType(res.headers.get("content-type"));
   const seen: Record<string, string> = {};
   for (const name of RECORDED_HEADERS) {
     const v = res.headers.get(name);
     if (v !== null) seen[name] = v;
   }
-  let parsed: Json = text;
-  if (contentType.includes("json")) {
-    try {
-      parsed = JSON.parse(text) as Json;
-    } catch {
-      parsed = text;
-    }
-  }
   return {
     status: res.status,
     content_type: contentType,
     headers: seen,
-    body: parsed,
+    body: parseBody(text, contentType),
   };
 }
 
-interface Running {
-  base: string;
-  emitted: TapeEmit[];
-  focus: FocusRegister | undefined;
-  stop: () => Promise<void>;
-}
-
-async function startRest(setup: TapeSetup, env: Record<string, string>): Promise<Running> {
-  const emitted: TapeEmit[] = [];
-  const transport: Transport = {
+function emitter(emitted: TapeEmit[]): Transport {
+  return {
     produce: (topic, key, value) => {
       emitted.push({ topic, key, value: parseEmitted(value) });
     },
   };
+}
+
+function telemetryDouble(
+  emitted: TapeEmit[],
+  fault: string | undefined,
+): TelemetryProducerLike {
+  return {
+    send: ({ messages }) => {
+      if (fault !== undefined) return Promise.reject(new Error(fault));
+      for (const m of messages) {
+        const value = parseEmitted(m.value);
+        emitted.push({ topic: m.topic, key: m.key ?? null, value });
+      }
+      return Promise.resolve();
+    },
+  };
+}
+
+async function startRest(
+  setup: TapeSetup,
+  env: Record<string, string>,
+): Promise<Running> {
+  const emitted: TapeEmit[] = [];
+  const transport = emitter(emitted);
   const sink = witnessSink({
     star: "calliope",
     bootstrap: "tape:1",
@@ -236,23 +286,13 @@ async function startRest(setup: TapeSetup, env: Record<string, string>): Promise
   };
   const backend = makeBackend("fixture");
   const revisions = backend.revisions;
-  if (revisions === undefined) throw new Error("fixture backend has no revisions");
-  for (const row of setup.seed?.revisions ?? []) await revisions.importRevision(row);
-  for (const row of setup.seed?.deltas ?? []) await revisions.importDelta(row);
-  const fault = setup.faults?.telemetry;
-  const telemetry: TelemetryProducerLike = {
-    send: ({ messages }) => {
-      if (fault !== undefined) return Promise.reject(new Error(fault));
-      for (const m of messages) {
-        emitted.push({
-          topic: m.topic,
-          key: m.key ?? null,
-          value: parseEmitted(m.value),
-        });
-      }
-      return Promise.resolve();
-    },
-  };
+  if (revisions === undefined) throw new Error("no revision store");
+  for (const row of setup.seed?.revisions ?? []) {
+    await revisions.importRevision(row);
+  }
+  for (const row of setup.seed?.deltas ?? []) {
+    await revisions.importDelta(row);
+  }
   const focus = new FocusRegister();
   const served = await serveDoor(
     {
@@ -265,7 +305,7 @@ async function startRest(setup: TapeSetup, env: Record<string, string>): Promise
       consciousness: new ConsciousnessPublisher(transport, {
         now: () => new Date(PINNED),
       }),
-      telemetry,
+      telemetry: telemetryDouble(emitted, setup.faults?.telemetry),
     },
     env,
   );
@@ -277,38 +317,43 @@ async function startRest(setup: TapeSetup, env: Record<string, string>): Promise
   };
 }
 
-async function startSidecar(setup: TapeSetup): Promise<Running & { server: Server; root: string; store: LocalEngineStore }> {
-  const root = await mkdtemp(path.join(tmpdir(), "contract-tape-"));
-  const store = new LocalEngineStore(
-    root,
-    { blobs: new FixtureBlobStore(), dial: new FixtureChaosDial() },
-    { pool: null, watch: false },
-  );
-  const state = setup.state ?? "ready";
-  const backend: SidecarBackend = {
+function sidecarBackend(
+  state: "ready" | "booting" | "failed",
+  store: LocalEngineStore,
+): SidecarBackend {
+  const failure = new Error("store_error: the engine failed to boot: refused");
+  const never = new Promise<LocalEngineStore>(() => undefined);
+  const ready = {
+    ready: Promise.resolve(store),
+    booting: never,
+    failed: Promise.reject(failure),
+  };
+  ready.failed.catch(() => undefined);
+  return {
     state: () => state,
     ports: () => (state === "ready" ? { pg: 1, chaos: 2 } : null),
-    ready: () =>
-      state === "ready"
-        ? Promise.resolve(store)
-        : state === "failed"
-          ? Promise.reject(new Error("store_error: the engine failed to boot: refused"))
-          : new Promise<LocalEngineStore>(() => undefined),
+    ready: () => ready[state],
     root: store.root,
   };
-  const server = createSidecarServer(backend);
+}
+
+async function startSidecar(setup: TapeSetup): Promise<Running> {
+  const root = await mkdtemp(path.join(tmpdir(), "contract-tape-"));
+  const facet = { blobs: new FixtureBlobStore(), dial: new FixtureChaosDial() };
+  const store = new LocalEngineStore(root, facet, { pool: null, watch: false });
+  const backend = sidecarBackend(setup.state ?? "ready", store);
+  const server: Server = createSidecarServer(backend);
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
   });
   const address = server.address();
-  if (address === null || typeof address !== "object") throw new Error("no address");
+  if (address === null || typeof address !== "object") {
+    throw new Error("no address");
+  }
   return {
     base: `http://127.0.0.1:${String(address.port)}`,
     emitted: [],
     focus: undefined,
-    server,
-    root,
-    store,
     stop: async () => {
       store.close();
       await new Promise((resolve) => server.close(resolve));
@@ -323,93 +368,113 @@ function settle(): Promise<void> {
   });
 }
 
-function emitsMatch(want: TapeEmit[], got: TapeEmit[]): string[] {
+function emitsDiff(want: TapeEmit[], got: TapeEmit[]): string[] {
   const witnessed = want.some((e) => e.topic === WITNESS_TOPIC);
   const actual = witnessed ? got : got.filter((e) => e.topic !== WITNESS_TOPIC);
   return diff(want, actual, "emits");
+}
+
+function responseDiff(want: TapeResponse | undefined, got: Observed): string[] {
+  if (want === undefined) return ["no recorded response"];
+  const expected = {
+    status: want.status,
+    content_type: want.content_type ?? "",
+    headers: want.headers ?? {},
+    body: expandBody(want.body),
+  };
+  return diff(expected, got, "response");
+}
+
+function report(id: string, i: number, got: Observed, emits: TapeEmit[]): void {
+  const line = JSON.stringify({ ...got, emits });
+  process.stdout.write(`TAPE|${id}|${String(i)}|${line}\n`);
+}
+
+function feedFocus(running: Running, message: Json): void {
+  if (running.focus === undefined) throw new Error("no focus register");
+  const raw = JSON.stringify(message);
+  handleTelemetryMessage(running.focus, raw, () => new Date());
+}
+
+function opIdOf(got: Observed, previous: string): string {
+  if (got.status !== 202 || !isRecord(got.body)) return previous;
+  const id = got.body.id;
+  return typeof id === "string" ? id : previous;
+}
+
+async function runStep(
+  running: Running,
+  c: TapeCase,
+  i: number,
+  opId: string,
+): Promise<{ problem: string | undefined; opId: string }> {
+  const step = c.steps[i];
+  if (step?.request === undefined) throw new Error(`${c.id}#${String(i)}`);
+  running.emitted.length = 0;
+  const got = await observe(running.base, step.request, opId);
+  await settle();
+  const next = opIdOf(got, opId);
+  const issues = responseDiff(step.response, got);
+  if (step.emits !== undefined) {
+    issues.push(...emitsDiff(step.emits, running.emitted));
+  }
+  if (issues.length === 0) return { problem: undefined, opId: next };
+  const witnessed = step.emits !== undefined;
+  const emits = running.emitted.filter(
+    (e) => witnessed || e.topic !== WITNESS_TOPIC,
+  );
+  report(c.id, i, got, emits);
+  return { problem: `step ${String(i)}: ${issues.join("; ")}`, opId: next };
+}
+
+async function runSteps(running: Running, c: TapeCase): Promise<string[]> {
+  const problems: string[] = [];
+  let opId = "";
+  for (const [i, step] of c.steps.entries()) {
+    if (step.focus_message !== undefined) {
+      feedFocus(running, step.focus_message);
+      continue;
+    }
+    const out = await runStep(running, c, i, opId);
+    opId = out.opId;
+    if (out.problem !== undefined) problems.push(out.problem);
+  }
+  return problems;
+}
+
+function patchEnv(env: Record<string, string>): () => void {
+  const saved = new Map<string, string | undefined>();
+  for (const k of ["AGLAIA_TAG_SEED", ...Object.keys(env)]) {
+    saved.set(k, process.env[k]);
+    Reflect.deleteProperty(process.env, k);
+  }
+  for (const [k, v] of Object.entries(env)) process.env[k] = v;
+  return () => {
+    for (const [k, v] of saved) {
+      if (v === undefined) Reflect.deleteProperty(process.env, k);
+      else process.env[k] = v;
+    }
+  };
+}
+
+function start(c: TapeCase, door: "rest" | "sidecar"): Promise<Running> {
+  const setup = c.setup ?? {};
+  if (door === "sidecar") return startSidecar(setup);
+  return startRest(setup, c.env);
 }
 
 async function runCase(
   c: TapeCase,
   door: "rest" | "sidecar",
 ): Promise<string[]> {
-  const problems: string[] = [];
-  const saved = new Map<string, string | undefined>();
-  const clear = ["AGLAIA_TAG_SEED", ...Object.keys(c.env)];
-  for (const k of clear) {
-    saved.set(k, process.env[k]);
-    Reflect.deleteProperty(process.env, k);
-  }
-  for (const [k, v] of Object.entries(c.env)) process.env[k] = v;
-  const running =
-    door === "sidecar"
-      ? await startSidecar(c.setup ?? {})
-      : await startRest(c.setup ?? {}, c.env);
+  const restore = patchEnv(c.env);
+  const running = await start(c, door);
   try {
-    let opId = "";
-    for (const [i, step] of c.steps.entries()) {
-      running.emitted.length = 0;
-      if (step.focus_message !== undefined) {
-        if (running.focus === undefined) throw new Error("no focus register");
-        handleTelemetryMessage(
-          running.focus,
-          JSON.stringify(step.focus_message),
-          () => new Date(),
-        );
-        continue;
-      }
-      if (step.request === undefined) throw new Error(`${c.id}#${String(i)}: no request`);
-      const got = await observe(running.base, step.request, opId);
-      await settle();
-      if (got.status === 202 && isRecord(got.body) && typeof got.body.id === "string") {
-        opId = got.body.id;
-      }
-      const issues: string[] = [];
-      const want = step.response;
-      if (want === undefined) {
-        issues.push("no recorded response");
-      } else {
-        const observed: Record<string, unknown> = {
-          status: got.status,
-          content_type: got.content_type,
-          headers: got.headers,
-          body: got.body,
-        };
-        const expected: Record<string, unknown> = {
-          status: want.status,
-          content_type: want.content_type ?? "",
-          headers: want.headers ?? {},
-          body: expandBody(want.body),
-        };
-        issues.push(...diff(expected, observed, "response"));
-      }
-      if (step.emits !== undefined) {
-        issues.push(...emitsMatch(step.emits, running.emitted));
-      }
-      if (issues.length > 0) {
-        problems.push(`step ${String(i)}: ${issues.join("; ")}`);
-        const witnessed = step.emits !== undefined;
-        process.stdout.write(
-          `TAPE|${c.id}|${String(i)}|${JSON.stringify({
-            status: got.status,
-            content_type: got.content_type,
-            headers: got.headers,
-            body: got.body,
-            emits: running.emitted.filter(
-              (e) => witnessed || e.topic !== WITNESS_TOPIC,
-            ),
-          })}\n`,
-        );
-      }
-    }
+    return await runSteps(running, c);
   } finally {
     await running.stop();
-    for (const [k, v] of saved) {
-      if (v === undefined) Reflect.deleteProperty(process.env, k);
-      else process.env[k] = v;
-    }
+    restore();
   }
-  return problems;
 }
 
 beforeEach(() => {
@@ -421,11 +486,9 @@ afterEach(() => {
 });
 
 for (const { file, tape } of loadTape()) {
-  describe(`contract tape: ${file}`, () => {
-    for (const c of tape.cases) {
-      it(c.id, async () => {
-        expect(await runCase(c, tape.door ?? "rest")).toEqual([]);
-      });
-    }
-  });
+  for (const c of tape.cases) {
+    it(`${file}: ${c.id}`, async () => {
+      expect(await runCase(c, tape.door ?? "rest")).toEqual([]);
+    });
+  }
 }
