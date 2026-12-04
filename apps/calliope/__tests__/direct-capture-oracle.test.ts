@@ -12,7 +12,6 @@ import {
   opAdd,
   opCreate,
   opRemove,
-  type AdmitResult,
 } from "../src/chaos-client.js";
 import {
   classifyRefusal,
@@ -20,7 +19,6 @@ import {
   toDirectCaptureOps,
 } from "../src/direct-capture.js";
 import { toCaptureOps } from "../src/local-admit.js";
-import { throwIfMissingSubject } from "../src/mcp/migrate-tree.js";
 
 const sha = (v: string, dtype = ""): string =>
   createHash("sha256").update(`${v}\x1f${dtype}\x1f`).digest("hex");
@@ -191,41 +189,5 @@ describe("mintedOf", () => {
   });
   it("falls back to an admit-shaped minted list", () => {
     expect(mintedOf({ minted: ["m", 3] })).toEqual(["m", "3"]);
-  });
-});
-
-describe("migrate-tree carrier fallback under direct capture", () => {
-  const violation = (detail: string): AdmitResult => ({
-    admitted: false,
-    minted: [],
-    violations: [{ subject: "", check: "existence", detail, predicate: null }],
-  });
-  it("rethrows a missing-subject refusal as the error the fallback matches", () => {
-    const res = violation(
-      `capture_refused: subject guard: no nodes row for s=${NODE}`,
-    );
-    expect(() => {
-      throwIfMissingSubject(res, NODE);
-    }).toThrow(/no nodes row/);
-    expect(() => {
-      throwIfMissingSubject(res, NODE);
-    }).toThrow(`s=${NODE}`);
-  });
-  it("leaves other refusals and admitted results alone", () => {
-    expect(() => {
-      throwIfMissingSubject(violation("cycle guard"), NODE);
-    }).not.toThrow();
-    expect(() => {
-      throwIfMissingSubject(
-        violation(`no nodes row for s=${"b".repeat(64)}`),
-        NODE,
-      );
-    }).not.toThrow();
-    expect(() => {
-      throwIfMissingSubject(
-        { admitted: true, minted: [], violations: [] },
-        NODE,
-      );
-    }).not.toThrow();
   });
 });

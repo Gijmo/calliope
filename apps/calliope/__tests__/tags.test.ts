@@ -8,7 +8,6 @@ import {
   normalizeTag,
 } from "../src/tags.js";
 import { FixtureTagStore, PgTagStore } from "../src/tag-store.js";
-import { planTagCleanup } from "../src/mcp/cleanup-tags.js";
 
 describe("extractInlineTags — the scan.ts grammar, mirrored", () => {
   it("extracts word-start tags, normalized lowercase, deduped + sorted", () => {
@@ -188,23 +187,6 @@ describe("FixtureTagStore", () => {
       inline: ["#fine"],
     });
     expect(heal.toRemove).toEqual(["#ca9ee6"]);
-  });
-
-  it("F11: planTagCleanup removes junk and merges slash variants", () => {
-    const plan = planTagCleanup([
-      { tag: "#a6d189", count: 1 },
-      { tag: "#brainsoup/", count: 1 },
-      { tag: "#brain-soup", count: 4 },
-      { tag: "#journal", count: 9 },
-    ]);
-    expect(plan.remove).toEqual(["#a6d189"]);
-    expect(plan.merge).toEqual([["#brainsoup/", "#brainsoup"]]);
-    expect(
-      planTagCleanup([
-        { tag: "#brain-soup", count: 4 },
-        { tag: "#brainsoup", count: 1 },
-      ]),
-    ).toEqual({ remove: [], merge: [] });
   });
 
   it("upsert keeps first provenance; distinct counts carriers", async () => {
