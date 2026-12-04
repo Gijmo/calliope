@@ -21,6 +21,7 @@ project adheres to [Semantic Versioning](https://semver.org).
 - **go** — Port the container tree, writes, reads, moves and patches to internal/tree `ca275eeb`
 - **go** — Port the notes package and the bus to Go `d1b1bdcc`
 - **go** — Serve calliope's verbs on the REST door in Go `cf781807`
+- **go** — Port the desktop sidecar to Go `11da5cb2`
 
 ### Changed
 
