@@ -39,8 +39,7 @@ Set by flux; unlisted variables use their defaults.
 
 | Signal | Where |
 | :--- | :--- |
-| Liveness / readiness | exec probes fetching `http://127.0.0.1:8207/openapi.json` (200 expected) |
-| Image healthcheck | `/live` on the REST door |
+| Liveness / readiness | `httpGet` on `/live` and `/ready`, port `8207`; once the Go image is live, `exec` of `/calliope healthcheck` (liveness) and `/calliope readycheck` (readiness) |
 | Also served by the door | `/ready`, `/metrics` |
 | Traces | OpenTelemetry, service name `calliope`, one span per request |
 | Call log | `calliope._ops.calls` on Redpanda, or stdout |

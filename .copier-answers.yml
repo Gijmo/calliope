@@ -18,7 +18,7 @@ lifecycle: production
 mcp: true
 module_path: git.notusmi.com/rob/calliope
 openapi_url: http://calliope.prime.svc.cluster.local:8207/openapi.json
-port: 8204
+port: 8207
 project_name: Calliope
 repo_owner: rob
 scaffolded_from: ''
