@@ -216,6 +216,9 @@ func scenarios() []scenario {
 			if err != nil {
 				t.Fatal(err)
 			}
+			r.store.mu.Lock()
+			delete(r.store.containers, "note.md")
+			r.store.mu.Unlock()
 			return []string{revs[0].Revision}
 		}, func(r *rig, ids []string) error {
 			_, err := r.store.ReadRevisionAt(bg, "note.md", ids[0])
@@ -340,5 +343,30 @@ func TestABodyUnderAFileIsMissingNotUnreadable(t *testing.T) {
 func TestWalkingAMissingDirectoryFindsNothing(t *testing.T) {
 	if got := walkTree(t.TempDir() + "/missing"); len(got) != 0 {
 		t.Fatalf("files = %v", got)
+	}
+}
+
+func TestABodyThatCannotBeReadIsAnError(t *testing.T) {
+	r := newRig(t, quiet())
+	if err := os.Mkdir(r.path("dir.md"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.store.ReadBody(bg, "dir.md"); err == nil {
+		t.Fatal("a directory read as a body")
+	}
+}
+
+func TestAnEditOrAnApplyWhoseProjectionCannotBeWrittenIsAnError(t *testing.T) {
+	r := newRig(t, quiet())
+	r.save(t, "note.md", "a")
+	id := r.body(t, "note.md")[0].ID
+	old := writeFile
+	writeFile = func(string, []byte, os.FileMode) error { return errFault }
+	defer func() { writeFile = old }()
+	if _, err := r.store.EditSection(bg, "note.md", id, "changed"); !errors.Is(err, errFault) {
+		t.Errorf("edit: err = %v", err)
+	}
+	if _, err := r.store.ApplySectionOps(bg, "note.md", []SectionOp{{Op: OpAdd, Text: "x", OrderKey: ptr("zz")}}); !errors.Is(err, errFault) {
+		t.Errorf("apply: err = %v", err)
 	}
 }

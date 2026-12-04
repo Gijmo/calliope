@@ -29,23 +29,17 @@ func startWatch(root string, onChange func(rel string)) *fsnotify.Watcher {
 	}
 	addTree(w, root, root, nil)
 	go func() {
-		for {
-			select {
-			case ev, ok := <-w.Events:
-				if !ok {
-					return
-				}
-				if ev.Has(fsnotify.Create) && isDir(ev.Name) {
-					addTree(w, root, ev.Name, onChange)
-				}
-				if ev.Op != fsnotify.Chmod {
-					onChange(nodeIDOf(root, ev.Name))
-				}
-			case _, ok := <-w.Errors:
-				if !ok {
-					return
-				}
+		for ev := range w.Events {
+			if ev.Has(fsnotify.Create) && isDir(ev.Name) {
+				addTree(w, root, ev.Name, onChange)
 			}
+			if ev.Op != fsnotify.Chmod {
+				onChange(nodeIDOf(root, ev.Name))
+			}
+		}
+	}()
+	go func() {
+		for range w.Errors {
 		}
 	}()
 	return w

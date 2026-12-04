@@ -496,3 +496,36 @@ func TestTheDefaultConnectionAndPoolOpenAgainstAPostgres(t *testing.T) {
 	}
 	closePool()
 }
+
+func TestADefaultConnectionToAClosedPortFails(t *testing.T) {
+	if _, _, err := (Boot{}).connect(bg, "postgresql://grace@127.0.0.1:1/postgres?sslmode=disable&connect_timeout=1"); err == nil {
+		t.Fatal("connected to nothing")
+	}
+}
+
+func TestARootThatCannotHoldTheEngineHomeFailsTheBoot(t *testing.T) {
+	_, payload := payloadOf(t, "1")
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fastBoot(&fakePool{}).Start(bg, payload, file, func(string) {}); err == nil {
+		t.Fatal("a boot under a file succeeded")
+	}
+}
+
+func TestAnAdminConnectionThatFailsAfterTheProbeFailsTheBoot(t *testing.T) {
+	_, payload := payloadOf(t, "1")
+	calls := 0
+	boot := Boot{Attempts: 50, Interval: time.Millisecond, Connect: func(context.Context, string) (pgdb.DB, func(), error) {
+		calls++
+		if calls > 1 {
+			return nil, nil, errors.New("admin refused")
+		}
+		return &fakePool{}, func() {}, nil
+	}}
+	_, err := boot.Start(bg, payload, t.TempDir(), func(string) {})
+	if err == nil || err.Error() != "admin refused" {
+		t.Fatalf("err = %v", err)
+	}
+}

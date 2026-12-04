@@ -172,6 +172,14 @@ func (s *Store) container(ctx context.Context, nodeID string) (string, error) {
 	return token, nil
 }
 
+// cached is the container of a node whose body was just read: reading it put
+// the container in the cache.
+func (s *Store) cached(nodeID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.containers[nodeID]
+}
+
 func (s *Store) blocks(ctx context.Context, nodeID string) ([]tree.Block, error) {
 	container, err := s.container(ctx, nodeID)
 	if err != nil {
@@ -284,11 +292,7 @@ func (s *Store) ingest(ctx context.Context, nodeID, abs string) ([]tree.Block, e
 		ops = append([]tree.Op{{Kind: tree.KindUpdate, Slot: blocks[0].Slot, OldBlobID: blobOf(blocks[0]), Text: fileText}}, removals(blocks[1:])...)
 	}
 	if len(ops) > 0 {
-		container, err := s.container(ctx, nodeID)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := s.write(ctx, container, ops); err != nil {
+		if _, err := s.write(ctx, s.cached(nodeID), ops); err != nil {
 			return nil, err
 		}
 	}
@@ -305,11 +309,7 @@ func (s *Store) ingestGone(ctx context.Context, nodeID string, blocks []tree.Blo
 	if len(ops) == 0 {
 		return blocks, nil
 	}
-	container, err := s.container(ctx, nodeID)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.write(ctx, container, ops); err != nil {
+	if _, err := s.write(ctx, s.cached(nodeID), ops); err != nil {
 		return nil, err
 	}
 	s.unindex(ctx, nodeID)
@@ -350,12 +350,8 @@ func (s *Store) SaveBody(ctx context.Context, nodeID string, sections []tree.Sec
 	if err != nil {
 		return err
 	}
-	container, err := s.container(ctx, nodeID)
-	if err != nil {
-		return err
-	}
 	if ops := tree.BodyDiffOps(blocks, sections); len(ops) > 0 {
-		if _, err := s.write(ctx, container, ops); err != nil {
+		if _, err := s.write(ctx, s.cached(nodeID), ops); err != nil {
 			return err
 		}
 	}
@@ -400,12 +396,8 @@ func (s *Store) EditSection(ctx context.Context, nodeID, sectionID, text string)
 		return tree.Section{}, staleSection(sectionID, nodeID)
 	}
 	if sectionOf(*hit).Text != text {
-		container, err := s.container(ctx, nodeID)
-		if err != nil {
-			return tree.Section{}, err
-		}
 		op := tree.Op{Kind: tree.KindUpdate, Slot: hit.Slot, OldBlobID: blobOf(*hit), Text: text}
-		if _, err := s.write(ctx, container, []tree.Op{op}); err != nil {
+		if _, err := s.write(ctx, s.cached(nodeID), []tree.Op{op}); err != nil {
 			return tree.Section{}, err
 		}
 	}
@@ -433,11 +425,7 @@ func (s *Store) ReadRevisions(ctx context.Context, nodeID string, limit int) ([]
 	if err != nil {
 		return nil, err
 	}
-	container, err := s.container(ctx, nodeID)
-	if err != nil {
-		return nil, err
-	}
-	entries, err := tree.ContainerHistory(ctx, s.facet, container)
+	entries, err := tree.ContainerHistory(ctx, s.facet, s.cached(nodeID))
 	if err != nil {
 		return nil, err
 	}

@@ -32,10 +32,6 @@ func (s *Store) ApplySectionOps(ctx context.Context, nodeID string, ops []Sectio
 	for _, b := range blocks {
 		bySlot[b.Slot] = b
 	}
-	container, err := s.container(ctx, nodeID)
-	if err != nil {
-		return ApplyResult{}, err
-	}
 	var containerOps []tree.Op
 	var plan []planned
 	for _, op := range ops {
@@ -76,7 +72,7 @@ func (s *Store) ApplySectionOps(ctx context.Context, nodeID string, ops []Sectio
 	}
 	var minted map[int]string
 	if len(containerOps) > 0 {
-		res, err := s.write(ctx, container, containerOps)
+		res, err := s.write(ctx, s.cached(nodeID), containerOps)
 		if err != nil {
 			return ApplyResult{}, err
 		}
