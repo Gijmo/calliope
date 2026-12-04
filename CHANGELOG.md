@@ -29,6 +29,7 @@ project adheres to [Semantic Versioning](https://semver.org).
 - **verbs** — Name no path when no rule is broken `e8f834bf`
 - **calliope** — Keep violation order, settle ops, refuse a query repo `e44d42d5`
 - **calliope** — Reproduce the tape's discriminator, ts, body and probe wire forms `3b9df4e4`
+- **calliope** — Let the act gate judge a body before the body check does `00cccbe2`
 
 ## [0.20.1] - 2026-12-04
 
