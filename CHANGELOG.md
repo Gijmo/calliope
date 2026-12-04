@@ -27,6 +27,7 @@ project adheres to [Semantic Versioning](https://semver.org).
 
 - **verbs** — Drop the empty-arguments default the SDK never reaches `a8ff22fe`
 - **BREAKING** Port calliope to Go in place `ad210b2d`
+- **door** — Use the healthcheck package for liveness `a21cc34d`
 
 ### Fixed
 
@@ -38,6 +39,7 @@ project adheres to [Semantic Versioning](https://semver.org).
 - **calliope** — Let the act gate judge a body before the body check does `00cccbe2`
 - **calliope** — Hold openapi.json to the served document by meaning, answer a bare /v1 with the plain 404 `c3ecbaa2`
 - **verbs** — Replay the tape's recorded telemetry fault; keep GET /v1 a named hold `ab89592e`
+- **door** — Serve file_revisions with repo in the query `2b9fe138`
 
 ## [0.20.1] - 2026-12-04
 
