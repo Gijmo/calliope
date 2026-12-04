@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 
@@ -11,6 +13,7 @@ import (
 
 	"git.notusmi.com/rob/stellar-core-go/mcpserve"
 	"git.notusmi.com/rob/stellar-core-go/mcpserve/rest"
+	"git.notusmi.com/rob/stellar-core-go/witness"
 )
 
 // doorOptions are the REST door's options: what /openapi.json is built from, so
@@ -33,9 +36,9 @@ func mountDoor(ctx context.Context, mux *http.ServeMux, server *mcp.Server, reg 
 	opts := doorOptions()
 	opts.Getenv = getenv
 	opts.Registerer = reg
-	wrap := func(next http.Handler) http.Handler { return refuseQueryRepo(statusOfRefusal(next)) }
+	wrap := func(next http.Handler) http.Handler { return edge(statusOfRefusal(next)) }
 	if gate != nil {
-		wrap = func(next http.Handler) http.Handler { return refuseQueryRepo(statusOfRefusal(gate.wrap(next))) }
+		wrap = func(next http.Handler) http.Handler { return edge(statusOfRefusal(gate.wrap(next))) }
 	}
 	closeREST, err := rest.MountWitnessed(ctx, mux, server, nil, reg, rest.WitnessedOptions{
 		Options: withWrap(opts, wrap), Brokers: brokers,
@@ -99,6 +102,41 @@ func (w *refusalWriter) Write(b []byte) (int, error) {
 
 func (w *refusalWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+// edge is what the door answers before a verb or the gate is reached: it names
+// the caller's peer on the context the witness reads, and refuses a request the
+// adapter spells differently than the fleet's callers have always read it.
+func edge(next http.Handler) http.Handler {
+	return witness.PeerContext(refuseQueryRepo(refuseNonObjectBody(next)))
+}
+
+// refuseNonObjectBody refuses a body that is valid JSON and not an object with
+// the sentence the fleet's callers read; a body that is not JSON at all is the
+// adapter's to refuse.
+func refuseNonObjectBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body == nil || (r.Method != http.MethodPost && r.Method != http.MethodDelete) || !strings.HasPrefix(r.URL.Path, "/v1/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+		if err != nil || len(body) > maxBody {
+			next.ServeHTTP(w, r)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		trimmed := bytes.TrimSpace(body)
+		var obj map[string]json.RawMessage
+		if len(trimmed) > 0 && json.Valid(trimmed) && (json.Unmarshal(trimmed, &obj) != nil || obj == nil) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-Star", Star)
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"code":"bad_args","detail":"the body is not a JSON object"}`))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // refuseQueryRepo refuses a repo named in a query string: repo is an
 // authorization argument, read from the path (/v1/file_revisions/repo/{repo})
 // and nowhere else.
@@ -113,4 +151,24 @@ func refuseQueryRepo(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// unvaried serves next without the Vary header its negotiation adds: /metrics
+// answers one text form.
+func unvaried(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(&varyless{ResponseWriter: w}, r)
+	})
+}
+
+type varyless struct{ http.ResponseWriter }
+
+func (w *varyless) WriteHeader(code int) {
+	w.Header().Del("Vary")
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *varyless) Write(b []byte) (int, error) {
+	w.Header().Del("Vary")
+	return w.ResponseWriter.Write(b)
 }

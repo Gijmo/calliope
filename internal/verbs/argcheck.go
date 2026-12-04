@@ -345,11 +345,20 @@ func shapeIssue(path string, s *schema, v any, present bool) string {
 
 func unionIssue(path string, s *schema, v any, at func(string) string) string {
 	if obj, ok := v.(map[string]any); ok && discriminated(s) {
-		hits := candidates(s, obj)
+		key := discriminatorKey(s)
+		var hits []*schema
+		for _, b := range s.branches {
+			if p := b.prop(key); p != nil && p.hasConst && p.constVal == obj[key] {
+				hits = append(hits, b)
+			}
+		}
 		if len(hits) == 1 {
 			return shapeIssue(path, hits[0], v, true)
 		}
-		return at("Invalid discriminator value. Expected " + discriminatorWords(s))
+		if path != "" {
+			key = path + "." + key
+		}
+		return "Invalid discriminator value. Expected " + discriminatorWords(s) + " at " + key
 	}
 	var last string
 	for _, b := range s.branches {
@@ -371,6 +380,17 @@ func discriminated(s *schema) bool {
 		}
 	}
 	return false
+}
+
+func discriminatorKey(s *schema) string {
+	for _, b := range s.branches {
+		for _, p := range b.props {
+			if p.node.hasConst {
+				return p.name
+			}
+		}
+	}
+	return ""
 }
 
 func discriminatorWords(s *schema) string {

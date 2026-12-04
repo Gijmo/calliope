@@ -60,6 +60,7 @@ func TelemetryRecords(events []json.RawMessage) ([]*kgo.Record, error) {
 		if err != nil {
 			return nil, err
 		}
+		record.Value = withSpelledTS(record.Value, raw)
 		event := decoded.(*kafkatopics.WritingDeltaEvent)
 		if record.Key == nil {
 			key := event.NodeID
@@ -71,6 +72,26 @@ func TelemetryRecords(events []json.RawMessage) ([]*kgo.Record, error) {
 		records = append(records, record)
 	}
 	return records, nil
+}
+
+// withSpelledTS is value with the event's ts as the editor spelled it: the
+// contract renders an instant its own way, and the topic's readers have always
+// been handed the spelling theia minted. A value or an event it cannot read
+// stays as it was.
+func withSpelledTS(value, raw []byte) []byte {
+	var sent struct {
+		TS json.RawMessage `json:"ts"`
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &sent) != nil || len(sent.TS) == 0 || json.Unmarshal(value, &fields) != nil {
+		return value
+	}
+	fields["ts"] = sent.TS
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return value
+	}
+	return out
 }
 
 // IngestAnswer is what an accepted batch answers.
@@ -93,7 +114,7 @@ func IngestBatch(ctx context.Context, producer Producer, events json.RawMessage)
 	}
 	records, err := TelemetryRecords(batch)
 	if err != nil {
-		return IngestAnswer{}, &AglaiaRefusal{Code: "bad_args", Detail: fmt.Sprintf("event breaks %s: %s", TelemetryTopic, err)}
+		return IngestAnswer{}, &AglaiaRefusal{Code: "bad_args", Detail: fmt.Sprintf("event breaks %s: %s", TelemetryTopic, strings.TrimPrefix(err.Error(), "kafkatopics: decode "+TelemetryTopic+": "))}
 	}
 	if err := producer.Produce(ctx, records...); err != nil {
 		return IngestAnswer{}, &AglaiaRefusal{Code: "backend_unavailable", Detail: "broker unavailable, keep the batch and replay: " + err.Error()}
