@@ -127,9 +127,6 @@ func (r *registry) add(name string, h handler) {
 	}
 	r.server.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		raw := req.Params.Arguments
-		if len(raw) == 0 {
-			raw = json.RawMessage(`{}`)
-		}
 		if refused := checkCall(parsed, raw); refused != nil {
 			return refused, nil
 		}
