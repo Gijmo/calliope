@@ -146,3 +146,23 @@ func TestAppendKeepsKeysBoundedAndOrdered(t *testing.T) {
 		t.Errorf("longest key %d exceeds the cap", longest)
 	}
 }
+
+func TestBetweenWhenTheLowerBoundIsAPrefixOfTheUpper(t *testing.T) {
+	for _, c := range [][2]string{{"1", "11"}, {"1", "101"}, {"5", "501"}} {
+		got := mustBetween(t, Key(c[0]), Key(c[1]))
+		if Compare(c[0], got) != -1 || Compare(got, c[1]) != -1 {
+			t.Errorf("Between(%q, %q) = %q is not strictly between", c[0], c[1], got)
+		}
+	}
+	if got := mustBetween(t, Key("1"), Key("11")); got != "105" {
+		t.Errorf("Between(1, 11) = %q, want 105", got)
+	}
+}
+
+func TestBetweenBelowALongKeyWithANonZeroTail(t *testing.T) {
+	for _, b := range []string{"0001", "0010", "0501"} {
+		if got := mustBetween(t, nil, Key(b)); Compare(got, b) != -1 {
+			t.Errorf("Between(nil, %q) = %q", b, got)
+		}
+	}
+}

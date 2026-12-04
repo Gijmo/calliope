@@ -52,13 +52,8 @@ func TenantScope(tenant string, lookup func(string) (string, bool)) string {
 func NotesScope(lookup func(string) (string, bool)) string { return TenantScope("notes", lookup) }
 
 // lowest is the deterministic pick when a mint race twins a node: the lowest
-// token wins.
-func lowest(tokens []string) (string, error) {
-	if len(tokens) == 0 {
-		return "", newError(CodeBadResult, "lowest: empty token set")
-	}
-	return slices.Min(tokens), nil
-}
+// token wins. tokens is not empty.
+func lowest(tokens []string) string { return slices.Min(tokens) }
 
 // EnsureNotesRoot finds or mints the invisible "All Notes" anchor on scope,
 // singleton-safe: a re-find follows the mint, so two racing ensures converge on
@@ -73,10 +68,7 @@ func EnsureNotesRoot(ctx context.Context, dial Dial, scope string, log func(stri
 		return "", err
 	}
 	if len(standing) > 0 {
-		winner, err := lowest(standing)
-		if err != nil {
-			return "", err
-		}
+		winner := lowest(standing)
 		if len(standing) > 1 {
 			log(fmt.Sprintf("ensureNotesRoot: %d root twins on the dictionary — using lowest %s", len(standing), winner))
 		}
@@ -109,9 +101,7 @@ func EnsureNotesRoot(ctx context.Context, dial Dial, scope string, log func(stri
 	}
 	winner := token
 	if len(settled) > 0 {
-		if winner, err = lowest(settled); err != nil {
-			return "", err
-		}
+		winner = lowest(settled)
 	}
 	if len(settled) > 1 {
 		log(fmt.Sprintf("ensureNotesRoot: mint race — %d twins; winner %s, this mint %s", len(settled), winner, token))

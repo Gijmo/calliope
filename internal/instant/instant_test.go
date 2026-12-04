@@ -379,3 +379,19 @@ func TestOffsets(t *testing.T) {
 		}
 	}
 }
+
+func TestAsDateTimeMonthLengths(t *testing.T) {
+	for text, want := range map[string]bool{
+		"2024-02-29T00:00:00Z": true,
+		"2023-02-29T00:00:00Z": false,
+		"1900-02-29T00:00:00Z": false,
+		"2000-02-29T00:00:00Z": true,
+		"2026-04-30T00:00:00Z": true,
+		"2026-04-31T00:00:00Z": false,
+		"0050-02-28T00:00:00Z": true,
+	} {
+		if _, ok := AsDateTime(text); ok != want {
+			t.Errorf("AsDateTime(%q) ok = %v, want %v", text, ok, want)
+		}
+	}
+}

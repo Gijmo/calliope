@@ -451,14 +451,9 @@ func expectMaps(expect []Expect) []map[string]any {
 	if len(expect) == 0 {
 		return nil
 	}
-	raw, err := json.Marshal(expect)
-	if err != nil {
-		return nil
-	}
+	raw, _ := json.Marshal(expect)
 	var out []map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil
-	}
+	_ = json.Unmarshal(raw, &out)
 	return out
 }
 

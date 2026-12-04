@@ -67,10 +67,7 @@ func keyBelow(b string) (string, error) {
 		}
 		return b[:len(b)-1], nil
 	}
-	below, err := keyBelow(tail)
-	if err != nil {
-		return "", err
-	}
+	below, _ := keyBelow(tail)
 	return "0" + below, nil
 }
 
@@ -100,11 +97,7 @@ func midpoint(a, b string) string {
 			prefix.WriteByte(byte((lo + hi) / 2))
 			return prefix.String()
 		}
-		if i < len(a) {
-			prefix.WriteByte(a[i])
-		} else {
-			prefix.WriteByte(first)
-		}
+		prefix.WriteByte(byte(lo))
 	}
 }
 

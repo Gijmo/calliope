@@ -69,9 +69,6 @@ func (o *ordered[V]) set(key string, v V) {
 }
 
 func (o *ordered[V]) del(key string) {
-	if _, ok := o.vals[key]; !ok {
-		return
-	}
 	delete(o.vals, key)
 	o.keys = slices.DeleteFunc(o.keys, func(k string) bool { return k == key })
 }
@@ -301,14 +298,12 @@ func (f *Fixture) applyAdd(op Op, graph string, tx int64, resolveRef func(any) s
 		edge.Value = stored
 		if dtype == instant.DtypeInstant {
 			micros, perr := strconv.ParseInt(stored, 10, 64)
+			if perr == nil {
+				edge.Value, perr = instant.RenderEastern(micros)
+			}
 			if perr != nil {
 				return newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", jsonText(stored), dtype))
 			}
-			text, rerr := instant.RenderEastern(micros)
-			if rerr != nil {
-				return newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", jsonText(stored), dtype))
-			}
-			edge.Value = text
 		}
 	}
 	f.nodeEdges[from] = append(f.nodeEdges[from], edge)
@@ -645,13 +640,9 @@ func (f *Fixture) FindByValue(_ context.Context, scope, predicate, value string)
 	hits := f.placed(func(p PlacedEdge) bool {
 		return !p.IsNode && p.Predicate == predicate && p.Value == value && slices.Contains(scopes, p.Graph)
 	})
-	seen := map[string]struct{}{}
-	out := []string{}
+	out := make([]string, 0, len(hits))
 	for _, p := range hits {
-		if _, dup := seen[p.Subject]; !dup {
-			seen[p.Subject] = struct{}{}
-			out = append(out, p.Subject)
-		}
+		out = append(out, p.Subject)
 	}
 	sort.Strings(out)
 	return out, nil
