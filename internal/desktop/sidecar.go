@@ -1,0 +1,297 @@
+package desktop
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"time"
+
+	"git.notusmi.com/rob/calliope/internal/blobs"
+	"git.notusmi.com/rob/calliope/internal/chaosdial"
+	"git.notusmi.com/rob/calliope/internal/pgdb"
+	"git.notusmi.com/rob/calliope/internal/tree"
+)
+
+// Args is the sidecar's command line.
+type Args struct {
+	// Root is the directory to serve; empty when --root was not given.
+	Root string
+	// Port is the loopback port to listen on; zero asks the OS.
+	Port int
+	// ParentGuard makes the sidecar exit when its stdin closes: the shell holds
+	// the other end of a pipe for as long as it lives.
+	ParentGuard bool
+}
+
+// ParseArgs reads --root, --port and --parent-guard. A port that is not an
+// integer in [0, 65536) is ignored.
+func ParseArgs(args []string) Args {
+	var out Args
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--root":
+			if i+1 < len(args) {
+				i++
+				out.Root = args[i]
+			}
+		case "--parent-guard":
+			out.ParentGuard = true
+		case "--port":
+			if i+1 < len(args) {
+				i++
+				if n, err := strconv.Atoi(args[i]); err == nil && n >= 0 && n < 65536 {
+					out.Port = n
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Config is everything Run reads from its process; ProductionConfig fills the
+// parts that are the real thing.
+type Config struct {
+	Args []string
+	// Env reads the environment.
+	Env func(string) (string, bool)
+	// ExeDir is the directory of the running executable.
+	ExeDir string
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
+	Boot   Boot
+	// OpenPool opens the engine's calliope database. The returned func closes it.
+	OpenPool func(ctx context.Context, dsn string) (pgdb.DB, func(), error)
+	// Dial dials the engine's chaosstore.
+	Dial func(chaosURL string) chaosdial.Dial
+}
+
+// ProductionConfig is a Config over the real process: its environment, stdio,
+// a pgx pool on the engine's database and a LocalDial on its chaosstore.
+func ProductionConfig(args []string, exeDir string) Config {
+	return Config{
+		Args: args, Env: os.LookupEnv, ExeDir: exeDir,
+		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
+		OpenPool: openPool,
+		Dial:     func(chaosURL string) chaosdial.Dial { return NewLocalDial(chaosURL) },
+	}
+}
+
+func openPool(ctx context.Context, dsn string) (pgdb.DB, func(), error) {
+	pool, err := pgdb.Open(ctx, dsn, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	return pool, pool.Close, nil
+}
+
+// bootState is the Backend the sidecar serves: the engine's lifecycle as the
+// boot goroutine moves it, and the gate requests wait behind.
+type bootState struct {
+	root  string
+	ready chan struct{}
+
+	mu     sync.Mutex
+	state  EngineState
+	ports  *EnginePorts
+	store  *Store
+	failed error
+	closer func()
+}
+
+func (b *bootState) State() EngineState {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.state
+}
+
+func (b *bootState) Ports() *EnginePorts {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.ports
+}
+
+func (b *bootState) Root() string { return b.root }
+
+func (b *bootState) Ready(ctx context.Context) (*Store, error) {
+	select {
+	case <-b.ready:
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return b.store, b.failed
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (b *bootState) setPorts(p *EnginePorts) {
+	b.mu.Lock()
+	b.ports = p
+	b.mu.Unlock()
+}
+
+func (b *bootState) setCloser(f func()) {
+	b.mu.Lock()
+	b.closer = f
+	b.mu.Unlock()
+}
+
+// closeDB closes the engine's database pool, if one was opened.
+func (b *bootState) closeDB() {
+	b.mu.Lock()
+	f := b.closer
+	b.closer = nil
+	b.mu.Unlock()
+	if f != nil {
+		f()
+	}
+}
+
+func (b *bootState) succeed(store *Store) {
+	b.mu.Lock()
+	b.state, b.store = EngineReady, store
+	b.mu.Unlock()
+	close(b.ready)
+}
+
+func (b *bootState) fail(err error) {
+	b.mu.Lock()
+	b.state = EngineFailed
+	b.failed = refuse(CodeStoreError, "the engine failed to boot: "+err.Error())
+	b.mu.Unlock()
+	close(b.ready)
+}
+
+// Run is the sidecar: it serves a root directory's markdown bodies on loopback
+// until it is told to stop or its engine dies, and answers the process's exit
+// status. The handshake is exactly one stdout line, {"event":"listening",
+// "port":N}, written once the listener is bound, with the engine still booting;
+// requests wait for the engine rather than failing.
+func Run(ctx context.Context, cfg Config) int {
+	logf := func(format string, a ...any) { fmt.Fprintf(cfg.Stderr, "calliope-sidecar: "+format+"\n", a...) }
+	args := ParseArgs(cfg.Args)
+	if args.Root == "" {
+		logf("--root <directory> is required")
+		return 1
+	}
+	if info, err := os.Stat(args.Root); err != nil || !info.IsDir() {
+		logf("bad root: %s", args.Root)
+		return 1
+	}
+	payload := ResolvePayload(cfg.Env, cfg.ExeDir)
+	if payload == nil {
+		logf("no engine payload (babychaos/ beside the binary or %s) — nothing to serve", EnvPayloadDir)
+		return 1
+	}
+	root, _ := filepath.Abs(args.Root)
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	exit := make(chan int, 4)
+	state := &bootState{root: root, state: EngineBooting, ready: make(chan struct{})}
+	var engine *Engine
+	bootDone := make(chan struct{})
+	go func() {
+		defer close(bootDone)
+		started, store, err := cfg.bring(ctx, *payload, root, state, func(what string) {
+			logf("engine child died (%s) — crash-only exit", what)
+			exit <- 1
+		})
+		engine = started
+		if err != nil {
+			logf("engine boot failed: %v", err)
+			state.fail(err)
+			return
+		}
+		state.succeed(store)
+		logf("engine ready (pg 127.0.0.1:%d, chaos 127.0.0.1:%d)", started.PGPort, started.ChaosPort)
+		store.Scan(ctx)
+	}()
+
+	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(args.Port)))
+	if err != nil {
+		logf("%v", err)
+		cancel()
+		<-bootDone
+		stopEngine(engine)
+		return 1
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	server := &http.Server{Handler: NewHandler(state), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		_ = server.Serve(listener)
+		exit <- 1
+	}()
+	line, _ := json.Marshal(map[string]any{"event": "listening", "port": port})
+	fmt.Fprintf(cfg.Stdout, "%s\n", line)
+	logf("serving %s on http://127.0.0.1:%d", root, port)
+
+	if args.ParentGuard && cfg.Stdin != nil {
+		go func() {
+			_, _ = io.Copy(io.Discard, cfg.Stdin)
+			exit <- 0
+		}()
+	}
+	code := 0
+	select {
+	case code = <-exit:
+	case <-ctx.Done():
+	}
+
+	cancel()
+	state.mu.Lock()
+	store := state.store
+	state.mu.Unlock()
+	if store != nil {
+		store.Close()
+	}
+	shutdown, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	_ = server.Shutdown(shutdown)
+	<-bootDone
+	state.closeDB()
+	stopEngine(engine)
+	return code
+}
+
+// stopEngine stops the engine if the boot got as far as starting one.
+func stopEngine(engine *Engine) {
+	if engine != nil {
+		engine.Stop()
+	}
+}
+
+// bring boots the engine and the store over it: the calliope database, the
+// blob schema, a dial onto chaosstore and a graph registered for every tenant.
+// A failure after the engine is up leaves it to the caller to stop.
+func (cfg Config) bring(ctx context.Context, payload Payload, root string, state *bootState, onExit func(string)) (*Engine, *Store, error) {
+	engine, err := cfg.Boot.Start(ctx, payload, root, onExit)
+	if err != nil {
+		return nil, nil, err
+	}
+	state.setPorts(&EnginePorts{PG: engine.PGPort, Chaos: engine.ChaosPort})
+	pool, closePool, err := cfg.OpenPool(ctx, engine.DatabaseURL)
+	if err != nil {
+		return engine, nil, err
+	}
+	state.setCloser(closePool)
+	store := blobs.NewStore(pool)
+	if err := store.EnsureSchema(ctx); err != nil {
+		return engine, nil, err
+	}
+	dial := cfg.Dial(engine.ChaosURL)
+	for _, tenant := range chaosdial.Tenants {
+		if err := dial.RegisterGraph(ctx, chaosdial.TenantScope(tenant, nil)); err != nil {
+			return engine, nil, err
+		}
+	}
+	facet := &tree.Facet{Blobs: store, Dial: dial}
+	return engine, New(root, facet, Options{Pool: pool}), nil
+}

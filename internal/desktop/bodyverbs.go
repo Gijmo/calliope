@@ -1,0 +1,171 @@
+package desktop
+
+import (
+	"context"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"git.notusmi.com/rob/calliope/internal/tree"
+)
+
+// SectionsResult is the answer of read_body.
+type SectionsResult struct {
+	Sections []tree.Section `json:"sections"`
+}
+
+// WriteBodyResult is the answer of write_body.
+type WriteBodyResult struct {
+	OK    bool `json:"ok"`
+	Count int  `json:"count"`
+}
+
+// RevisionsResult is the answer of read_body_revisions: the body's write-events,
+// newest first.
+type RevisionsResult struct {
+	Revisions []RevisionMeta `json:"revisions"`
+}
+
+// RevisionBodyResult is the answer of read_body_at: the body as of a
+// write-event.
+type RevisionBodyResult struct {
+	Revision string         `json:"revision"`
+	Sections []tree.Section `json:"sections"`
+}
+
+// WireSectionOp is one apply_section_ops op as it rides the wire: snake_case
+// inputs, the tool convention.
+type WireSectionOp struct {
+	Op        string  `json:"op"`
+	SectionID *string `json:"section_id"`
+	Text      *string `json:"text"`
+	OrderKey  *string `json:"order_key"`
+}
+
+// CompoundReference is the compound form of a reference: a wikilink and the
+// address that resolves it.
+type CompoundReference struct {
+	Compound    string `json:"compound"`
+	Wikilink    string `json:"wikilink"`
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	AddressForm string `json:"address_form,omitempty"`
+}
+
+// ReadBody is read_body: the node's sections sorted by order key; a node with
+// no body answers none.
+func ReadBody(ctx context.Context, client tree.NoteBodies, nodeID string) (SectionsResult, error) {
+	sections, err := client.ReadBody(ctx, nodeID)
+	if err != nil {
+		return SectionsResult{}, err
+	}
+	return SectionsResult{Sections: sections}, nil
+}
+
+// WriteBody is write_body: the coarse save that replaces the whole body with
+// sections, in display order.
+func WriteBody(ctx context.Context, client tree.NoteBodies, nodeID string, sections []tree.SectionInput) (WriteBodyResult, error) {
+	if err := client.SaveBody(ctx, nodeID, sections); err != nil {
+		return WriteBodyResult{}, err
+	}
+	return WriteBodyResult{OK: true, Count: len(sections)}, nil
+}
+
+// OpFieldError is a wire op that lacks a field its kind needs.
+type OpFieldError struct {
+	Index int
+	Op    string
+	Field string
+}
+
+func (e *OpFieldError) Error() string {
+	return "apply_section_ops: op[" + strconv.Itoa(e.Index) + "] (" + e.Op + ") is missing " + e.Field + "."
+}
+
+// DecodeSectionOps narrows wire ops to SectionOps, naming the first missing
+// field. An op that is not add, update or delete is a reorder.
+func DecodeSectionOps(wire []WireSectionOp) ([]SectionOp, error) {
+	out := make([]SectionOp, len(wire))
+	for i, w := range wire {
+		missing := func(field string) error { return &OpFieldError{Index: i, Op: w.Op, Field: field} }
+		op := SectionOp{Op: w.Op, OrderKey: w.OrderKey}
+		switch w.Op {
+		case OpAdd:
+			if w.Text == nil {
+				return nil, missing("text")
+			}
+			if w.OrderKey == nil {
+				return nil, missing("order_key")
+			}
+			op.Text = *w.Text
+		case OpUpdate:
+			if w.SectionID == nil {
+				return nil, missing("section_id")
+			}
+			if w.Text == nil {
+				return nil, missing("text")
+			}
+			op.SectionID, op.Text = *w.SectionID, *w.Text
+		case OpDelete:
+			if w.SectionID == nil {
+				return nil, missing("section_id")
+			}
+			op.SectionID = *w.SectionID
+		default:
+			op.Op = OpReorder
+			if w.SectionID == nil {
+				return nil, missing("section_id")
+			}
+			if w.OrderKey == nil {
+				return nil, missing("order_key")
+			}
+			op.SectionID = *w.SectionID
+		}
+		out[i] = op
+	}
+	return out, nil
+}
+
+// ApplySectionOps is apply_section_ops: the block-grain transactional write.
+func ApplySectionOps(ctx context.Context, client BodyClient, nodeID string, ops []WireSectionOp) (ApplyResult, error) {
+	decoded, err := DecodeSectionOps(ops)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	return client.ApplySectionOps(ctx, nodeID, decoded)
+}
+
+// ReadBodyRevisions is read_body_revisions: the body's stored write-events,
+// newest first. limit nil is DefaultRevisionLimit.
+func ReadBodyRevisions(ctx context.Context, client BodyClient, nodeID string, limit *int) (RevisionsResult, error) {
+	n := DefaultRevisionLimit
+	if limit != nil {
+		n = *limit
+	}
+	revisions, err := client.ReadRevisions(ctx, nodeID, n)
+	if err != nil {
+		return RevisionsResult{}, err
+	}
+	return RevisionsResult{Revisions: revisions}, nil
+}
+
+// ReadBodyAt is read_body_at: the body reconstructed as of a write-event.
+func ReadBodyAt(ctx context.Context, client BodyClient, nodeID, revision string) (RevisionBodyResult, error) {
+	sections, err := client.ReadRevisionAt(ctx, nodeID, revision)
+	if err != nil {
+		return RevisionBodyResult{}, err
+	}
+	return RevisionBodyResult{Revision: revision, Sections: sections}, nil
+}
+
+var lineBreaks = regexp.MustCompile(`[\r\n]+`)
+
+// FormatCompoundReference is the one formatter of the compound form. Line
+// breaks are stripped from the title, since a multi-line wikilink is never
+// valid; everything else is emitted verbatim, because the id half carries
+// resolution: an odd title degrades recognition, never addressability.
+func FormatCompoundReference(title, id string) CompoundReference {
+	clean := strings.TrimSpace(lineBreaks.ReplaceAllString(title, " "))
+	wikilink := "[[" + clean + "]]"
+	return CompoundReference{Compound: wikilink + " (" + id + ")", Wikilink: wikilink, ID: id, Title: clean}
+}

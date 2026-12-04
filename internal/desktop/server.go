@@ -1,0 +1,261 @@
+package desktop
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"net/http"
+	"strings"
+
+	"git.notusmi.com/rob/calliope/internal/tree"
+)
+
+// EngineState is the engine's boot lifecycle as /health reports it.
+type EngineState string
+
+// The states of the engine.
+const (
+	EngineBooting EngineState = "booting"
+	EngineReady   EngineState = "ready"
+	EngineFailed  EngineState = "failed"
+)
+
+// EnginePorts are the loopback ports of the engine's children.
+type EnginePorts struct {
+	PG    int `json:"pg"`
+	Chaos int `json:"chaos"`
+}
+
+// Backend is the sidecar's live view of the engine, read per request.
+type Backend interface {
+	State() EngineState
+	// Ports is the engine's ports, nil until its children are up.
+	Ports() *EnginePorts
+	// Ready waits until the store is servable, or answers why the boot failed;
+	// ctx ends the wait.
+	Ready(ctx context.Context) (*Store, error)
+	// Root is the served directory.
+	Root() string
+}
+
+type health struct {
+	OK          bool         `json:"ok"`
+	Root        string       `json:"root"`
+	Backend     string       `json:"backend"`
+	Engine      EngineState  `json:"engine"`
+	EnginePorts *EnginePorts `json:"engine_ports"`
+}
+
+// NewHandler is the sidecar's HTTP face: GET /health, POST /body, CORS preflights
+// and nothing else. Every answer is JSON.
+func NewHandler(b Backend) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cors := corsHeaders(r)
+		switch {
+		case r.Method == http.MethodOptions:
+			setHeaders(w, cors)
+			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Path == "/health" && r.Method == http.MethodGet:
+			state := b.State()
+			writeJSON(w, cors, http.StatusOK, health{
+				OK: state != EngineFailed, Root: b.Root(), Backend: "engine", Engine: state, EnginePorts: b.Ports(),
+			})
+		case r.URL.Path == "/body" && r.Method == http.MethodPost:
+			serveBody(w, r, b, cors)
+		default:
+			writeJSON(w, cors, http.StatusNotFound, map[string]string{"error": "not found"})
+		}
+	})
+}
+
+func serveBody(w http.ResponseWriter, r *http.Request, b Backend, cors map[string]string) {
+	store, err := b.Ready(r.Context())
+	if err == nil {
+		var body any
+		if body, err = readJSON(r); err == nil {
+			var result any
+			if result, err = dispatch(r.Context(), store, body); err == nil {
+				writeJSON(w, cors, http.StatusOK, result)
+				return
+			}
+		}
+	}
+	if r.Context().Err() != nil {
+		return
+	}
+	writeJSON(w, cors, statusFor(err), map[string]string{"error": err.Error()})
+}
+
+// corsHeaders: the Tauri webview is a foreign origin to this loopback server,
+// and its JSON POSTs preflight. The requesting origin is echoed rather than *:
+// WebView2's local-network-access check refuses a wildcard preflight to
+// 127.0.0.1, and asks for Access-Control-Allow-Private-Network on the same
+// preflight. The server is loopback-only and takes no credentials, so echoing
+// any origin grants nothing a wildcard did not.
+func corsHeaders(r *http.Request) map[string]string {
+	origin := r.Header.Get("Origin")
+	allow := "*"
+	if origin != "" {
+		allow = origin
+	}
+	h := map[string]string{
+		"Access-Control-Allow-Origin":  allow,
+		"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+		"Access-Control-Allow-Headers": "content-type",
+		"Vary":                         "Origin",
+	}
+	if origin != "" {
+		h["Access-Control-Allow-Credentials"] = "true"
+	}
+	if r.Header.Get("Access-Control-Request-Private-Network") == "true" {
+		h["Access-Control-Allow-Private-Network"] = "true"
+	}
+	return h
+}
+
+func setHeaders(w http.ResponseWriter, h map[string]string) {
+	for k, v := range h {
+		w.Header().Set(k, v)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, cors map[string]string, status int, v any) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		status = http.StatusInternalServerError
+		buf.Reset()
+		buf.WriteString(`{"error":"encode failed"}`)
+	}
+	setHeaders(w, cors)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(bytes.TrimRight(buf.Bytes(), "\n"))
+}
+
+// statusFor is the HTTP status of a refusal: stale_section conflicts, a bad path,
+// file, verb or request is the caller's, everything else is the server's.
+func statusFor(err error) int {
+	var ref *Refusal
+	if !errors.As(err, &ref) {
+		return http.StatusInternalServerError
+	}
+	switch ref.Code {
+	case CodeStaleSection:
+		return http.StatusConflict
+	case CodeInvalidPath, CodeUnsupportedFile, CodeUnsupportedVerb, CodeBadRequest:
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
+}
+
+// readJSON is the request body as decoded JSON; a blank body is nil.
+func readJSON(r *http.Request) (any, error) {
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, err
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil, nil
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// convert re-reads a decoded JSON value as a typed one; a value of the wrong
+// shape is a bad request.
+func convert(v any, into any) error {
+	raw, err := json.Marshal(v)
+	if err == nil {
+		err = json.Unmarshal(raw, into)
+	}
+	if err != nil {
+		return refuse(CodeBadRequest, err.Error())
+	}
+	return nil
+}
+
+func strArg(args map[string]any, key string) string {
+	s, _ := args[key].(string)
+	return s
+}
+
+// limitOf is a JSON number as a count, truncated toward zero and held within
+// 32 bits.
+func limitOf(v float64) int {
+	return int(math.Max(math.Min(math.Trunc(v), math.MaxInt32), math.MinInt32))
+}
+
+func dispatch(ctx context.Context, store *Store, body any) (any, error) {
+	envelope, _ := body.(map[string]any)
+	verb, isString := envelope["verb"].(string)
+	if !isString {
+		return nil, refuse(CodeBadRequest, "expected {verb, args}.")
+	}
+	args, _ := envelope["args"].(map[string]any)
+	nodeID := strArg(args, "node_id")
+	switch verb {
+	case "read_body":
+		return ReadBody(ctx, store, nodeID)
+	case "write_body":
+		var sections []tree.SectionInput
+		if err := convert(args["sections"], &sections); err != nil {
+			return nil, err
+		}
+		return WriteBody(ctx, store, nodeID, sections)
+	case "apply_section_ops":
+		var ops []WireSectionOp
+		if err := convert(args["ops"], &ops); err != nil {
+			return nil, err
+		}
+		return ApplySectionOps(ctx, store, nodeID, ops)
+	case "read_body_revisions":
+		var limit *int
+		if n, ok := args["limit"].(float64); ok {
+			l := limitOf(n)
+			limit = &l
+		}
+		return ReadBodyRevisions(ctx, store, nodeID, limit)
+	case "read_body_at":
+		return ReadBodyAt(ctx, store, nodeID, strArg(args, "revision"))
+	case "copy_reference":
+		return copyReference(ctx, store, nodeID)
+	case "list_tags":
+		return store.ListTags(ctx)
+	case "list_by_tag":
+		return store.ListByTag(ctx, strArg(args, "tag"))
+	case "mentions":
+		id := strArg(args, "id")
+		if strings.TrimSpace(id) == "" {
+			return nil, refuse(CodeBadRequest, "mentions needs a node id.")
+		}
+		return store.Mentions(ctx, id)
+	case "search":
+		query := strArg(args, "query")
+		if strings.TrimSpace(query) == "" {
+			return nil, refuse(CodeBadRequest, "search needs a non-empty query.")
+		}
+		k, _ := args["k"].(float64)
+		return store.Search(ctx, query, strArg(args, "scope"), limitOf(k))
+	}
+	return nil, refuse(CodeUnsupportedVerb, verb)
+}
+
+// copyReference is copy_reference for a path-addressed node: the compound form
+// with the path as its id half. The node is read first, so a path that escapes
+// the root or is no body is refused like every verb.
+func copyReference(ctx context.Context, store *Store, nodeID string) (any, error) {
+	if _, err := ReadBody(ctx, store, nodeID); err != nil {
+		return nil, err
+	}
+	ref := FormatCompoundReference(titleOf(nodeID), nodeID)
+	ref.AddressForm = "path"
+	return ref, nil
+}
