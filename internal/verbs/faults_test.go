@@ -279,15 +279,3 @@ func (p *faultProducer) Produce(ctx context.Context, records ...*kgo.Record) err
 	}
 	return p.inner.Produce(ctx, records...)
 }
-
-type faultSearch struct {
-	inner bus.SearchProvider
-	b     *budget
-}
-
-func (s *faultSearch) Search(ctx context.Context, query, scope string, k int) (bus.SearchResponse, error) {
-	if err := s.b.hit(); err != nil {
-		return bus.SearchResponse{}, err
-	}
-	return s.inner.Search(ctx, query, scope, k)
-}

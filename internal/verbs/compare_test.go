@@ -7,8 +7,6 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
-	"strings"
-	"time"
 )
 
 var placeholders = map[string]func(any) bool{
@@ -100,56 +98,4 @@ func diff(want, got any, at string) []string {
 		return nil
 	}
 	return mismatch(want, got, at)
-}
-
-var sourceID = regexp.MustCompile(`"source_id":(\d{16,})`)
-
-// parseEmitted is an emitted value as a document; a 63-bit source_id is a raw
-// integer on the wire and a decimal string here.
-func parseEmitted(value []byte) (any, error) {
-	if value == nil {
-		return nil, nil
-	}
-	quoted := sourceID.ReplaceAllString(string(value), `"source_id":"$1"`)
-	var out any
-	err := json.Unmarshal([]byte(quoted), &out)
-	return out, err
-}
-
-func metricsDiff(names any, body any) []string {
-	list, ok := names.([]any)
-	text, isText := body.(string)
-	if !ok || !isText {
-		return []string{"response.body: want metrics text"}
-	}
-	have := map[string]bool{}
-	for _, line := range strings.Split(text, "\n") {
-		if strings.HasPrefix(line, "# TYPE ") {
-			if f := strings.Fields(line); len(f) > 2 {
-				have[f[2]] = true
-			}
-		}
-	}
-	var out []string
-	for _, n := range list {
-		if s, ok := n.(string); !ok || !have[s] {
-			out = append(out, "response.body: missing metric "+render(n))
-		}
-	}
-	return out
-}
-
-// pinnedWitnessTS rewrites a witness record's ts to the pinned instant's
-// spelling when it names the present: the door's request log reads the real
-// clock.
-func pinnedWitnessTS(rec map[string]any, now time.Time) {
-	s, ok := rec["ts"].(string)
-	if !ok {
-		return
-	}
-	t, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil || t.Sub(now).Abs() > 10*time.Minute {
-		return
-	}
-	rec["ts"] = "2026-12-03T07:00:00-05:00"
 }
