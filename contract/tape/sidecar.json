@@ -12,6 +12,24 @@
             "path": "/health",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "root": "<<any>>",
+              "backend": "engine",
+              "engine": "ready",
+              "engine_ports": {
+                "pg": 1,
+                "chaos": 2
+              }
+            }
           }
         }
       ]
@@ -30,6 +48,21 @@
             "path": "/health",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "root": "<<any>>",
+              "backend": "engine",
+              "engine": "booting",
+              "engine_ports": null
+            }
           }
         }
       ]
@@ -48,6 +81,21 @@
             "path": "/health",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": false,
+              "root": "<<any>>",
+              "backend": "engine",
+              "engine": "failed",
+              "engine_ports": null
+            }
           }
         },
         {
@@ -61,6 +109,17 @@
               "args": {
                 "node_id": "a.md"
               }
+            }
+          },
+          "response": {
+            "status": 500,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "store_error: the engine failed to boot: refused"
             }
           }
         }
@@ -77,6 +136,17 @@
             "path": "/mcp",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "not found"
+            }
           }
         },
         {
@@ -86,6 +156,17 @@
             "query": {},
             "headers": {},
             "body": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "not found"
+            }
           }
         },
         {
@@ -94,6 +175,17 @@
             "path": "/body",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "not found"
+            }
           }
         },
         {
@@ -103,6 +195,18 @@
             "query": {},
             "headers": {},
             "body": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "not found",
+              "root": "<<any>>"
+            }
           }
         },
         {
@@ -111,6 +215,15 @@
             "path": "/body",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 204,
+            "content_type": "",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": ""
           }
         },
         {
@@ -123,6 +236,16 @@
               "Access-Control-Request-Method": "POST",
               "Access-Control-Request-Private-Network": "true"
             }
+          },
+          "response": {
+            "status": 204,
+            "content_type": "",
+            "headers": {
+              "access-control-allow-origin": "http://tauri.localhost",
+              "access-control-allow-private-network": "true",
+              "vary": "Origin"
+            },
+            "body": ""
           }
         },
         {
@@ -132,6 +255,24 @@
             "query": {},
             "headers": {
               "Origin": "http://tauri.localhost"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "http://tauri.localhost",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "root": "<<any>>",
+              "backend": "engine",
+              "engine": "ready",
+              "engine_ports": {
+                "pg": 1,
+                "chaos": 2
+              }
             }
           }
         }
@@ -159,6 +300,18 @@
                 ]
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
           }
         },
         {
@@ -173,6 +326,23 @@
                 "node_id": "note.md"
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "sections": [
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "text": "alpha",
+                  "orderKey": "5"
+                }
+              ]
+            }
           }
         },
         {
@@ -186,6 +356,17 @@
               "args": {
                 "node_id": "missing.md"
               }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "sections": []
             }
           }
         },
@@ -206,6 +387,18 @@
                 ]
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
           }
         },
         {
@@ -219,6 +412,32 @@
               "args": {
                 "node_id": "note.md"
               }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "revisions": [
+                {
+                  "revision": "4",
+                  "kind": "save",
+                  "authoredBy": "fixture",
+                  "kafkaOffset": null,
+                  "sections": 1
+                },
+                {
+                  "revision": "2",
+                  "kind": "save",
+                  "authoredBy": "fixture",
+                  "kafkaOffset": null,
+                  "sections": 1
+                }
+              ]
             }
           }
         },
@@ -235,6 +454,25 @@
                 "limit": 1
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "revisions": [
+                {
+                  "revision": "4",
+                  "kind": "save",
+                  "authoredBy": "fixture",
+                  "kafkaOffset": null,
+                  "sections": 1
+                }
+              ]
+            }
           }
         },
         {
@@ -250,6 +488,18 @@
                 "revision": ""
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "revision": "",
+              "sections": []
+            }
           }
         },
         {
@@ -264,6 +514,18 @@
                 "node_id": "note.md",
                 "revision": "nonesuch"
               }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "revision": "nonesuch",
+              "sections": []
             }
           }
         }
@@ -291,6 +553,18 @@
                 ]
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
           }
         },
         {
@@ -311,6 +585,34 @@
                   }
                 ]
               }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "sections": [
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "text": "alpha",
+                  "orderKey": "5"
+                },
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "text": "beta",
+                  "orderKey": "zz"
+                }
+              ],
+              "applied": [
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "orderKey": "zz"
+                }
+              ]
             }
           }
         },
@@ -333,6 +635,17 @@
                 ]
               }
             }
+          },
+          "response": {
+            "status": 409,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "stale_section: section nonesuch is not part of node note.md."
+            }
           }
         },
         {
@@ -353,6 +666,17 @@
                 ]
               }
             }
+          },
+          "response": {
+            "status": 500,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "apply_section_ops: op[0] (update) is missing section_id."
+            }
           }
         },
         {
@@ -371,6 +695,17 @@
                   }
                 ]
               }
+            }
+          },
+          "response": {
+            "status": 500,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "apply_section_ops: op[0] (delete) is missing section_id."
             }
           }
         },
@@ -392,6 +727,17 @@
                 ]
               }
             }
+          },
+          "response": {
+            "status": 500,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "apply_section_ops: op[0] (reorder) is missing order_key."
+            }
           }
         },
         {
@@ -412,6 +758,17 @@
                 ]
               }
             }
+          },
+          "response": {
+            "status": 500,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "apply_section_ops: op[0] (add) is missing order_key."
+            }
           }
         },
         {
@@ -425,6 +782,28 @@
               "args": {
                 "node_id": "note.md"
               }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "sections": [
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "text": "alpha",
+                  "orderKey": "5"
+                },
+                {
+                  "id": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "text": "beta",
+                  "orderKey": "zz"
+                }
+              ]
             }
           }
         }
@@ -452,6 +831,18 @@
                 ]
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
           }
         },
         {
@@ -465,6 +856,21 @@
               "args": {
                 "node_id": "Brain Soup/idea.md"
               }
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "compound": "[[idea]] (Brain Soup/idea.md)",
+              "wikilink": "[[idea]]",
+              "id": "Brain Soup/idea.md",
+              "title": "idea",
+              "address_form": "path"
             }
           }
         },
@@ -480,6 +886,21 @@
                 "node_id": "fresh.markdown"
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "compound": "[[fresh]] (fresh.markdown)",
+              "wikilink": "[[fresh]]",
+              "id": "fresh.markdown",
+              "title": "fresh",
+              "address_form": "path"
+            }
           }
         },
         {
@@ -494,6 +915,17 @@
                 "node_id": "../out.md"
               }
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "invalid_path: ../out.md escapes the served root."
+            }
           }
         },
         {
@@ -507,6 +939,17 @@
               "args": {
                 "node_id": "binary.png"
               }
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "unsupported_file: binary.png is not a markdown body (.md/.markdown)."
             }
           }
         }
@@ -534,6 +977,18 @@
                 ]
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
           }
         },
         {
@@ -553,6 +1008,18 @@
                 ]
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 1
+            }
           }
         },
         {
@@ -564,6 +1031,26 @@
             "body": {
               "verb": "list_tags",
               "args": {}
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "tags": [
+                {
+                  "tag": "#calm",
+                  "count": 1
+                },
+                {
+                  "tag": "#focus",
+                  "count": 2
+                }
+              ]
             }
           }
         },
@@ -579,6 +1066,18 @@
                 "tag": "#calm"
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "tag": "#calm",
+              "node_ids": ["b.md"]
+            }
           }
         },
         {
@@ -590,6 +1089,18 @@
             "body": {
               "verb": "list_by_tag",
               "args": {}
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "tag": "#",
+              "node_ids": []
             }
           }
         },
@@ -605,6 +1116,18 @@
                 "id": "a.md"
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "linked": [],
+              "unlinked": []
+            }
           }
         },
         {
@@ -619,6 +1142,17 @@
                 "id": " "
               }
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: mentions needs a node id."
+            }
           }
         },
         {
@@ -630,6 +1164,17 @@
             "body": {
               "verb": "mentions",
               "args": {}
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: mentions needs a node id."
             }
           }
         },
@@ -645,6 +1190,19 @@
                 "query": "anything"
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "hits": [],
+              "armsQueried": [],
+              "armsDark": ["fts", "semantic"]
+            }
           }
         },
         {
@@ -659,6 +1217,17 @@
                 "query": " "
               }
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: search needs a non-empty query."
+            }
           }
         },
         {
@@ -670,6 +1239,17 @@
             "body": {
               "verb": "search",
               "args": {}
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: search needs a non-empty query."
             }
           }
         }
@@ -690,6 +1270,17 @@
               "verb": "no_such_verb",
               "args": {}
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "unsupported_verb: no_such_verb"
+            }
           }
         },
         {
@@ -699,6 +1290,17 @@
             "query": {},
             "headers": {},
             "body": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: expected {verb, args}."
+            }
           }
         },
         {
@@ -709,6 +1311,17 @@
             "headers": {},
             "body": {
               "verb": 5
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: expected {verb, args}."
             }
           }
         },
@@ -721,6 +1334,17 @@
             "body": {
               "verb": "read_body"
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "invalid_path: empty or malformed node id."
+            }
           }
         },
         {
@@ -730,6 +1354,17 @@
             "query": {},
             "headers": {},
             "raw_body": ""
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: expected {verb, args}."
+            }
           }
         },
         {
@@ -739,6 +1374,17 @@
             "query": {},
             "headers": {},
             "raw_body": "[]"
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "bad_request: expected {verb, args}."
+            }
           }
         },
         {
@@ -753,6 +1399,17 @@
                 "node_id": "../escape.md"
               }
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "invalid_path: ../escape.md escapes the served root."
+            }
           }
         },
         {
@@ -766,6 +1423,17 @@
               "args": {
                 "node_id": "binary.png"
               }
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "unsupported_file: binary.png is not a markdown body (.md/.markdown)."
             }
           }
         },
@@ -782,6 +1450,17 @@
                 "sections": []
               }
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "invalid_path: /abs.md escapes the served root."
+            }
           }
         },
         {
@@ -797,6 +1476,18 @@
                 "sections": []
               }
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "ok": true,
+              "count": 0
+            }
           }
         },
         {
@@ -808,6 +1499,17 @@
             "body": {
               "verb": "read_body",
               "args": {}
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "headers": {
+              "access-control-allow-origin": "*",
+              "vary": "Origin"
+            },
+            "body": {
+              "error": "invalid_path: empty or malformed node id."
             }
           }
         }

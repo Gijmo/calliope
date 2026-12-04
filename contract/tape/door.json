@@ -11,6 +11,11 @@
             "path": "/live",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "text/plain",
+            "body": "ok\n"
           }
         },
         {
@@ -19,6 +24,11 @@
             "path": "/ready",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "text/plain",
+            "body": "ok\n"
           }
         },
         {
@@ -27,6 +37,11 @@
             "path": "/metrics",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "text/plain",
+            "body": "<<any>>"
           }
         },
         {
@@ -36,6 +51,11 @@
             "query": {},
             "headers": {},
             "body": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "text/plain",
+            "body": "404 page not found\n"
           }
         },
         {
@@ -44,6 +64,11 @@
             "path": "/mcp",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "text/plain",
+            "body": "404 page not found\n"
           }
         },
         {
@@ -52,6 +77,11 @@
             "path": "/",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "text/plain",
+            "body": "404 page not found\n"
           }
         },
         {
@@ -60,6 +90,11 @@
             "path": "/v2/list_tags",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "text/plain",
+            "body": "404 page not found\n"
           }
         }
       ]
@@ -76,7 +111,35 @@
             "query": {},
             "headers": {}
           },
-          "emits": []
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0 tag(s).",
+              "structuredContent": {
+                "tags": []
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "calliope._ops.calls",
+              "key": null,
+              "value": {
+                "caller_class": "unidentified",
+                "latency_ms": "<<any>>",
+                "listener": "<<any>>",
+                "outcome": "ok",
+                "path": "unknown",
+                "peer_ip": "<<any>>",
+                "star": "calliope",
+                "transport": "rest",
+                "ts": "2026-12-03T07:00:00-05:00",
+                "verb": "list_tags"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -88,7 +151,36 @@
               "title": "Alpha"
             }
           },
-          "emits": []
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "calliope._ops.calls",
+              "key": null,
+              "value": {
+                "caller_class": "unidentified",
+                "latency_ms": "<<any>>",
+                "listener": "<<any>>",
+                "outcome": "ok",
+                "path": "unknown",
+                "peer_ip": "<<any>>",
+                "star": "calliope",
+                "transport": "rest",
+                "ts": "2026-12-03T07:00:00-05:00",
+                "verb": "create_note"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -98,7 +190,36 @@
             "headers": {},
             "body": {}
           },
-          "emits": []
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: required: title",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "required: title"
+              },
+              "isError": true
+            }
+          },
+          "emits": [
+            {
+              "topic": "calliope._ops.calls",
+              "key": null,
+              "value": {
+                "caller_class": "unidentified",
+                "latency_ms": "<<any>>",
+                "listener": "<<any>>",
+                "outcome": "star_error",
+                "path": "unknown",
+                "peer_ip": "<<any>>",
+                "star": "calliope",
+                "transport": "rest",
+                "ts": "2026-12-03T07:00:00-05:00",
+                "verb": "create_note"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -107,6 +228,14 @@
             "query": {},
             "headers": {},
             "body": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "body": {
+              "code": "not_found",
+              "detail": "no such operation"
+            }
           },
           "emits": []
         },
@@ -117,6 +246,13 @@
             "query": {},
             "headers": {}
           },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "body": {
+              "$file": "openapi.json"
+            }
+          },
           "emits": []
         },
         {
@@ -126,6 +262,14 @@
             "query": {},
             "headers": {
               "x-kairos-sub": "spiffe://notusmi.com/human/guest"
+            }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "personal_history_denied",
+              "detail": "authz_v2: \"list_tags\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
           },
           "emits": []
@@ -143,6 +287,13 @@
             "path": "/openapi.json",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "body": {
+              "$file": "openapi.json"
+            }
           }
         }
       ]
@@ -159,6 +310,14 @@
             "query": {},
             "headers": {},
             "body": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "body": {
+              "code": "not_found",
+              "detail": "no such operation"
+            }
           }
         },
         {
@@ -167,6 +326,14 @@
             "path": "/v1/no_such_verb",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "body": {
+              "code": "not_found",
+              "detail": "no such operation"
+            }
           }
         },
         {
@@ -175,6 +342,17 @@
             "path": "/v1/list_tags",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "GET"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "PUT is not served on this path"
+            }
           }
         },
         {
@@ -184,6 +362,17 @@
             "query": {},
             "headers": {},
             "body": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "GET"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "POST is not served on this path"
+            }
           }
         },
         {
@@ -192,6 +381,17 @@
             "path": "/v1/create_note",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "POST"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "GET is not served on this path"
+            }
           }
         },
         {
@@ -200,6 +400,17 @@
             "path": "/v1/list_tags",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "GET"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "DELETE is not served on this path"
+            }
           }
         },
         {
@@ -210,6 +421,14 @@
               "x": "1"
             },
             "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "unknown query parameter \"x\""
+            }
           }
         },
         {
@@ -221,6 +440,14 @@
               "container": "0000000000000000000000000000000000000000000000000000000000000001"
             },
             "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "query parameter \"as_of_tx\" is not an integer"
+            }
           }
         },
         {
@@ -230,6 +457,18 @@
             "query": {},
             "headers": {},
             "raw_body": ""
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: required: title",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "required: title"
+              },
+              "isError": true
+            }
           }
         },
         {
@@ -239,6 +478,14 @@
             "query": {},
             "headers": {},
             "raw_body": "not json"
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "<<any>>"
+            }
           }
         },
         {
@@ -248,6 +495,14 @@
             "query": {},
             "headers": {},
             "raw_body": "[1]"
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "the body is not a JSON object"
+            }
           }
         },
         {
@@ -257,6 +512,14 @@
             "query": {},
             "headers": {},
             "raw_body": "null"
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "the body is not a JSON object"
+            }
           }
         },
         {
@@ -269,6 +532,18 @@
             },
             "body": {
               "title": "x"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
             }
           }
         },
@@ -283,6 +558,29 @@
                 "0000000000000000000000000000000000000000000000000000000000000009"
               ]
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "suppressed 0 note(s), 0 already suppressed, 1 not found.",
+              "structuredContent": {
+                "mode": "suppress",
+                "dry_run": false,
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000009",
+                    "status": "not_found"
+                  }
+                ],
+                "totals": {
+                  "suppressed": 0,
+                  "already_suppressed": 0,
+                  "not_found": 1
+                }
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -296,6 +594,14 @@
                 "0000000000000000000000000000000000000000000000000000000000000009"
               ]
             }
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "body": {
+              "code": "not_found",
+              "detail": "no such operation"
+            }
           }
         },
         {
@@ -304,6 +610,17 @@
             "path": "/v1//list_tags",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0 tag(s).",
+              "structuredContent": {
+                "tags": []
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -312,6 +629,11 @@
             "path": "/v1",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "text/plain",
+            "body": "404 page not found\n"
           }
         }
       ]
@@ -332,6 +654,18 @@
             "body": {
               "title": "Alpha"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -345,6 +679,21 @@
             "body": {
               "title": "Alpha"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "headers": {
+              "idempotent-replayed": "true"
+            },
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -358,6 +707,14 @@
             "body": {
               "title": "Beta"
             }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "Idempotency-Key reused with a different request"
+            }
           }
         },
         {
@@ -370,6 +727,18 @@
             },
             "body": {
               "title": "Beta"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+                "created": true
+              },
+              "isError": false
             }
           }
         }
@@ -387,6 +756,17 @@
             "query": {},
             "headers": {
               "Prefer": "respond-async, wait=5"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0 tag(s).",
+              "structuredContent": {
+                "tags": []
+              },
+              "isError": false
             }
           }
         }
@@ -406,6 +786,14 @@
               "x-kairos-sub": "spiffe://notusmi.com/human/guest",
               "x-kairos-class": "human"
             }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "personal_history_denied",
+              "detail": "authz_v2: \"list_tags\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
+            }
           }
         },
         {
@@ -418,6 +806,14 @@
             "headers": {
               "x-kairos-sub": "spiffe://notusmi.com/human/guest",
               "x-kairos-class": "human"
+            }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "personal_history_denied",
+              "detail": "authz_v2: \"search\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
           }
         },
@@ -432,6 +828,14 @@
               "x-kairos-sub": "spiffe://notusmi.com/human/guest",
               "x-kairos-class": "human"
             }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "personal_history_denied",
+              "detail": "authz_v2: \"read_container\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
+            }
           }
         },
         {
@@ -445,6 +849,14 @@
             },
             "body": {
               "title": "T"
+            }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "personal_history_denied",
+              "detail": "authz_v2: \"create_note\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
           }
         },
@@ -467,6 +879,14 @@
                 }
               ]
             }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "personal_history_denied",
+              "detail": "authz_v2: \"write_container\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
+            }
           }
         },
         {
@@ -477,6 +897,13 @@
             "headers": {
               "x-kairos-sub": "spiffe://notusmi.com/human/guest",
               "x-kairos-class": "human"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "body": {
+              "$file": "openapi.json"
             }
           }
         },
@@ -489,6 +916,14 @@
               "x-kairos-sub": "spiffe://notusmi.com/human/guest",
               "x-kairos-class": "human"
             }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "personal_history_denied",
+              "detail": "authz_v2: \"no_such_verb\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
+            }
           }
         },
         {
@@ -498,6 +933,14 @@
             "query": {},
             "headers": {
               "x-kairos-sub": "spiffe://notusmi.com/human/guest"
+            }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "personal_history_denied",
+              "detail": "authz_v2: \"list_tags\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
           }
         }
@@ -517,6 +960,17 @@
               "x-kairos-sub": "spiffe://notusmi.com/human/robfischer1",
               "x-kairos-class": "human"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0 tag(s).",
+              "structuredContent": {
+                "tags": []
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -528,6 +982,17 @@
               "x-kairos-sub": "spiffe://notusmi.com/session/00000000-0000-4000-8000-000000000001",
               "x-kairos-class": "interactive_session"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0 tag(s).",
+              "structuredContent": {
+                "tags": []
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -536,6 +1001,17 @@
             "path": "/v1/list_tags",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0 tag(s).",
+              "structuredContent": {
+                "tags": []
+              },
+              "isError": false
+            }
           }
         }
       ]
@@ -556,6 +1032,17 @@
               "x-kairos-sub": "spiffe://notusmi.com/human/guest",
               "x-kairos-class": "human"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "0 tag(s).",
+              "structuredContent": {
+                "tags": []
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -566,6 +1053,13 @@
             "headers": {
               "x-kairos-sub": "spiffe://notusmi.com/human/guest",
               "x-kairos-class": "human"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "body": {
+              "$file": "openapi.json"
             }
           }
         }
@@ -589,6 +1083,18 @@
             "body": {
               "title": "W"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -601,6 +1107,18 @@
             },
             "body": {
               "title": "X"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+                "created": true
+              },
+              "isError": false
             }
           }
         },
@@ -617,6 +1135,18 @@
             "body": {
               "title": "S"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000006 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000006",
+                "created": true
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -632,6 +1162,18 @@
             "body": {
               "title": "E"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000008 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000008",
+                "created": true
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -646,6 +1188,14 @@
             },
             "body": {
               "title": "L"
+            }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "personal_history_denied",
+              "detail": "authz_v2: \"create_note\" is a personal-history call and \"spiffe://notusmi.com/human/robfischer1/extra\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
           }
         }
@@ -671,6 +1221,18 @@
             "body": {
               "title": "W"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -687,6 +1249,18 @@
             },
             "body": {
               "title": "V"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+                "created": true
+              },
+              "isError": false
             }
           }
         },
@@ -707,6 +1281,30 @@
                 "0000000000000000000000000000000000000000000000000000000000000002"
               ]
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "suppressed 1 note(s), 0 already suppressed, 0 not found.",
+              "structuredContent": {
+                "mode": "suppress",
+                "dry_run": false,
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "status": "suppressed"
+                  }
+                ],
+                "totals": {
+                  "suppressed": 1,
+                  "already_suppressed": 0,
+                  "not_found": 0
+                },
+                "tx": 5
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -726,6 +1324,29 @@
                 "0000000000000000000000000000000000000000000000000000000000000002"
               ]
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "would suppress 0 note(s), 1 already suppressed, 0 not found.",
+              "structuredContent": {
+                "mode": "suppress",
+                "dry_run": true,
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "status": "already_suppressed"
+                  }
+                ],
+                "totals": {
+                  "suppressed": 0,
+                  "already_suppressed": 1,
+                  "not_found": 0
+                }
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -744,6 +1365,28 @@
               "ids": [
                 "0000000000000000000000000000000000000000000000000000000000000002"
               ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "restored 1 note(s), 0 not suppressed, 0 not found.",
+              "structuredContent": {
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "status": "restored"
+                  }
+                ],
+                "totals": {
+                  "restored": 1,
+                  "not_suppressed": 0,
+                  "not_found": 0
+                },
+                "tx": 6
+              },
+              "isError": false
             }
           }
         }
@@ -769,6 +1412,18 @@
             "body": {
               "title": "W"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -785,6 +1440,14 @@
             },
             "body": {
               "title": "W"
+            }
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_replayed",
+              "detail": "already used"
             }
           }
         },
@@ -803,6 +1466,14 @@
             "body": {
               "title": "S2"
             }
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "args do not match the assertion"
+            }
           }
         },
         {
@@ -820,6 +1491,14 @@
             "body": {
               "title": "W"
             }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_forbidden",
+              "detail": "the assertion names another act"
+            }
           }
         },
         {
@@ -835,6 +1514,14 @@
             },
             "body": {
               "title": "W"
+            }
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "malformed"
             }
           }
         },
@@ -853,6 +1540,14 @@
             "body": {
               "title": "W"
             }
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "azp is not a human of this trust domain"
+            }
           }
         },
         {
@@ -869,6 +1564,14 @@
             },
             "body": {
               "title": "W"
+            }
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "azp is not a human of this trust domain"
             }
           }
         },
@@ -887,6 +1590,14 @@
             "body": {
               "title": "W"
             }
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "args do not match the assertion"
+            }
           }
         },
         {
@@ -904,6 +1615,14 @@
             "body": {
               "title": "W"
             }
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "args do not match the assertion"
+            }
           }
         },
         {
@@ -917,6 +1636,14 @@
               "x-kairos-assertion-jti": "99999999999999999999999999999999",
               "x-kairos-assertion-args-sha256": "8e57503b033c3e2263bd37c45a7f39434871d455947b94c2e369e747b2062a16",
               "x-kairos-assertion-azp": "spiffe://notusmi.com/human/robfischer1"
+            }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_forbidden",
+              "detail": "an act assertion rides only the note write verbs"
             }
           }
         },
@@ -933,6 +1660,14 @@
               "x-kairos-assertion-jti": "1010101010101010101010101010101010101010101010101010101010101010",
               "x-kairos-assertion-args-sha256": "a4ff5632a3bed6849e199aa4f20650acac3463a46c3e114255171f7839be8266",
               "x-kairos-assertion-azp": "spiffe://notusmi.com/human/robfischer1"
+            }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_forbidden",
+              "detail": "an act assertion rides only the note write verbs"
             }
           }
         },
@@ -952,6 +1687,14 @@
               "source_path": "x.md",
               "blocks": []
             }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_forbidden",
+              "detail": "an act assertion rides only the note write verbs"
+            }
           }
         },
         {
@@ -969,6 +1712,14 @@
             "body": {
               "title": "W"
             }
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "malformed"
+            }
           }
         },
         {
@@ -984,6 +1735,14 @@
               "x-kairos-assertion-azp": "spiffe://notusmi.com/human/robfischer1"
             },
             "raw_body": "{bad"
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "malformed"
+            }
           }
         },
         {
@@ -999,6 +1758,14 @@
               "x-kairos-assertion-azp": "spiffe://notusmi.com/human/robfischer1"
             },
             "raw_body": "[1]"
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "malformed"
+            }
           }
         },
         {
@@ -1014,6 +1781,14 @@
               "x-kairos-assertion-azp": "spiffe://notusmi.com/human/robfischer1"
             },
             "raw_body": "null"
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "malformed"
+            }
           }
         },
         {
@@ -1027,6 +1802,14 @@
               "x-kairos-assertion-jti": "1616161616161616161616161616161616161616161616161616161616161616",
               "x-kairos-assertion-args-sha256": "0fd22484a77e818aa26544528ab6300cd35df275f7f5512b5c0d36e14c043537",
               "x-kairos-assertion-azp": "spiffe://notusmi.com/human/robfischer1"
+            }
+          },
+          "response": {
+            "status": 403,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_forbidden",
+              "detail": "an act assertion rides only the note write verbs"
             }
           }
         },
@@ -1048,6 +1831,14 @@
               ],
               "dry_run": true
             }
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "malformed"
+            }
           }
         },
         {
@@ -1066,6 +1857,14 @@
               "ids": [
                 "0000000000000000000000000000000000000000000000000000000000000009"
               ]
+            }
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "args do not match the assertion"
             }
           }
         }
@@ -1093,6 +1892,18 @@
             "body": {
               "title": "W"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -1109,6 +1920,14 @@
             },
             "body": {
               "title": "W"
+            }
+          },
+          "response": {
+            "status": 401,
+            "content_type": "application/json",
+            "body": {
+              "code": "act_assertion_invalid",
+              "detail": "azp is not a human of this trust domain"
             }
           }
         }

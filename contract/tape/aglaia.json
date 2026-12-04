@@ -13,6 +13,17 @@
             "path": "/v1/tag_seed_read",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "a=red:star,b=blue:moon",
+              "structuredContent": {
+                "tag_styles": "a=red:star,b=blue:moon"
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -23,6 +34,14 @@
               "x": "1"
             },
             "headers": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/json",
+            "body": {
+              "code": "bad_args",
+              "detail": "unknown query parameter \"x\""
+            }
           }
         },
         {
@@ -32,6 +51,34 @@
             "query": {},
             "headers": {},
             "body": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "GET"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "POST is not served on this path"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "tag_seed_read/blank",
+      "note": "a blank seed is no seed",
+      "env": {
+        "AGLAIA_TAG_SEED": "   "
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/tag_seed_read",
+            "query": {},
+            "headers": {}
           }
         }
       ]
@@ -47,6 +94,18 @@
             "path": "/v1/tag_seed_read",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "not_found: no tag seed configured (AGLAIA_TAG_SEED is unset)",
+              "structuredContent": {
+                "code": "not_found",
+                "detail": "no tag seed configured (AGLAIA_TAG_SEED is unset)"
+              },
+              "isError": true
+            }
           }
         }
       ]
@@ -88,7 +147,92 @@
               ]
             }
           },
-          "emits": []
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "accepted 3 onto aglaia.writing.deltas.v1",
+              "structuredContent": {
+                "accepted": 3,
+                "topic": "aglaia.writing.deltas.v1"
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "aglaia.writing.deltas.v1",
+              "key": "n1",
+              "value": {
+                "added": null,
+                "charsIn": null,
+                "charsOut": null,
+                "durationMs": null,
+                "eventId": "e1",
+                "from": null,
+                "fromNodeId": null,
+                "nodeId": "n1",
+                "pauses": null,
+                "pinId": null,
+                "pointer": null,
+                "removed": null,
+                "removedText": null,
+                "rewriteRatio": null,
+                "to": null,
+                "ts": "2026-09-16T00:00:00.000Z",
+                "type": "doc-change",
+                "v": 1
+              }
+            },
+            {
+              "topic": "aglaia.writing.deltas.v1",
+              "key": "e2",
+              "value": {
+                "added": null,
+                "charsIn": null,
+                "charsOut": null,
+                "durationMs": null,
+                "eventId": "e2",
+                "from": null,
+                "fromNodeId": null,
+                "nodeId": "",
+                "pauses": null,
+                "pinId": null,
+                "pointer": null,
+                "removed": null,
+                "removedText": null,
+                "rewriteRatio": null,
+                "to": null,
+                "ts": "2026-09-16T00:00:00.000Z",
+                "type": "doc-change",
+                "v": 1
+              }
+            },
+            {
+              "topic": "aglaia.writing.deltas.v1",
+              "key": "n1",
+              "value": {
+                "added": null,
+                "charsIn": null,
+                "charsOut": null,
+                "durationMs": null,
+                "eventId": "e3",
+                "from": null,
+                "fromNodeId": null,
+                "nodeId": "n1",
+                "pauses": null,
+                "pinId": null,
+                "pointer": null,
+                "removed": null,
+                "removedText": null,
+                "rewriteRatio": null,
+                "to": null,
+                "ts": "2026-09-16T00:00:00.000Z",
+                "type": "future-kind",
+                "v": 1
+              }
+            }
+          ]
         }
       ]
     },
@@ -119,6 +263,18 @@
               ]
             }
           },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required"
+              },
+              "isError": true
+            }
+          },
           "emits": []
         },
         {
@@ -135,6 +291,18 @@
               ]
             }
           },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required"
+              },
+              "isError": true
+            }
+          },
           "emits": []
         },
         {
@@ -145,6 +313,18 @@
             "headers": {},
             "body": {
               "events": []
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Too small: expected array to have >=1 items at events",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Too small: expected array to have >=1 items at events"
+              },
+              "isError": true
             }
           }
         },
@@ -3665,6 +3845,18 @@
                 }
               ]
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Too big: expected array to have <=500 items at events",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Too big: expected array to have <=500 items at events"
+              },
+              "isError": true
+            }
           }
         },
         {
@@ -3675,6 +3867,18 @@
             "headers": {},
             "body": {
               "events": "x"
+            }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Invalid input: expected array, received string at events",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Invalid input: expected array, received string at events"
+              },
+              "isError": true
             }
           }
         },
@@ -3687,6 +3891,18 @@
             "body": {
               "events": [1]
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Invalid input: expected record, received number at events[0]",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Invalid input: expected record, received number at events[0]"
+              },
+              "isError": true
+            }
           }
         },
         {
@@ -3696,6 +3912,18 @@
             "query": {},
             "headers": {},
             "body": {}
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: required: events",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "required: events"
+              },
+              "isError": true
+            }
           }
         },
         {
@@ -3716,6 +3944,18 @@
               ],
               "extra": 1
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: no such field: extra",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "no such field: extra"
+              },
+              "isError": true
+            }
           }
         },
         {
@@ -3724,6 +3964,17 @@
             "path": "/v1/writing_deltas_ingest",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "POST"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "GET is not served on this path"
+            }
           }
         }
       ]
@@ -3754,6 +4005,18 @@
                   "eventId": "e1"
                 }
               ]
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "backend_unavailable: broker unavailable, keep the batch and replay: connection refused",
+              "structuredContent": {
+                "code": "backend_unavailable",
+                "detail": "broker unavailable, keep the batch and replay: connection refused"
+              },
+              "isError": true
             }
           },
           "emits": []

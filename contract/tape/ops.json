@@ -13,6 +13,19 @@
             "headers": {
               "Prefer": "respond-async"
             }
+          },
+          "response": {
+            "status": 202,
+            "content_type": "application/json",
+            "headers": {
+              "preference-applied": "respond-async"
+            },
+            "body": {
+              "id": "<<hex32>>",
+              "state": "running",
+              "progress": 0,
+              "message": ""
+            }
           }
         },
         {
@@ -21,6 +34,23 @@
             "path": "/v1/_ops/<<op>>",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "body": {
+              "id": "<<hex32>>",
+              "state": "done",
+              "progress": 0,
+              "message": "",
+              "result": {
+                "status": 200,
+                "isError": false,
+                "star": "calliope",
+                "contentType": "application/vnd.stellar.result+json",
+                "body": "{\"text\":\"0 tag(s).\",\"structuredContent\":{\"tags\":[]},\"isError\":false}"
+              }
+            }
           }
         },
         {
@@ -29,6 +59,23 @@
             "path": "/v1/_ops/<<op>>",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "body": {
+              "id": "<<hex32>>",
+              "state": "done",
+              "progress": 0,
+              "message": "",
+              "result": {
+                "status": 200,
+                "isError": false,
+                "star": "calliope",
+                "contentType": "application/vnd.stellar.result+json",
+                "body": "{\"text\":\"0 tag(s).\",\"structuredContent\":{\"tags\":[]},\"isError\":false}"
+              }
+            }
           }
         },
         {
@@ -37,6 +84,23 @@
             "path": "/v1/_ops/<<op>>",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "body": {
+              "id": "<<hex32>>",
+              "state": "done",
+              "progress": 0,
+              "message": "",
+              "result": {
+                "status": 200,
+                "isError": false,
+                "star": "calliope",
+                "contentType": "application/vnd.stellar.result+json",
+                "body": "{\"text\":\"0 tag(s).\",\"structuredContent\":{\"tags\":[]},\"isError\":false}"
+              }
+            }
           }
         },
         {
@@ -46,6 +110,17 @@
             "query": {},
             "headers": {},
             "body": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "GET, DELETE"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "POST is not served on an operation"
+            }
           }
         }
       ]
@@ -61,6 +136,14 @@
             "path": "/v1/_ops/nonesuch",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "body": {
+              "code": "not_found",
+              "detail": "no such operation"
+            }
           }
         },
         {
@@ -69,6 +152,14 @@
             "path": "/v1/_ops/nonesuch",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "body": {
+              "code": "not_found",
+              "detail": "no such operation"
+            }
           }
         },
         {
@@ -77,6 +168,14 @@
             "path": "/v1/_ops/",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "body": {
+              "code": "not_found",
+              "detail": "no such route"
+            }
           }
         },
         {
@@ -85,6 +184,14 @@
             "path": "/v1/_ops/a/b",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/json",
+            "body": {
+              "code": "not_found",
+              "detail": "no such route"
+            }
           }
         }
       ]
