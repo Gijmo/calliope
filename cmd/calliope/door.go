@@ -36,9 +36,11 @@ func mountDoor(ctx context.Context, mux *http.ServeMux, server *mcp.Server, reg 
 	opts := doorOptions()
 	opts.Getenv = getenv
 	opts.Registerer = reg
-	wrap := func(next http.Handler) http.Handler { return edge(statusOfRefusal(next)) }
+	wrap := func(next http.Handler) http.Handler { return edge(statusOfRefusal(refuseNonObjectBody(next))) }
 	if gate != nil {
-		wrap = func(next http.Handler) http.Handler { return edge(statusOfRefusal(gate.wrap(next))) }
+		wrap = func(next http.Handler) http.Handler {
+			return edge(statusOfRefusal(gate.wrap(refuseNonObjectBody(next))))
+		}
 	}
 	closeREST, err := rest.MountWitnessed(ctx, mux, server, nil, reg, rest.WitnessedOptions{
 		Options: withWrap(opts, wrap), Brokers: brokers,
@@ -103,10 +105,9 @@ func (w *refusalWriter) Write(b []byte) (int, error) {
 func (w *refusalWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // edge is what the door answers before a verb or the gate is reached: it names
-// the caller's peer on the context the witness reads, and refuses a request the
-// adapter spells differently than the fleet's callers have always read it.
+// the caller's peer on the context the witness reads, and refuses a query repo.
 func edge(next http.Handler) http.Handler {
-	return witness.PeerContext(refuseQueryRepo(refuseNonObjectBody(next)))
+	return witness.PeerContext(refuseQueryRepo(next))
 }
 
 // refuseNonObjectBody refuses a body that is valid JSON and not an object with
