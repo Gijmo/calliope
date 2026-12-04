@@ -15,15 +15,11 @@ import (
 )
 
 func (r *registry) search() {
-	r.add("search", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			Query string  `json:"query"`
-			Scope *string `json:"scope"`
-			K     *int    `json:"k"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("search", typed(func(ctx context.Context, a struct {
+		Query string  `json:"query"`
+		Scope *string `json:"scope"`
+		K     *int    `json:"k"`
+	}) *mcp.CallToolResult {
 		res := bus.SearchResponse{Hits: []bus.SearchHit{}, ArmsQueried: []bus.SearchArm{}, ArmsDark: []bus.SearchArm{bus.ArmFTS, bus.ArmSemantic}}
 		if r.deps.Search != nil {
 			scope, k := "", 0
@@ -44,9 +40,6 @@ func (r *registry) search() {
 			return failure(err)
 		}
 		res.Hits = notes.Visible(res.Hits, hidden, func(h bus.SearchHit) string { return h.ID })
-		if res.Hits == nil {
-			res.Hits = []bus.SearchHit{}
-		}
 		if res.ArmsQueried == nil {
 			res.ArmsQueried = []bus.SearchArm{}
 		}
@@ -62,21 +55,17 @@ func (r *registry) search() {
 			dark = " (dark: " + strings.Join(words, ", ") + ")"
 		}
 		return answer(fmt.Sprintf("%d hit(s)%s.", len(res.Hits), dark), res)
-	})
+	}))
 }
 
 func (r *registry) revisions() {
 	store := r.deps.Revisions
-	r.add("file_revisions", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			ID       *int64  `json:"id"`
-			FilePath *string `json:"file_path"`
-			Repo     *string `json:"repo"`
-			Limit    *int    `json:"limit"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("file_revisions", typed(func(ctx context.Context, a struct {
+		ID       *int64  `json:"id"`
+		FilePath *string `json:"file_path"`
+		Repo     *string `json:"repo"`
+		Limit    *int    `json:"limit"`
+	}) *mcp.CallToolResult {
 		rows, err := store.Revisions(ctx, notes.RevisionQuery{ID: a.ID, FilePath: a.FilePath, Repo: a.Repo, Limit: a.Limit})
 		if err != nil {
 			return failure(err)
@@ -88,14 +77,10 @@ func (r *registry) revisions() {
 			out = append(out, row)
 		}
 		return answer(fmt.Sprintf("%d revision(s).", len(out)), map[string]any{"revisions": out})
-	})
-	r.add("revision_deltas", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			RevisionID int64 `json:"revision_id"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	}))
+	r.add("revision_deltas", typed(func(ctx context.Context, a struct {
+		RevisionID int64 `json:"revision_id"`
+	}) *mcp.CallToolResult {
 		rows, err := store.DeltasFor(ctx, a.RevisionID)
 		if err != nil {
 			return failure(err)
@@ -104,7 +89,7 @@ func (r *registry) revisions() {
 			rows = []notes.RevisionDeltaRow{}
 		}
 		return answer(fmt.Sprintf("%d delta(s).", len(rows)), map[string]any{"deltas": rows})
-	})
+	}))
 }
 
 func dateTime(v *string) *string {
@@ -199,29 +184,21 @@ func (r *registry) look() {
 }
 
 func (r *registry) unpin() {
-	r.add("unpin", func(_ context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			PinID string `json:"pin_id"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("unpin", typed(func(_ context.Context, a struct {
+		PinID string `json:"pin_id"`
+	}) *mcp.CallToolResult {
 		if !r.deps.Focus.Unpin(a.PinID) {
 			return refuse("not_found", a.PinID+" names no pin in the register")
 		}
 		return answer("unpinned "+a.PinID, map[string]any{"removed": true, "pin_id": a.PinID})
-	})
+	}))
 }
 
 func (r *registry) copyReference() {
 	dial := r.deps.Chaos.Dial
-	r.add("copy_reference", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			NodeID string `json:"node_id"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("copy_reference", typed(func(ctx context.Context, a struct {
+		NodeID string `json:"node_id"`
+	}) *mcp.CallToolResult {
 		known, err := dial.ResolveNodes(ctx, []string{a.NodeID})
 		if err != nil {
 			return failure(err)
@@ -236,5 +213,5 @@ func (r *registry) copyReference() {
 		return answer(compound, map[string]any{
 			"compound": compound, "wikilink": wikilink, "id": a.NodeID, "title": clean, "address_form": "node",
 		})
-	})
+	}))
 }

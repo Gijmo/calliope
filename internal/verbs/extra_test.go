@@ -48,16 +48,22 @@ func TestFailureNamesTheMissAndKeepsTheFaultsApart(t *testing.T) {
 	}
 }
 
-func TestWithExtrasRefusesWhatIsNotAnObject(t *testing.T) {
-	if _, err := withExtras(make(chan int), nil); err == nil {
-		t.Error("an unmarshalable result must fail")
+func panics(f func()) (did bool) {
+	defer func() { did = recover() != nil }()
+	f()
+	return false
+}
+
+func TestWithExtrasPanicsOnWhatIsNotAnObject(t *testing.T) {
+	if !panics(func() { withExtras(make(chan int), nil) }) {
+		t.Error("an unmarshalable result must panic")
 	}
-	if _, err := withExtras([]int{1}, nil); err == nil {
-		t.Error("a result that is not an object must fail")
+	if !panics(func() { withExtras([]int{1}, nil) }) {
+		t.Error("a result that is not an object must panic")
 	}
-	out, err := withExtras(map[string]int{"a": 1}, map[string]any{"b": 2})
-	if err != nil || len(out) != 2 {
-		t.Errorf("withExtras = %v, %v", out, err)
+	out := withExtras(map[string]int{"a": 1}, map[string]any{"b": 2})
+	if len(out) != 2 {
+		t.Errorf("withExtras = %v", out)
 	}
 	if jsLen("a\U0001F600") != 3 {
 		t.Error("jsLen counts UTF-16 code units")

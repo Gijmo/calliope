@@ -23,11 +23,7 @@ type idsArgs struct {
 
 func (r *registry) deleteVerbs() {
 	chaos := r.deps.Chaos
-	r.add("delete_note", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a idsArgs
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("delete_note", typed(func(ctx context.Context, a idsArgs) *mcp.CallToolResult {
 		if a.Purge == nil || !*a.Purge {
 			res, err := notes.SuppressNotes(ctx, chaos.Dial, chaos.Scope, notes.SuppressInput{IDs: a.IDs, DryRun: a.DryRun}, hideable)
 			if err != nil {
@@ -68,12 +64,8 @@ func (r *registry) deleteVerbs() {
 			notes.DeleteNotesResult
 		}{"purge", res}
 		return answer(fmt.Sprintf("%s %d note(s), %d not found, %d block(s), %d tag row(s).", verb, t.Deleted, t.NotFound, t.Blocks, t.TagRows), body)
-	})
-	r.add("restore_note", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a idsArgs
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	}))
+	r.add("restore_note", typed(func(ctx context.Context, a idsArgs) *mcp.CallToolResult {
 		res, err := notes.RestoreNotes(ctx, chaos.Dial, chaos.Scope, a.IDs, hideable)
 		if err != nil {
 			return noteFailure(err)
@@ -85,28 +77,21 @@ func (r *registry) deleteVerbs() {
 		}
 		t := res.Totals
 		return answer(fmt.Sprintf("restored %d note(s), %d not suppressed, %d not found.", t.Restored, t.NotSuppressed, t.NotFound), res)
-	})
+	}))
 }
 
 func (r *registry) tagVerbs() {
 	chaos, tags := r.deps.Chaos, r.deps.Tags
-	r.add("list_by_tag", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			Tag               string `json:"tag"`
-			IncludeSuppressed *bool  `json:"include_suppressed"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("list_by_tag", typed(func(ctx context.Context, a struct {
+		Tag               string `json:"tag"`
+		IncludeSuppressed *bool  `json:"include_suppressed"`
+	}) *mcp.CallToolResult {
 		res, err := notes.ListByTag(ctx, chaos.Dial, chaos.Scope, a.Tag, a.IncludeSuppressed != nil && *a.IncludeSuppressed)
 		if err != nil {
 			return failure(err)
 		}
-		if res.NodeIDs == nil {
-			res.NodeIDs = []string{}
-		}
 		return answer(fmt.Sprintf("%d note(s) carry %s.", len(res.NodeIDs), res.Tag), res)
-	})
+	}))
 	r.add("list_tags", func(ctx context.Context, _ json.RawMessage) *mcp.CallToolResult {
 		hidden, err := r.hidden(ctx)
 		if err != nil {
@@ -125,23 +110,19 @@ func (r *registry) tagVerbs() {
 
 func (r *registry) setProperties() {
 	chaos := r.deps.Chaos
-	r.add("set_properties", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			ContainerID string `json:"container_id"`
-			Properties  []struct {
-				Predicate string `json:"predicate"`
-				Values    []struct {
-					Literal *string `json:"literal"`
-					Node    *string `json:"node"`
-				} `json:"values"`
-			} `json:"properties"`
-			Tags        []string `json:"tags"`
-			Frontmatter *string  `json:"frontmatter"`
-			Retract     bool     `json:"retract"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("set_properties", typed(func(ctx context.Context, a struct {
+		ContainerID string `json:"container_id"`
+		Properties  []struct {
+			Predicate string `json:"predicate"`
+			Values    []struct {
+				Literal *string `json:"literal"`
+				Node    *string `json:"node"`
+			} `json:"values"`
+		} `json:"properties"`
+		Tags        []string `json:"tags"`
+		Frontmatter *string  `json:"frontmatter"`
+		Retract     bool     `json:"retract"`
+	}) *mcp.CallToolResult {
 		in := notes.SetPropertiesInput{ContainerID: a.ContainerID, Tags: a.Tags, Frontmatter: a.Frontmatter, Retract: a.Retract}
 		for i, p := range a.Properties {
 			prop := notes.Property{Predicate: p.Predicate, Values: []notes.PropertyValue{}}
@@ -158,5 +139,5 @@ func (r *registry) setProperties() {
 			return noteFailure(err)
 		}
 		return answer(fmt.Sprintf("+%d -%d edge(s), +%d -%d tag(s).", len(res.Added), len(res.Removed), len(res.TagsAdded), len(res.TagsRemoved)), res)
-	})
+	}))
 }

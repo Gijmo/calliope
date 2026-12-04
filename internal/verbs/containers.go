@@ -22,17 +22,13 @@ func tenantOf(t *string) string {
 
 func (r *registry) writeContainer() {
 	facet := r.deps.Containers
-	r.add("write_container", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			Container    string              `json:"container"`
-			Ops          *[]tree.WireOp      `json:"ops"`
-			Slot         *string             `json:"slot"`
-			Replacements *[]tree.Replacement `json:"replacements"`
-			Tenant       *string             `json:"tenant"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("write_container", typed(func(ctx context.Context, a struct {
+		Container    string              `json:"container"`
+		Ops          *[]tree.WireOp      `json:"ops"`
+		Slot         *string             `json:"slot"`
+		Replacements *[]tree.Replacement `json:"replacements"`
+		Tenant       *string             `json:"tenant"`
+	}) *mcp.CallToolResult {
 		graph := tenantOf(a.Tenant)
 		const exactlyOne = "send exactly one of ops or replacements"
 		var result any
@@ -105,47 +101,35 @@ func (r *registry) writeContainer() {
 				}
 			}
 		}
-		body, err := withExtras(result, extra)
-		if err != nil {
-			return failure(err)
-		}
-		return answer(text, body)
-	})
+		return answer(text, withExtras(result, extra))
+	}))
 }
 
 func (r *registry) moveBlocks() {
 	facet := r.deps.Containers
-	r.add("move_blocks", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			From     string   `json:"from"`
-			To       string   `json:"to"`
-			Slots    []string `json:"slots"`
-			Position string   `json:"position"`
-			Tenant   *string  `json:"tenant"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("move_blocks", typed(func(ctx context.Context, a struct {
+		From     string   `json:"from"`
+		To       string   `json:"to"`
+		Slots    []string `json:"slots"`
+		Position string   `json:"position"`
+		Tenant   *string  `json:"tenant"`
+	}) *mcp.CallToolResult {
 		moved, err := tree.MoveBlocks(ctx, facet, tree.MoveArgs{From: a.From, To: a.To, Slots: a.Slots, Position: a.Position}, tenantOf(a.Tenant))
 		if err != nil {
 			return writeFailure(err)
 		}
 		return answer(fmt.Sprintf("moved %d block(s)", len(moved.Moved)), moved)
-	})
+	}))
 }
 
 func (r *registry) readContainer() {
 	facet := r.deps.Containers
-	r.add("read_container", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			Container  string `json:"container"`
-			AsOfTx     *int64 `json:"as_of_tx"`
-			Facts      bool   `json:"facts"`
-			Placements bool   `json:"placements"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("read_container", typed(func(ctx context.Context, a struct {
+		Container  string `json:"container"`
+		AsOfTx     *int64 `json:"as_of_tx"`
+		Facts      bool   `json:"facts"`
+		Placements bool   `json:"placements"`
+	}) *mcp.CallToolResult {
 		token := a.Container
 		if chaosdial.IsStyx(token) {
 			res, err := chaosdial.ResolveStyx(ctx, facet.Dial, []string{token})
@@ -167,23 +151,16 @@ func (r *registry) readContainer() {
 			asOf = fmt.Sprintf(" as of tx %d", *a.AsOfTx)
 		}
 		return answer(fmt.Sprintf("%d block(s)%s", len(res.Blocks), asOf), res)
-	})
+	}))
 }
 
 func (r *registry) readContainers() {
 	facet := r.deps.Containers
-	r.add("read_containers", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			Containers []string `json:"containers"`
-			Texts      *bool    `json:"texts"`
-			Facts      bool     `json:"facts"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
-		if len(a.Containers) < 1 || len(a.Containers) > tree.ReadContainersMax {
-			return refuse("bad_args", fmt.Sprintf("%d containers; one call takes 1 to %d", len(a.Containers), tree.ReadContainersMax))
-		}
+	r.add("read_containers", typed(func(ctx context.Context, a struct {
+		Containers []string `json:"containers"`
+		Texts      *bool    `json:"texts"`
+		Facts      bool     `json:"facts"`
+	}) *mcp.CallToolResult {
 		texts := a.Texts == nil || *a.Texts
 		asked := dedupe(a.Containers)
 		var styx []string
@@ -244,7 +221,7 @@ func (r *registry) readContainers() {
 			}
 		}
 		return answer(fmt.Sprintf("%d container(s), %d missing", len(out.Containers), len(out.Missing)), out)
-	})
+	}))
 }
 
 func dedupe(in []string) []string {
@@ -259,13 +236,9 @@ func dedupe(in []string) []string {
 
 func (r *registry) containerHistory() {
 	facet := r.deps.Containers
-	r.add("container_history", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			Container string `json:"container"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("container_history", typed(func(ctx context.Context, a struct {
+		Container string `json:"container"`
+	}) *mcp.CallToolResult {
 		txs, err := tree.ContainerHistory(ctx, facet, a.Container)
 		if err != nil {
 			return writeFailure(err)
@@ -274,18 +247,14 @@ func (r *registry) containerHistory() {
 			txs = []chaosdial.HistoryEntry{}
 		}
 		return answer(fmt.Sprintf("%d transaction(s)", len(txs)), map[string]any{"transactions": txs, "count": len(txs)})
-	})
+	}))
 }
 
 func (r *registry) blobCensus() {
 	facet := r.deps.Containers
-	r.add("blob_census", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			Execute *bool `json:"execute"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("blob_census", typed(func(ctx context.Context, a struct {
+		Execute *bool `json:"execute"`
+	}) *mcp.CallToolResult {
 		report, err := blobs.RunCensus(ctx, blobs.Deps{GC: facet.GC, Dial: facet.Dial}, blobs.Options{Execute: a.Execute != nil && *a.Execute})
 		if err != nil {
 			return failure(err)
@@ -295,7 +264,7 @@ func (r *registry) blobCensus() {
 			text = fmt.Sprintf("complete: %d held, %d marked, %d reaped, %d dangling", report.Held, len(report.Marked), len(report.Reaped), len(report.Dangling))
 		}
 		return answer(text, report)
-	})
+	}))
 }
 
 func (r *registry) tagSeed() {
@@ -309,17 +278,13 @@ func (r *registry) tagSeed() {
 }
 
 func (r *registry) writingDeltas() {
-	r.add("writing_deltas_ingest", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			Events json.RawMessage `json:"events"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("writing_deltas_ingest", typed(func(ctx context.Context, a struct {
+		Events json.RawMessage `json:"events"`
+	}) *mcp.CallToolResult {
 		res, refused := bus.IngestBatch(ctx, r.deps.Telemetry, a.Events)
 		if refused != nil {
 			return refuse(refused.Code, refused.Detail)
 		}
 		return answer(fmt.Sprintf("accepted %d onto %s", res.Accepted, res.Topic), res)
-	})
+	}))
 }

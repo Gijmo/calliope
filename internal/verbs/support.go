@@ -13,13 +13,16 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// decode reads a call's arguments into v; a call that does not decode is a
-// bad_args refusal.
-func decode(raw json.RawMessage, v any) *mcp.CallToolResult {
-	if err := json.Unmarshal(raw, v); err != nil {
-		return refuse("bad_args", "decoding arguments: "+err.Error())
+// typed is a handler over arguments read into an A; a call that does not
+// decode is a bad_args refusal.
+func typed[A any](h func(ctx context.Context, a A) *mcp.CallToolResult) handler {
+	return func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
+		var a A
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return refuse("bad_args", "decoding arguments: "+err.Error())
+		}
+		return h(ctx, a)
 	}
-	return nil
 }
 
 // hidden is the suppressed notes: none when no notes graph is wired.

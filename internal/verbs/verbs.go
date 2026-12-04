@@ -111,10 +111,7 @@ func (r *registry) add(name string, h handler) {
 	}
 	in := mustRead(inputSchemas, "inputschema/"+name+".schema.json")
 	out := mustRead(outputSchemas, "outputschema/"+name+".schema.json")
-	parsed, err := parseSchema(in)
-	if err != nil {
-		panic(fmt.Sprintf("verbs: %s input schema: %v", name, err))
-	}
+	parsed := mustParse(name, in)
 	notDestructive := def.destructive
 	tool := &mcp.Tool{
 		Name:         name,
@@ -138,6 +135,16 @@ func (r *registry) add(name string, h handler) {
 		}
 		return h(ctx, raw), nil
 	})
+}
+
+// mustParse is the checked form of a verb's input schema; a schema that will
+// not read stops the star at boot.
+func mustParse(name string, raw []byte) *schema {
+	s, err := parseSchema(raw)
+	if err != nil {
+		panic(fmt.Sprintf("verbs: %s input schema: %v", name, err))
+	}
+	return s
 }
 
 func mustRead(fs embed.FS, name string) []byte {

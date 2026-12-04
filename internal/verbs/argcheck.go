@@ -68,14 +68,11 @@ func parseSchema(raw json.RawMessage) (*schema, error) {
 		}
 	}
 	if p, ok := fields["properties"]; ok {
-		names, err := orderedKeys(p)
-		if err != nil {
-			return nil, err
-		}
 		var children map[string]json.RawMessage
 		if err := json.Unmarshal(p, &children); err != nil {
 			return nil, err
 		}
+		names, _ := orderedKeys(p)
 		s.hasProps = true
 		for _, name := range names {
 			child, err := parseSchema(children[name])
@@ -321,14 +318,14 @@ func shapeIssue(path string, s *schema, v any, present bool) string {
 	if len(s.branches) > 0 {
 		return unionIssue(path, s, v, at)
 	}
+	if len(s.enum) > 0 && !slices.Contains(s.enum, v) {
+		return at(enumMessage(s.enum))
+	}
 	if msg := typeIssue(s, v); msg != "" {
 		return at(msg)
 	}
 	if s.hasConst && v != s.constVal {
 		return at(fmt.Sprintf("Invalid input: expected %s", quoteJSON(s.constVal)))
-	}
-	if len(s.enum) > 0 && !slices.Contains(s.enum, v) {
-		return at(enumMessage(s.enum))
 	}
 	switch val := v.(type) {
 	case string:
@@ -344,7 +341,7 @@ func shapeIssue(path string, s *schema, v any, present bool) string {
 }
 
 func unionIssue(path string, s *schema, v any, at func(string) string) string {
-	if obj, ok := v.(map[string]any); ok && discriminated(s) {
+	if obj, isObject := v.(map[string]any); isObject && discriminatorKey(s) != "" {
 		key := discriminatorKey(s)
 		var hits []*schema
 		for _, b := range s.branches {
@@ -369,17 +366,6 @@ func unionIssue(path string, s *schema, v any, at func(string) string) string {
 		last = msg
 	}
 	return last
-}
-
-func discriminated(s *schema) bool {
-	for _, b := range s.branches {
-		for _, p := range b.props {
-			if p.node.hasConst {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func discriminatorKey(s *schema) string {
@@ -408,8 +394,6 @@ func discriminatorWords(s *schema) string {
 
 func expectedName(s *schema) string {
 	switch {
-	case len(s.enum) > 0:
-		return ""
 	case s.valueShape != nil && !s.hasProps:
 		return "record"
 	case len(s.types) == 0:

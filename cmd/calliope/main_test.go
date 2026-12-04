@@ -160,3 +160,14 @@ func mustRequest(t *testing.T, path string) *http.Request {
 	}
 	return req
 }
+
+func TestNewProducerOpensNothingUntilAsked(t *testing.T) {
+	if _, err := newProducer("[bad", "calliope-test"); err == nil {
+		t.Error("a bootstrap that is not an address must refuse")
+	}
+	p, err := newProducer("127.0.0.1:1", "calliope-test")
+	if err != nil {
+		t.Fatalf("a client dials nothing until its first batch: %v", err)
+	}
+	p.Close()
+}

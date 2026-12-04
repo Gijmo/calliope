@@ -95,20 +95,22 @@ func noteFailure(err error) *mcp.CallToolResult {
 // jsLen is the length JavaScript reports for s: UTF-16 code units.
 func jsLen(s string) int { return len(utf16.Encode([]rune(s))) }
 
-// withExtras is v's JSON object with extra keys laid over it.
-func withExtras(v any, extra map[string]any) (map[string]any, error) {
+// withExtras is v's JSON object with extra keys laid over it. v is one of this
+// package's result types, which always marshal to an object: any other v is a
+// verb defect and panics.
+func withExtras(v any, extra map[string]any) map[string]any {
 	raw, err := json.Marshal(v)
 	if err != nil {
-		return nil, fmt.Errorf("marshalling result: %w", err)
+		panic(fmt.Sprintf("verbs: marshalling result: %v", err))
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	out := map[string]any{}
 	if err := dec.Decode(&out); err != nil {
-		return nil, fmt.Errorf("reading result: %w", err)
+		panic(fmt.Sprintf("verbs: reading result: %v", err))
 	}
 	for k, e := range extra {
 		out[k] = e
 	}
-	return out, nil
+	return out
 }

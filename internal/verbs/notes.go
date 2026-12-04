@@ -2,7 +2,6 @@ package verbs
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -14,16 +13,12 @@ import (
 
 func (r *registry) createNote() {
 	chaos := r.deps.Chaos
-	r.add("create_note", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			Title  string   `json:"title"`
-			Parent *string  `json:"parent"`
-			Tags   []string `json:"tags"`
-			Type   *string  `json:"type"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("create_note", typed(func(ctx context.Context, a struct {
+		Title  string   `json:"title"`
+		Parent *string  `json:"parent"`
+		Tags   []string `json:"tags"`
+		Type   *string  `json:"type"`
+	}) *mcp.CallToolResult {
 		var minter notes.Minter
 		if r.deps.Containers != nil && r.deps.Containers.Blobs != nil {
 			minter = r.deps.Containers.Blobs
@@ -38,7 +33,7 @@ func (r *registry) createNote() {
 			state = "created"
 		}
 		return answer(fmt.Sprintf("note %s (%s)", res.NodeID, state), res)
-	})
+	}))
 }
 
 // noteHandle is a note verb's handle: the container id, else the source path,
@@ -76,11 +71,7 @@ type handleArgs struct {
 func (r *registry) exportNote() {
 	chaos := r.deps.Chaos
 	bodies := tree.NewBodies(r.deps.Containers, "")
-	r.add("export_note", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a handleArgs
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("export_note", typed(func(ctx context.Context, a handleArgs) *mcp.CallToolResult {
 		id, path, bad := noteHandle("export_note", a.ContainerID, a.SourcePath)
 		if bad != nil {
 			return bad
@@ -117,7 +108,7 @@ func (r *registry) exportNote() {
 		markdown := notes.WithFrontmatter(text, yaml)
 		return answer(fmt.Sprintf("%d block(s), %d chars.", len(body), jsLen(markdown)),
 			map[string]any{"container_id": node, "markdown": markdown, "block_count": len(body)})
-	})
+	}))
 }
 
 var provenanceKeys = []string{"source_path", "raw_hash", "source_kind", "mtime", "ctime", "title", "schema_type", "file_path", "dissolved_at"}
@@ -125,11 +116,7 @@ var provenanceKeys = []string{"source_path", "raw_hash", "source_kind", "mtime",
 func (r *registry) materialize() {
 	chaos := r.deps.Chaos
 	bodies := tree.NewBodies(r.deps.Containers, "")
-	r.add("materialize_note", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a handleArgs
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("materialize_note", typed(func(ctx context.Context, a handleArgs) *mcp.CallToolResult {
 		id, path, bad := noteHandle("materialize_note", a.ContainerID, a.SourcePath)
 		if bad != nil {
 			return bad
@@ -175,29 +162,25 @@ func (r *registry) materialize() {
 		blocks = append(blocks, body...)
 		out["blocks"], out["tags"], out["provenance"] = blocks, tags, provenance
 		return answer(fmt.Sprintf("%d block(s), %d tag(s).", len(blocks), len(tags)), out)
-	})
+	}))
 }
 
 func (r *registry) dissolve() {
 	chaos := r.deps.Chaos
 	bodies := tree.NewBodies(r.deps.Containers, "")
-	r.add("dissolve_note", func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a struct {
-			SourcePath string `json:"source_path"`
-			Blocks     []struct {
-				Text string `json:"text"`
-			} `json:"blocks"`
-			Title      *string `json:"title"`
-			SourceKind *string `json:"source_kind"`
-			SchemaType *string `json:"schema_type"`
-			FilePath   *string `json:"file_path"`
-			Mtime      *string `json:"mtime"`
-			Ctime      *string `json:"ctime"`
-			RawHash    *string `json:"raw_hash"`
-		}
-		if bad := decode(raw, &a); bad != nil {
-			return bad
-		}
+	r.add("dissolve_note", typed(func(ctx context.Context, a struct {
+		SourcePath string `json:"source_path"`
+		Blocks     []struct {
+			Text string `json:"text"`
+		} `json:"blocks"`
+		Title      *string `json:"title"`
+		SourceKind *string `json:"source_kind"`
+		SchemaType *string `json:"schema_type"`
+		FilePath   *string `json:"file_path"`
+		Mtime      *string `json:"mtime"`
+		Ctime      *string `json:"ctime"`
+		RawHash    *string `json:"raw_hash"`
+	}) *mcp.CallToolResult {
 		blocks := make([]string, len(a.Blocks))
 		for i, b := range a.Blocks {
 			blocks[i] = b.Text
@@ -213,5 +196,5 @@ func (r *registry) dissolve() {
 			r.publishNote(ctx, res.NodeID, "human")
 		}
 		return answer(fmt.Sprintf("Dissolved %s -> note %s (%s).", a.SourcePath, res.NodeID, res.Generation), res)
-	})
+	}))
 }
