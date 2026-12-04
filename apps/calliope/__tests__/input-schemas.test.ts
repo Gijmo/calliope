@@ -84,8 +84,6 @@ const token = (i: number): string => i.toString(16).padStart(64, "f");
 const NOTE = "0".repeat(63) + "2";
 const SLOT = "0".repeat(63) + "3";
 const DEST = "0".repeat(63) + "4";
-const SESSION =
-  "spiffe://notusmi.com/session/00000000-0000-4000-8000-000000000000";
 
 const CASES: Record<string, Case> = {
   search: {

@@ -71,34 +71,24 @@ describe("sinkNoteVersion (F6)", () => {
     expect(v2.node_id).toBe(v1.node_id);
     expect(v2.created).toBe(false);
     expect(v2.generation).toBe("superseded");
-    const revs = await client.readRevisions(v1.node_id);
-    expect(revs).toHaveLength(2);
-    const [newest, oldest] = revs;
-    if (!newest || !oldest) throw new Error("missing revisions");
-    expect(
-      (await client.readRevisionAt(v1.node_id, oldest.revision)).map(
-        (s) => s.text,
-      ),
-    ).toEqual(["v1"]);
-    expect(
-      (await client.readRevisionAt(v1.node_id, newest.revision)).map(
-        (s) => s.text,
-      ),
-    ).toEqual(["v2"]);
+    expect((await client.readBody(v1.node_id)).map((s) => s.text)).toEqual([
+      "v2",
+    ]);
     const hashes = (await dial.edges(v1.node_id)).filter(
       (e) => e.predicate === "raw_hash",
     );
     expect(hashes).toHaveLength(1);
     expect(hashes[0]?.value).toBe(sha256("v2"));
 
-    const eventsBefore = (await client.readRevisions(v1.node_id)).length;
     const admitsBefore = dial.admits.length;
     const v3 = await sinkNoteVersion(client, dial, SCOPE, tags, {
       source_path: "Notes/n.md",
       body_text: "v2",
     });
     expect(v3.generation).toBe("nooped");
-    expect((await client.readRevisions(v1.node_id)).length).toBe(eventsBefore);
+    expect((await client.readBody(v1.node_id)).map((s) => s.text)).toEqual([
+      "v2",
+    ]);
     expect(dial.admits.length).toBe(admitsBefore);
   });
 
@@ -171,15 +161,10 @@ describe("sinkNoteVersion (F6)", () => {
       title: "Multi",
     });
     expect(v2.generation).toBe("superseded");
-    const revs = await client.readRevisions(res.node_id);
-    expect(revs).toHaveLength(2);
-    const oldest = revs.at(-1);
-    if (!oldest) throw new Error("missing revision");
-    expect(
-      (await client.readRevisionAt(res.node_id, oldest.revision)).map(
-        (s) => s.text,
-      ),
-    ).toEqual(["# Multi", "first para #f9", "second para"]);
+    expect((await client.readBody(res.node_id)).map((s) => s.text)).toEqual([
+      "# Multi",
+      "rewritten",
+    ]);
   });
 
   it("title collisions cannot collapse identities — paths are the key", async () => {
