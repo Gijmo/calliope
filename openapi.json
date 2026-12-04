@@ -86,9 +86,9 @@
             "in": "query",
             "name": "container",
             "schema": {
-              "description": "The container node's 64-hex token.",
+              "type": "string",
               "pattern": "^[0-9a-f]{64}$",
-              "type": "string"
+              "description": "The container node's 64-hex token."
             }
           }
         ],
@@ -115,8 +115,8 @@
             "in": "query",
             "name": "node_id",
             "schema": {
-              "description": "The note whose compound reference to mint.",
-              "type": "string"
+              "type": "string",
+              "description": "The note whose compound reference to mint."
             }
           }
         ],
@@ -290,14 +290,6 @@
         "parameters": [
           {
             "in": "query",
-            "name": "repo",
-            "schema": {
-              "description": "Repo filter.",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "file_path",
             "schema": {
               "description": "Vault-relative path filter.",
@@ -309,9 +301,9 @@
             "name": "id",
             "schema": {
               "description": "A single revision id.",
-              "maximum": 9007199254740991,
+              "type": "integer",
               "minimum": -9007199254740991,
-              "type": "integer"
+              "maximum": 9007199254740991
             }
           },
           {
@@ -319,9 +311,9 @@
             "name": "limit",
             "schema": {
               "description": "Row cap (default 50).",
+              "type": "integer",
               "exclusiveMinimum": 0,
-              "maximum": 9007199254740991,
-              "type": "integer"
+              "maximum": 9007199254740991
             }
           }
         ],
@@ -337,7 +329,6 @@
           }
         },
         "x-mcp-match": {},
-        "x-mcp-repo": "query",
         "x-mcp-tool": "file_revisions"
       }
     },
@@ -366,9 +357,9 @@
             "name": "id",
             "schema": {
               "description": "A single revision id.",
-              "maximum": 9007199254740991,
+              "type": "integer",
               "minimum": -9007199254740991,
-              "type": "integer"
+              "maximum": 9007199254740991
             }
           },
           {
@@ -376,9 +367,9 @@
             "name": "limit",
             "schema": {
               "description": "Row cap (default 50).",
+              "type": "integer",
               "exclusiveMinimum": 0,
-              "maximum": 9007199254740991,
-              "type": "integer"
+              "maximum": 9007199254740991
             }
           }
         ],
@@ -413,9 +404,9 @@
             "in": "query",
             "name": "tag",
             "schema": {
-              "description": "The tag (with or without the leading #).",
+              "type": "string",
               "minLength": 1,
-              "type": "string"
+              "description": "The tag (with or without the leading #)."
             }
           }
         ],
@@ -543,18 +534,18 @@
             "name": "as_of_tx",
             "schema": {
               "description": "Read the container as it stood at this transaction.",
+              "type": "integer",
               "exclusiveMinimum": 0,
-              "maximum": 9007199254740991,
-              "type": "integer"
+              "maximum": 9007199254740991
             }
           },
           {
             "in": "query",
             "name": "container",
             "schema": {
-              "description": "The container node's 64-hex token, or its styx address (able-frost-casual, bare or styx://). An address that names no node refuses not_found.",
+              "type": "string",
               "pattern": "^(?:[0-9a-f]{64}|(?:styx:\\/\\/)?[a-z]{3,6}-[a-z]{3,6}-[a-z]{3,6})$",
-              "type": "string"
+              "description": "The container node's 64-hex token, or its styx address (able-frost-casual, bare or styx://). An address that names no node refuses not_found."
             }
           },
           {
@@ -571,7 +562,7 @@
             "name": "placements",
             "schema": {
               "default": false,
-              "description": "Also answer each block's placements: the slots (and their containers) that reference it — the reverse index of ref.",
+              "description": "Also answer each block's placements: the slots (and their containers) that reference it \u2014 the reverse index of ref.",
               "type": "boolean"
             }
           }
@@ -655,10 +646,10 @@
             "in": "query",
             "name": "revision_id",
             "schema": {
-              "description": "The revision whose deltas to read.",
-              "maximum": 9007199254740991,
+              "type": "integer",
               "minimum": -9007199254740991,
-              "type": "integer"
+              "maximum": 9007199254740991,
+              "description": "The revision whose deltas to read."
             }
           }
         ],
@@ -686,18 +677,18 @@
             "name": "k",
             "schema": {
               "description": "Max hits to return (default 20).",
-              "maximum": 100,
+              "type": "integer",
               "minimum": 1,
-              "type": "integer"
+              "maximum": 100
             }
           },
           {
             "in": "query",
             "name": "query",
             "schema": {
-              "description": "The search phrase.",
+              "type": "string",
               "minLength": 1,
-              "type": "string"
+              "description": "The search phrase."
             }
           },
           {
@@ -855,82 +846,84 @@
   },
   "x-mcp-tools": {
     "blob_census": {
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "readOnlyHint": false
-      },
-      "description": "F7 (Git for Ideas): the reachability census with the roles swapped — the blob store asks, each tenant graph reports the blob ids its LOG holds. A census with ANY reporter missing is incomplete and reaps nothing. Mark-and-sweep: a complete census marks the unheld; execute=true reaps only ids a PREVIOUS complete census already marked and that are still unheld (the grace window for saves in flight). Facts naming absent blobs are reported dangling, never fixed. Held is the log, so only never-referenced orphans ever reap.",
+      "name": "blob_census",
+      "title": "The blob census (mark-and-sweep GC)",
+      "description": "F7 (Git for Ideas): the reachability census with the roles swapped \u2014 the blob store asks, each tenant graph reports the blob ids its LOG holds. A census with ANY reporter missing is incomplete and reaps nothing. Mark-and-sweep: a complete census marks the unheld; execute=true reaps only ids a PREVIOUS complete census already marked and that are still unheld (the grace window for saves in flight). Facts naming absent blobs are reported dangling, never fixed. Held is the log, so only never-referenced orphans ever reap.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "execute": {
             "description": "Reap previously-marked, still-unheld blobs.",
             "type": "boolean"
           }
         },
-        "type": "object"
+        "additionalProperties": false
       },
-      "name": "blob_census",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_blob_census/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The blob census report: whether every rostered tenant graph reported, how many blob ids the logs hold, and the ids newly marked, reaped or dangling. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
           "complete": {
             "type": "boolean"
           },
-          "dangling": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "executed": {
-            "type": "boolean"
-          },
-          "held": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "marked": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "reaped": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "reporters": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
-                "count": {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "error": {
-                  "type": "string"
-                },
                 "graph": {
                   "type": "string"
                 },
                 "ok": {
                   "type": "boolean"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "error": {
+                  "type": "string"
                 }
               },
-              "required": [
-                "graph",
-                "ok",
-                "count"
-              ],
-              "type": "object"
-            },
-            "type": "array"
+              "required": ["graph", "ok", "count"],
+              "additionalProperties": {}
+            }
+          },
+          "held": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "dangling": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "marked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reaped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "executed": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -942,117 +935,111 @@
           "reaped",
           "executed"
         ],
-        "title": "calliope_blob_census — the answer",
-        "type": "object"
-      },
-      "title": "The blob census (mark-and-sweep GC)"
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_blob_census/v1",
+        "title": "calliope_blob_census \u2014 the answer",
+        "description": "The blob census report: whether every rostered tenant graph reported, how many blob ids the logs hold, and the ids newly marked, reaped or dangling. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "container_history": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "042 F5 (Git for Ideas): every transaction that touched the container or any slot it EVER held (the door's log closure over tree_member — removed members' edits stay reachable), ascending, with authors and timestamps. No revision table: history IS the graph. Reconstruct any moment with read_container(as_of_tx).",
+      "name": "container_history",
+      "title": "A container's history (the graph's transactions)",
+      "description": "042 F5 (Git for Ideas): every transaction that touched the container or any slot it EVER held (the door's log closure over tree_member \u2014 removed members' edits stay reachable), ascending, with authors and timestamps. No revision table: history IS the graph. Reconstruct any moment with read_container(as_of_tx).",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "container": {
-            "description": "The container node's 64-hex token.",
+            "type": "string",
             "pattern": "^[0-9a-f]{64}$",
-            "type": "string"
+            "description": "The container node's 64-hex token."
           }
         },
-        "required": [
-          "container"
-        ],
-        "type": "object"
+        "required": ["container"],
+        "additionalProperties": false
       },
-      "name": "container_history",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_container_history/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "A container's graph transactions, ascending, with the count. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
-          "count": {
-            "minimum": 0,
-            "type": "integer"
-          },
           "transactions": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
+                "tx": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
                 "at": {
                   "format": "date-time",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
                 },
                 "author": {
                   "type": "string"
                 },
                 "note": {
                   "type": "string"
-                },
-                "tx": {
-                  "type": "integer"
                 }
               },
-              "required": [
-                "tx",
-                "at",
-                "author",
-                "note"
-              ],
-              "type": "object"
-            },
-            "type": "array"
+              "required": ["tx", "at", "author", "note"],
+              "additionalProperties": {}
+            }
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
-        "required": [
-          "transactions",
-          "count"
-        ],
-        "title": "calliope_container_history — the answer",
-        "type": "object"
-      },
-      "title": "A container's history (the graph's transactions)"
+        "required": ["transactions", "count"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_container_history/v1",
+        "title": "calliope_container_history \u2014 the answer",
+        "description": "A container's graph transactions, ascending, with the count. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "copy_reference": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "024/F1: the compound reference for a note — a human-readable wikilink plus the resolvable address, `[[<title>]] (<node id>)`. The title is the node's graph name; the id half is the full node token (the address of record — resolvable by read_body et al.). Unknown node → a not_found refusal.",
+      "name": "copy_reference",
+      "title": "Compound copy-reference",
+      "description": "024/F1: the compound reference for a note \u2014 a human-readable wikilink plus the resolvable address, `[[<title>]] (<node id>)`. The title is the node's graph name; the id half is the full node token (the address of record \u2014 resolvable by read_body et al.). Unknown node \u2192 a not_found refusal.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "node_id": {
-            "description": "The note whose compound reference to mint.",
-            "type": "string"
+            "type": "string",
+            "description": "The note whose compound reference to mint."
           }
         },
-        "required": [
-          "node_id"
-        ],
-        "type": "object"
+        "required": ["node_id"],
+        "additionalProperties": false
       },
-      "name": "copy_reference",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_copy_reference/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The compound reference for a note: the wikilink, the resolvable id and both joined as `[[title]] (id)`. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
-          "address_form": {
-            "enum": [
-              "node",
-              "path"
-            ]
-          },
           "compound": {
+            "type": "string"
+          },
+          "wikilink": {
             "type": "string"
           },
           "id": {
@@ -1061,157 +1048,154 @@
           "title": {
             "type": "string"
           },
-          "wikilink": {
-            "type": "string"
+          "address_form": {
+            "type": "string",
+            "enum": ["node", "path"]
           }
         },
-        "required": [
-          "compound",
-          "wikilink",
-          "id",
-          "title",
-          "address_form"
-        ],
-        "title": "calliope_copy_reference — the answer",
-        "type": "object"
-      },
-      "title": "Compound copy-reference"
+        "required": ["compound", "wikilink", "id", "title", "address_form"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_copy_reference/v1",
+        "title": "calliope_copy_reference \u2014 the answer",
+        "description": "The compound reference for a note: the wikilink, the resolvable id and both joined as `[[title]] (id)`. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "create_note": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": false
-      },
-      "description": "C8: mint a Note-kind identity node on the notes graph through the gated two-admit path (createNode, then hasName/hasType/parent edges), auto-parenting to the invisible 'Notes' root when no parent is named — orphan-safe, idempotent on (Note, title), with heal-on-reuse for interrupted mints. tags[] is accepted and forward-carried (the hasTag write is C9's). Returns {node_id, created}; refusals (bad_args / admit_refused / suppressed_exists — the title belongs to a suppressed note, whose id it names; restore_note brings it back).",
+      "name": "create_note",
+      "title": "Create a note (the note-native mint)",
+      "description": "C8: mint a Note-kind identity node on the notes graph through the gated two-admit path (createNode, then hasName/hasType/parent edges), auto-parenting to the invisible 'Notes' root when no parent is named \u2014 orphan-safe, idempotent on (Note, title), with heal-on-reuse for interrupted mints. tags[] is accepted and forward-carried (the hasTag write is C9's). Returns {node_id, created}; refusals (bad_args / admit_refused / suppressed_exists \u2014 the title belongs to a suppressed note, whose id it names; restore_note brings it back).",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The note's title \u2014 its graph name AND idempotency key."
+          },
           "parent": {
             "description": "Parent node token; omitted, the note parents to the ensured 'Notes' root.",
-            "pattern": "^[0-9a-f]{64}$",
-            "type": "string"
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
           },
           "tags": {
-            "description": "Explicit tags (e.g. folder-derived) — validated here, written as hasTag edges by C9.",
+            "description": "Explicit tags (e.g. folder-derived) \u2014 validated here, written as hasTag edges by C9.",
+            "type": "array",
             "items": {
-              "description": "One tag.",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "title": {
-            "description": "The note's title — its graph name AND idempotency key.",
-            "minLength": 1,
-            "type": "string"
+              "type": "string",
+              "description": "One tag."
+            }
           },
           "type": {
             "default": "Note",
             "description": "The hasType edge; the node kind stays Note.",
-            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
-            "type": "string"
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
           }
         },
-        "required": [
-          "title"
-        ],
-        "type": "object"
+        "required": ["title"],
+        "additionalProperties": false
       },
-      "name": "create_note",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_create_note/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The note's identity and whether this call minted it. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
-          "created": {
-            "type": "boolean"
-          },
           "node_id": {
             "type": "string"
+          },
+          "created": {
+            "type": "boolean"
           }
         },
-        "required": [
-          "node_id",
-          "created"
-        ],
-        "title": "calliope_create_note — the answer",
-        "type": "object"
+        "required": ["node_id", "created"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_create_note/v1",
+        "title": "calliope_create_note \u2014 the answer",
+        "description": "The note's identity and whether this call minted it. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
       },
-      "title": "Create a note (the note-native mint)",
       "x-rob-tier": [
         {
-          "class": "human",
-          "tier": "attributed"
+          "tier": "attributed",
+          "class": "human"
         }
       ]
     },
     "delete_note": {
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "readOnlyHint": false
-      },
+      "name": "delete_note",
+      "title": "Delete notes (suppress; purge on request)",
       "description": "Take Note nodes off every listing. By default (purge=false) a note is SUPPRESSED: it keeps every fact and gains the literal suppressed=true, which hides it from list_by_tag, list_tags, search and look; read_container by its own id still answers, and restore_note undoes it. A note already suppressed answers already_suppressed. purge=true instead retracts every current outbound and inbound fact, each block slot's facts, and the tag-mirror rows; history keeps the retracted facts and blobs are left to the census. dry_run defaults to TRUE and reports what would change. Takes up to 100 ids. In both modes the whole call refuses, writing nothing, on a non-Note, a protected note (archived, or claimed by another star) or a parent of a note outside the call. A purge also refuses (has_placements) a note holding a block that slots outside the call place, unless placements is \"orphan\". A note with no current facts answers not_found.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
+          "ids": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "A Note node token."
+            },
+            "uniqueItems": true,
+            "description": "Note node tokens, each once."
+          },
           "dry_run": {
             "description": "Default true. false writes.",
             "type": "boolean"
           },
-          "ids": {
-            "description": "Note node tokens, each once.",
-            "items": {
-              "description": "A Note node token.",
-              "pattern": "^[0-9a-f]{64}$",
-              "type": "string"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "type": "array",
-            "uniqueItems": true
-          },
-          "placements": {
-            "const": "orphan",
-            "description": "Purge only: a note whose blocks are placed by slots outside the call is purged anyway, those placements left dangling (each keeps its ref). Absent, such a note refuses has_placements.",
-            "type": "string"
-          },
           "purge": {
             "description": "Default false (suppress). true retracts every fact; restore cannot undo it.",
             "type": "boolean"
+          },
+          "placements": {
+            "description": "Purge only: a note whose blocks are placed by slots outside the call is purged anyway, those placements left dangling (each keeps its ref). Absent, such a note refuses has_placements.",
+            "type": "string",
+            "const": "orphan"
           }
         },
-        "required": [
-          "ids"
-        ],
-        "type": "object"
+        "required": ["ids"],
+        "additionalProperties": false
       },
-      "name": "delete_note",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_delete_note/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "What a delete did or, on a dry run, would do. mode says which report this is: suppress (the default) answers per-note suppress statuses and totals {suppressed, already_suppressed, not_found}; purge answers per-note deletion plans and totals {deleted, not_found, edges_out, edges_in, blocks, shared_blocks, blobs_referenced, blobs_deleted, tag_rows}. A purge with placements \"orphan\" may carry orphaned on a note: the placements outside the call left dangling (planned on a dry run). A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["suppress", "purge"]
+          },
           "dry_run": {
             "type": "boolean"
           },
-          "mode": {
-            "enum": [
-              "suppress",
-              "purge"
-            ]
-          },
           "notes": {
+            "type": "array",
             "items": {
               "anyOf": [
                 {
+                  "type": "object",
                   "properties": {
                     "node_id": {
                       "type": "string"
                     },
                     "status": {
+                      "type": "string",
                       "enum": [
                         "would_suppress",
                         "suppressed",
@@ -1220,82 +1204,83 @@
                       ]
                     }
                   },
-                  "required": [
-                    "node_id",
-                    "status"
-                  ],
-                  "type": "object"
+                  "required": ["node_id", "status"],
+                  "additionalProperties": {}
                 },
                 {
+                  "type": "object",
                   "properties": {
-                    "blobs": {
-                      "items": {
-                        "type": "string"
-                      },
-                      "type": "array"
-                    },
-                    "blocks": {
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "edges_in": {
-                      "additionalProperties": {
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "type": "object"
-                    },
-                    "edges_out": {
-                      "additionalProperties": {
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "type": "object"
-                    },
                     "node_id": {
                       "type": "string"
                     },
-                    "orphaned": {
-                      "description": "Placements this call left dangling (each keeps its ref), with the origin they placed. Present only when an origin that had placements was removed or purged with placements \"orphan\".",
+                    "status": {
+                      "type": "string",
+                      "enum": ["would_delete", "deleted", "not_found"]
+                    },
+                    "edges_out": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "edges_in": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "blocks": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "shared_blocks": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "blobs": {
+                      "type": "array",
                       "items": {
+                        "type": "string"
+                      }
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "tx": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "orphaned": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
                         "properties": {
+                          "slot": {
+                            "type": "string"
+                          },
                           "container": {
                             "type": "string"
                           },
                           "origin": {
                             "type": "string"
-                          },
-                          "slot": {
-                            "type": "string"
                           }
                         },
-                        "required": [
-                          "slot",
-                          "origin"
-                        ],
-                        "type": "object"
+                        "required": ["slot", "origin"],
+                        "additionalProperties": {}
                       },
-                      "type": "array"
-                    },
-                    "shared_blocks": {
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "status": {
-                      "enum": [
-                        "would_delete",
-                        "deleted",
-                        "not_found"
-                      ]
-                    },
-                    "tags": {
-                      "items": {
-                        "type": "string"
-                      },
-                      "type": "array"
-                    },
-                    "tx": {
-                      "type": "integer"
+                      "description": "Placements this call left dangling (each keeps its ref), with the origin they placed. Present only when an origin that had placements was removed or purged with placements \"orphan\"."
                     }
                   },
                   "required": [
@@ -1308,121 +1293,138 @@
                     "blobs",
                     "tags"
                   ],
-                  "type": "object"
+                  "additionalProperties": {}
                 }
               ]
-            },
-            "type": "array"
+            }
           },
           "totals": {
+            "type": "object",
             "properties": {
+              "suppressed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
               "already_suppressed": {
+                "type": "integer",
                 "minimum": 0,
-                "type": "integer"
-              },
-              "blobs_deleted": {
-                "const": 0
-              },
-              "blobs_referenced": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "blocks": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "deleted": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "edges_in": {
-                "additionalProperties": {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "object"
-              },
-              "edges_out": {
-                "additionalProperties": {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "object"
+                "maximum": 9007199254740991
               },
               "not_found": {
+                "type": "integer",
                 "minimum": 0,
-                "type": "integer"
+                "maximum": 9007199254740991
+              },
+              "deleted": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "edges_out": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "edges_in": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "blocks": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "shared_blocks": {
+                "type": "integer",
                 "minimum": 0,
-                "type": "integer"
+                "maximum": 9007199254740991
               },
-              "suppressed": {
+              "blobs_referenced": {
+                "type": "integer",
                 "minimum": 0,
-                "type": "integer"
+                "maximum": 9007199254740991
+              },
+              "blobs_deleted": {
+                "type": "number",
+                "const": 0
               },
               "tag_rows": {
+                "type": "integer",
                 "minimum": 0,
-                "type": "integer"
+                "maximum": 9007199254740991
               }
             },
-            "required": [
-              "not_found"
-            ],
-            "type": "object"
+            "required": ["not_found"],
+            "additionalProperties": {}
           },
           "tx": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           }
         },
-        "required": [
-          "mode",
-          "dry_run",
-          "notes",
-          "totals"
-        ],
-        "title": "calliope_delete_note — the answer",
-        "type": "object"
+        "required": ["mode", "dry_run", "notes", "totals"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_delete_note/v1",
+        "title": "calliope_delete_note \u2014 the answer",
+        "description": "What a delete did or, on a dry run, would do. mode says which report this is: suppress (the default) answers per-note suppress statuses and totals {suppressed, already_suppressed, not_found}; purge answers per-note deletion plans and totals {deleted, not_found, edges_out, edges_in, blocks, shared_blocks, blobs_referenced, blobs_deleted, tag_rows}. A purge with placements \"orphan\" may carry orphaned on a note: the placements outside the call left dangling (planned on a dry run). A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
       },
-      "title": "Delete notes (suppress; purge on request)",
       "x-rob-tier": [
         {
-          "class": "human",
-          "tier": "attributed"
+          "tier": "attributed",
+          "class": "human"
         }
       ]
     },
     "dissolve_note": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": false
-      },
-      "description": "F9: per-note promotion, human-chosen (the inversion that retired C6's bulk sweep). Lands the container's blocks as ONE generation on its note (identity = source_path, the F6 key), reconciles the provenance attributes and materialises inline tags as hasTag edges. Identical content is a no-op; changed content is a superseding generation — history keeps the old (last-write-wins under append-only history). Returns { node_id, created, generation }.",
+      "name": "dissolve_note",
+      "title": "Dissolve \u2014 promote one container into the constellation",
+      "description": "F9: per-note promotion, human-chosen (the inversion that retired C6's bulk sweep). Lands the container's blocks as ONE generation on its note (identity = source_path, the F6 key), reconciles the provenance attributes and materialises inline tags as hasTag edges. Identical content is a no-op; changed content is a superseding generation \u2014 history keeps the old (last-write-wins under append-only history). Returns { node_id, created, generation }.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
+          "source_path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The container's local path \u2014 its stable identity."
+          },
           "blocks": {
-            "description": "The container's blocks, in display order.",
+            "type": "array",
             "items": {
-              "additionalProperties": false,
-              "description": "One block.",
+              "type": "object",
               "properties": {
                 "text": {
-                  "description": "The block's prose.",
-                  "type": "string"
+                  "type": "string",
+                  "description": "The block's prose."
                 }
               },
-              "required": [
-                "text"
-              ],
-              "type": "object"
+              "required": ["text"],
+              "additionalProperties": false,
+              "description": "One block."
             },
-            "type": "array"
+            "description": "The container's blocks, in display order."
           },
-          "ctime": {
-            "description": "Local created time.",
+          "title": {
+            "description": "The display title.",
+            "type": "string"
+          },
+          "source_kind": {
+            "description": "Capture-kind provenance (default vault-note).",
+            "type": "string"
+          },
+          "schema_type": {
+            "description": "The note_type provenance (Plan, Note, \u2026) \u2014 the attribute typed queries key on (F10).",
             "type": "string"
           },
           "file_path": {
@@ -1433,74 +1435,55 @@
             "description": "Local modified time.",
             "type": "string"
           },
+          "ctime": {
+            "description": "Local created time.",
+            "type": "string"
+          },
           "raw_hash": {
             "description": "The local file's content hash (default: derived).",
             "type": "string"
-          },
-          "schema_type": {
-            "description": "The note_type provenance (Plan, Note, …) — the attribute typed queries key on (F10).",
-            "type": "string"
-          },
-          "source_kind": {
-            "description": "Capture-kind provenance (default vault-note).",
-            "type": "string"
-          },
-          "source_path": {
-            "description": "The container's local path — its stable identity.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "title": {
-            "description": "The display title.",
-            "type": "string"
           }
         },
-        "required": [
-          "source_path",
-          "blocks"
-        ],
-        "type": "object"
+        "required": ["source_path", "blocks"],
+        "additionalProperties": false
       },
-      "name": "dissolve_note",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_dissolve_note/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "Where a promoted container landed: the note's id, whether this call minted it, and what the body write did (minted, superseded, nooped). A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
+          "node_id": {
+            "type": "string"
+          },
           "created": {
             "type": "boolean"
           },
           "generation": {
-            "enum": [
-              "minted",
-              "superseded",
-              "nooped"
-            ]
-          },
-          "node_id": {
-            "type": "string"
+            "type": "string",
+            "enum": ["minted", "superseded", "nooped"]
           }
         },
-        "required": [
-          "node_id",
-          "created",
-          "generation"
-        ],
-        "title": "calliope_dissolve_note — the answer",
-        "type": "object"
-      },
-      "title": "Dissolve — promote one container into the constellation"
+        "required": ["node_id", "created", "generation"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_dissolve_note/v1",
+        "title": "calliope_dissolve_note \u2014 the answer",
+        "description": "Where a promoted container landed: the note's id, whether this call minted it, and what the body write did (minted, superseded, nooped). A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "export_note": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "F14 (the A5 fork closes): project a container's blocks to clean markdown for git and grep — blocks byte-verbatim, in order, joined with the dialect's block separator. Markdown is an EXPORT here, never the interchange format or the source of truth. Handle: container_id, or source_path (the note's identity name). Returns { container_id, markdown, block_count }; a miss is a not_found refusal.",
+      "name": "export_note",
+      "title": "Export a container to markdown (one-way)",
+      "description": "F14 (the A5 fork closes): project a container's blocks to clean markdown for git and grep \u2014 blocks byte-verbatim, in order, joined with the dialect's block separator. Markdown is an EXPORT here, never the interchange format or the source of truth. Handle: container_id, or source_path (the note's identity name). Returns { container_id, markdown, block_count }; a miss is a not_found refusal.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "container_id": {
             "description": "The note's node id; this or source_path.",
@@ -1511,165 +1494,133 @@
             "type": "string"
           }
         },
-        "type": "object",
-        "x-requiredAnyOf": [
-          [
-            "container_id"
-          ],
-          [
-            "source_path"
-          ]
-        ]
+        "additionalProperties": false,
+        "x-requiredAnyOf": [["container_id"], ["source_path"]]
       },
-      "name": "export_note",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_export_note/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The container projected to markdown: its id, the markdown and the block count. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
-          "block_count": {
-            "minimum": 0,
-            "type": "integer"
-          },
           "container_id": {
             "type": "string"
           },
           "markdown": {
             "type": "string"
+          },
+          "block_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
-        "required": [
-          "container_id",
-          "markdown",
-          "block_count"
-        ],
-        "title": "calliope_export_note — the answer",
-        "type": "object"
-      },
-      "title": "Export a container to markdown (one-way)"
+        "required": ["container_id", "markdown", "block_count"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_export_note/v1",
+        "title": "calliope_export_note \u2014 the answer",
+        "description": "The container projected to markdown: its id, the markdown and the block count. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "file_revisions": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "FROZEN ARCHIVE (F7 scoping): the git-for-ideas record re-homed from phdb — read-only history, never a live write surface: revisions by file_path / repo / id, newest first. Blob shas are pointers into the vault's git repo. Returns { revisions: [...] }.",
+      "name": "file_revisions",
+      "title": "Read the file-revision archive",
+      "description": "FROZEN ARCHIVE (F7 scoping): the git-for-ideas record re-homed from phdb \u2014 read-only history, never a live write surface: revisions by file_path / repo / id, newest first. Blob shas are pointers into the vault's git repo. Returns { revisions: [...] }.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
+          "id": {
+            "description": "A single revision id.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "file_path": {
             "description": "Vault-relative path filter.",
             "type": "string"
           },
-          "id": {
-            "description": "A single revision id.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "limit": {
-            "description": "Row cap (default 50).",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "type": "integer"
-          },
           "repo": {
             "description": "Repo filter.",
             "type": "string"
+          },
+          "limit": {
+            "description": "Row cap (default 50).",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           }
         },
-        "type": "object"
+        "additionalProperties": false
       },
-      "name": "file_revisions",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_file_revisions/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The frozen file-revision archive, newest first, as {revisions}; empty is an empty list. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
           "revisions": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
-                "authorship": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                "id": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 },
-                "captured_at": {
-                  "format": "date-time",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                "schema_type": {
+                  "type": ["string", "null"]
                 },
-                "change_type": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                "repo": {
+                  "type": ["string", "null"]
                 },
                 "commit_sha": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
                 },
                 "file_path": {
                   "type": "string"
                 },
-                "git_blob_sha": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "id": {
-                  "type": "integer"
-                },
-                "parent_blob_sha": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
                 "prior_file_path": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
                 },
-                "repo": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                "change_type": {
+                  "type": ["string", "null"]
                 },
-                "schema_type": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                "authorship": {
+                  "type": ["string", "null"]
                 },
                 "summary": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
+                },
+                "summary_model": {
+                  "type": ["string", "null"]
                 },
                 "summary_generated_at": {
                   "format": "date-time",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
                 },
-                "summary_model": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                "git_blob_sha": {
+                  "type": ["string", "null"]
+                },
+                "parent_blob_sha": {
+                  "type": ["string", "null"]
+                },
+                "captured_at": {
+                  "format": "date-time",
+                  "type": ["string", "null"]
                 }
               },
               "required": [
@@ -1688,135 +1639,136 @@
                 "parent_blob_sha",
                 "captured_at"
               ],
-              "type": "object"
-            },
-            "type": "array"
+              "additionalProperties": {}
+            }
           }
         },
-        "required": [
-          "revisions"
-        ],
-        "title": "calliope_file_revisions — the answer",
-        "type": "object"
-      },
-      "title": "Read the file-revision archive"
+        "required": ["revisions"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_file_revisions/v1",
+        "title": "calliope_file_revisions \u2014 the answer",
+        "description": "The frozen file-revision archive, newest first, as {revisions}; empty is an empty list. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "list_by_tag": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "C9: the server-side tag slice — the notes-graph nodes carrying hasTag == the (lowercase-normalized) tag, over the graph's indexed point lookup, suppressed notes left out unless include_suppressed. Returns {tag, node_ids}.",
+      "name": "list_by_tag",
+      "title": "Notes carrying a tag",
+      "description": "C9: the server-side tag slice \u2014 the notes-graph nodes carrying hasTag == the (lowercase-normalized) tag, over the graph's indexed point lookup, suppressed notes left out unless include_suppressed. Returns {tag, node_ids}.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
+          "tag": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tag (with or without the leading #)."
+          },
           "include_suppressed": {
             "description": "Default false. true also lists suppressed notes (a tag rename must reach them).",
             "type": "boolean"
-          },
-          "tag": {
-            "description": "The tag (with or without the leading #).",
-            "minLength": 1,
-            "type": "string"
           }
         },
-        "required": [
-          "tag"
-        ],
-        "type": "object"
+        "required": ["tag"],
+        "additionalProperties": false
       },
-      "name": "list_by_tag",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_list_by_tag/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The notes carrying a tag: the normalized tag and the node ids. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
+          "tag": {
+            "type": "string"
+          },
           "node_ids": {
+            "type": "array",
             "items": {
               "type": "string"
-            },
-            "type": "array"
-          },
-          "tag": {
-            "type": "string"
+            }
           }
         },
-        "required": [
-          "tag",
-          "node_ids"
-        ],
-        "title": "calliope_list_by_tag — the answer",
-        "type": "object"
-      },
-      "title": "Notes carrying a tag"
+        "required": ["tag", "node_ids"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_list_by_tag/v1",
+        "title": "calliope_list_by_tag \u2014 the answer",
+        "description": "The notes carrying a tag: the normalized tag and the node ids. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "list_tags": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "C9: every tag Calliope has written, with carrier counts — the picker's chip source. Suppressed notes are not counted. Returns {tags: [{tag, count}]}.",
+      "name": "list_tags",
+      "title": "The distinct tag set",
+      "description": "C9: every tag Calliope has written, with carrier counts \u2014 the picker's chip source. Suppressed notes are not counted. Returns {tags: [{tag, count}]}.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {},
-        "type": "object"
+        "additionalProperties": false
       },
-      "name": "list_tags",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_list_tags/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "Every tag Calliope has written with its carrier count. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
           "tags": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
-                "count": {
-                  "minimum": 0,
-                  "type": "integer"
-                },
                 "tag": {
                   "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
                 }
               },
-              "required": [
-                "tag",
-                "count"
-              ],
-              "type": "object"
-            },
-            "type": "array"
+              "required": ["tag", "count"],
+              "additionalProperties": {}
+            }
           }
         },
-        "required": [
-          "tags"
-        ],
-        "title": "calliope_list_tags — the answer",
-        "type": "object"
-      },
-      "title": "The distinct tag set"
+        "required": ["tags"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_list_tags/v1",
+        "title": "calliope_list_tags \u2014 the answer",
+        "description": "Every tag Calliope has written with its carrier count. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "look": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "028/F5: the attention pointer — the current focus Rob's editor last emitted (a capture-time-resolved block pointer), with an honest drift verdict against the live block: none / drifted (current_text included) / gone. No focus yet answers { focus: null }, not an error. Reading never mutates.",
+      "name": "look",
+      "title": "Read the focus register",
+      "description": "028/F5: the attention pointer \u2014 the current focus Rob's editor last emitted (a capture-time-resolved block pointer), with an honest drift verdict against the live block: none / drifted (current_text included) / gone. No focus yet answers { focus: null }, not an error. Reading never mutates.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {},
-        "type": "object"
+        "additionalProperties": false
       },
-      "name": "look",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_look/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The attention pointer: the current focus with its drift verdict (null when none has arrived) and every pin, each with its own verdict. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
           "focus": {
             "anyOf": [
@@ -1824,42 +1776,37 @@
                 "type": "null"
               },
               {
+                "type": "object",
                 "properties": {
-                  "current_text": {
-                    "type": "string"
-                  },
-                  "drift": {
-                    "enum": [
-                      "none",
-                      "drifted",
-                      "gone"
-                    ]
-                  },
                   "pointer": {
+                    "type": "object",
                     "properties": {
                       "kind": {
+                        "type": "string",
                         "const": "body"
                       },
                       "node": {
                         "type": "string"
                       },
-                      "offsetFrom": {
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "offsetTo": {
-                        "minimum": 0,
-                        "type": "integer"
-                      },
                       "section": {
                         "type": "string"
+                      },
+                      "offsetFrom": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "offsetTo": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
                       },
                       "text": {
                         "type": "string"
                       },
                       "ts": {
-                        "format": "date-time",
-                        "type": "string"
+                        "type": "string",
+                        "format": "date-time"
                       }
                     },
                     "required": [
@@ -1871,63 +1818,59 @@
                       "text",
                       "ts"
                     ],
-                    "type": "object"
+                    "additionalProperties": {}
                   },
                   "received_at": {
-                    "format": "date-time",
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "drift": {
+                    "type": "string",
+                    "enum": ["none", "drifted", "gone"]
+                  },
+                  "current_text": {
                     "type": "string"
                   }
                 },
-                "required": [
-                  "pointer",
-                  "received_at",
-                  "drift"
-                ],
-                "type": "object"
+                "required": ["pointer", "received_at", "drift"],
+                "additionalProperties": {}
               }
             ]
           },
           "pins": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
-                "current_text": {
-                  "type": "string"
-                },
-                "drift": {
-                  "enum": [
-                    "none",
-                    "drifted",
-                    "gone"
-                  ]
-                },
-                "pin_id": {
-                  "type": "string"
-                },
                 "pointer": {
+                  "type": "object",
                   "properties": {
                     "kind": {
+                      "type": "string",
                       "const": "body"
                     },
                     "node": {
                       "type": "string"
                     },
-                    "offsetFrom": {
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "offsetTo": {
-                      "minimum": 0,
-                      "type": "integer"
-                    },
                     "section": {
                       "type": "string"
+                    },
+                    "offsetFrom": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "offsetTo": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     },
                     "text": {
                       "type": "string"
                     },
                     "ts": {
-                      "format": "date-time",
-                      "type": "string"
+                      "type": "string",
+                      "format": "date-time"
                     }
                   },
                   "required": [
@@ -1939,43 +1882,42 @@
                     "text",
                     "ts"
                   ],
-                  "type": "object"
+                  "additionalProperties": {}
                 },
                 "received_at": {
-                  "format": "date-time",
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "drift": {
+                  "type": "string",
+                  "enum": ["none", "drifted", "gone"]
+                },
+                "current_text": {
+                  "type": "string"
+                },
+                "pin_id": {
                   "type": "string"
                 }
               },
-              "required": [
-                "pointer",
-                "received_at",
-                "drift",
-                "pin_id"
-              ],
-              "type": "object"
-            },
-            "type": "array"
+              "required": ["pointer", "received_at", "drift", "pin_id"],
+              "additionalProperties": {}
+            }
           }
         },
-        "required": [
-          "focus",
-          "pins"
-        ],
-        "title": "calliope_look — the answer",
-        "type": "object"
-      },
-      "title": "Read the focus register"
+        "required": ["focus", "pins"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_look/v1",
+        "title": "calliope_look \u2014 the answer",
+        "description": "The attention pointer: the current focus with its drift verdict (null when none has arrived) and every pin, each with its own verdict. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "materialize_note": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "F9: the inverse of Dissolve — one read serving everything the local window needs to write the file: the blocks in order, the tags, and the provenance attributes. Handle: container_id, or source_path (the note's identity name). A miss is a not_found refusal.",
+      "name": "materialize_note",
+      "title": "Materialize \u2014 land a remote container locally",
+      "description": "F9: the inverse of Dissolve \u2014 one read serving everything the local window needs to write the file: the blocks in order, the tags, and the provenance attributes. Handle: container_id, or source_path (the note's identity name). A miss is a not_found refusal.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "container_id": {
             "description": "The note's node id; this or source_path.",
@@ -1986,119 +1928,112 @@
             "type": "string"
           }
         },
-        "type": "object",
-        "x-requiredAnyOf": [
-          [
-            "container_id"
-          ],
-          [
-            "source_path"
-          ]
-        ]
+        "additionalProperties": false,
+        "x-requiredAnyOf": [["container_id"], ["source_path"]]
       },
-      "name": "materialize_note",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_materialize_note/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "Everything the local window needs to write the file: the blocks in order, the tags and the provenance attributes, plus the verbatim frontmatter when one was set. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
-          "blocks": {
-            "items": {
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "orderKey": {
-                  "type": "string"
-                },
-                "text": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "text",
-                "orderKey"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
           "container_id": {
             "type": "string"
           },
           "frontmatter": {
             "type": "string"
           },
-          "provenance": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object"
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "orderKey": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "text", "orderKey"],
+              "additionalProperties": {}
+            }
           },
           "tags": {
+            "type": "array",
             "items": {
               "type": "string"
-            },
-            "type": "array"
+            }
+          },
+          "provenance": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         },
-        "required": [
-          "container_id",
-          "blocks",
-          "tags",
-          "provenance"
-        ],
-        "title": "calliope_materialize_note — the answer",
-        "type": "object"
-      },
-      "title": "Materialize — land a remote container locally"
+        "required": ["container_id", "blocks", "tags", "provenance"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_materialize_note/v1",
+        "title": "calliope_materialize_note \u2014 the answer",
+        "description": "Everything the local window needs to write the file: the blocks in order, the tags and the provenance attributes, plus the verbatim frontmatter when one was set. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "move_blocks": {
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "readOnlyHint": false
-      },
+      "name": "move_blocks",
+      "title": "Move blocks between containers (one graph transaction)",
       "description": "Move block slots from one container to another of the SAME tenant in ONE graph transaction. The slots keep their token, blob and facts; they land contiguous, in their original relative order, at position (end by default, start, or after a slot already in `to`). Every slot must be a member of `from` now, else the whole batch refuses (not_found); a changed source, destination or position refuses conflict. container_history reaches a moved slot from both containers.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "from": {
-            "description": "The source container's 64-hex token.",
+            "type": "string",
             "pattern": "^[0-9a-f]{64}$",
-            "type": "string"
+            "description": "The source container's 64-hex token."
           },
-          "position": {
-            "anyOf": [
-              {
-                "enum": [
-                  "end",
-                  "start"
-                ],
-                "type": "string"
-              },
-              {
-                "pattern": "^[0-9a-f]{64}$",
-                "type": "string"
-              }
-            ],
-            "description": "Default \"end\". \"start\", or a 64-hex slot token in `to` to land after.",
-            "type": "string"
+          "to": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The destination container's 64-hex token."
           },
           "slots": {
-            "description": "The slot tokens to move (members of from).",
-            "items": {
-              "description": "A member slot's 64-hex token.",
-              "pattern": "^[0-9a-f]{64}$",
-              "type": "string"
-            },
             "minItems": 1,
-            "type": "array"
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "A member slot's 64-hex token."
+            },
+            "description": "The slot tokens to move (members of from)."
+          },
+          "position": {
+            "description": "Default \"end\". \"start\", or a 64-hex slot token in `to` to land after.",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["end", "start"]
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            ],
+            "type": "string"
           },
           "tenant": {
             "description": "Default: notes.",
+            "type": "string",
             "enum": [
               "notes",
               "documents",
@@ -2106,85 +2041,77 @@
               "governance",
               "issues",
               "threads"
-            ],
-            "type": "string"
-          },
-          "to": {
-            "description": "The destination container's 64-hex token.",
-            "pattern": "^[0-9a-f]{64}$",
-            "type": "string"
+            ]
           }
         },
-        "required": [
-          "from",
-          "to",
-          "slots"
-        ],
-        "type": "object"
+        "required": ["from", "to", "slots"],
+        "additionalProperties": false
       },
-      "name": "move_blocks",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_move_blocks/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The slots moved, in their new order with the fractional keys they now hold, and the graph transaction. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
+          "tx": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "moved": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
-                "position": {
+                "slot": {
                   "type": "string"
                 },
-                "slot": {
+                "position": {
                   "type": "string"
                 }
               },
-              "required": [
-                "slot",
-                "position"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "tx": {
-            "type": "integer"
+              "required": ["slot", "position"],
+              "additionalProperties": {}
+            }
           }
         },
-        "required": [
-          "moved"
-        ],
-        "title": "calliope_move_blocks — the answer",
-        "type": "object"
+        "required": ["moved"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_move_blocks/v1",
+        "title": "calliope_move_blocks \u2014 the answer",
+        "description": "The slots moved, in their new order with the fractional keys they now hold, and the graph transaction. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
       },
-      "title": "Move blocks between containers (one graph transaction)",
       "x-rob-tier": [
         {
-          "class": "human",
-          "tier": "attributed"
+          "tier": "attributed",
+          "class": "human"
         }
       ]
     },
     "read_container": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "042 F5 (Git for Ideas): resolve a container's tree and fetch its prose in ONE batched blob lookup — blocks in position order. as_of_tx reads the container as it stood at that transaction (members since removed included). A tree fact naming an absent blob surfaces as dangling (text null) — reported, never fabricated. A placement block (one that references another slot) carries ref {slot, container} and reads its origin's blobId and text, as of the same transaction; an orphaned placement is dangling with ref kept.",
+      "name": "read_container",
+      "title": "Read a container (ordered blocks, optionally as-of)",
+      "description": "042 F5 (Git for Ideas): resolve a container's tree and fetch its prose in ONE batched blob lookup \u2014 blocks in position order. as_of_tx reads the container as it stood at that transaction (members since removed included). A tree fact naming an absent blob surfaces as dangling (text null) \u2014 reported, never fabricated. A placement block (one that references another slot) carries ref {slot, container} and reads its origin's blobId and text, as of the same transaction; an orphaned placement is dangling with ref kept.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
+          "container": {
+            "type": "string",
+            "pattern": "^(?:[0-9a-f]{64}|(?:styx:\\/\\/)?[a-z]{3,6}-[a-z]{3,6}-[a-z]{3,6})$",
+            "description": "The container node's 64-hex token, or its styx address (able-frost-casual, bare or styx://). An address that names no node refuses not_found."
+          },
           "as_of_tx": {
             "description": "Read the container as it stood at this transaction.",
+            "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "type": "integer"
-          },
-          "container": {
-            "description": "The container node's 64-hex token, or its styx address (able-frost-casual, bare or styx://). An address that names no node refuses not_found.",
-            "pattern": "^(?:[0-9a-f]{64}|(?:styx:\\/\\/)?[a-z]{3,6}-[a-z]{3,6}-[a-z]{3,6})$",
-            "type": "string"
+            "maximum": 9007199254740991
           },
           "facts": {
             "default": false,
@@ -2193,242 +2120,229 @@
           },
           "placements": {
             "default": false,
-            "description": "Also answer each block's placements: the slots (and their containers) that reference it — the reverse index of ref.",
+            "description": "Also answer each block's placements: the slots (and their containers) that reference it \u2014 the reverse index of ref.",
             "type": "boolean"
           }
         },
-        "required": [
-          "container"
-        ],
-        "type": "object"
+        "required": ["container"],
+        "additionalProperties": false
       },
-      "name": "read_container",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_read_container/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "A container's blocks in position order; a block whose prose is absent is dangling with null text. asOfTx echoes an as-of read. A placement block also carries ref {slot, container}; a placements read adds placements to each block; an orphaned placement reads dangling with ref kept. An unknown container answers an empty block list. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
-          "asOfTx": {
-            "type": "integer"
-          },
           "blocks": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
+                "slot": {
+                  "type": "string"
+                },
+                "position": {
+                  "type": "string"
+                },
                 "blobId": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
+                },
+                "text": {
+                  "type": ["string", "null"]
                 },
                 "dangling": {
                   "type": "boolean"
                 },
                 "facts": {
-                  "description": "The slot's facts (only on a facts read); form says whether each is a node token or a literal placeholder.",
+                  "type": "array",
                   "items": {
+                    "type": "object",
                     "properties": {
-                      "form": {
-                        "enum": [
-                          "node",
-                          "literal"
-                        ],
-                        "type": "string"
-                      },
                       "predicate": {
                         "type": "string"
+                      },
+                      "form": {
+                        "type": "string",
+                        "enum": ["node", "literal"]
                       },
                       "value": {
                         "type": "string"
                       }
                     },
-                    "required": [
-                      "predicate",
-                      "form",
-                      "value"
-                    ],
-                    "type": "object"
+                    "required": ["predicate", "form", "value"],
+                    "additionalProperties": {}
                   },
-                  "type": "array"
-                },
-                "placements": {
-                  "description": "Present only on a placements read: the slots placing this one (empty on an ordinary block).",
-                  "items": {
-                    "properties": {
-                      "container": {
-                        "description": "Absent when no container holds the placement.",
-                        "type": "string"
-                      },
-                      "slot": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "slot"
-                    ],
-                    "type": "object"
-                  },
-                  "type": "array"
-                },
-                "position": {
-                  "type": "string"
+                  "description": "The slot's facts (only on a facts read); form says whether each is a node token or a literal placeholder."
                 },
                 "ref": {
-                  "description": "Present only on a placement (a slot that places another slot): the origin slot it resolves through, and the container holding that origin. container is present on current reads only, never on an as_of_tx read. blobId and text are the origin's; an orphaned placement keeps its ref and reads dangling. Absent on every blob slot.",
+                  "type": "object",
                   "properties": {
-                    "container": {
+                    "slot": {
                       "type": "string"
                     },
-                    "slot": {
+                    "container": {
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "slot"
-                  ],
-                  "type": "object"
+                  "required": ["slot"],
+                  "additionalProperties": {},
+                  "description": "Present only on a placement (a slot that places another slot): the origin slot it resolves through, and the container holding that origin. container is present on current reads only, never on an as_of_tx read. blobId and text are the origin's; an orphaned placement keeps its ref and reads dangling. Absent on every blob slot."
                 },
-                "slot": {
-                  "type": "string"
-                },
-                "text": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                "placements": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "slot": {
+                        "type": "string"
+                      },
+                      "container": {
+                        "type": "string",
+                        "description": "Absent when no container holds the placement."
+                      }
+                    },
+                    "required": ["slot"],
+                    "additionalProperties": {}
+                  },
+                  "description": "Present only on a placements read: the slots placing this one (empty on an ordinary block)."
                 }
               },
-              "required": [
-                "slot",
-                "position",
-                "blobId",
-                "text",
-                "dangling"
-              ],
-              "type": "object"
-            },
-            "type": "array"
+              "required": ["slot", "position", "blobId", "text", "dangling"],
+              "additionalProperties": {}
+            }
+          },
+          "asOfTx": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           }
         },
-        "required": [
-          "blocks"
-        ],
-        "title": "calliope_read_container — the answer",
-        "type": "object"
-      },
-      "title": "Read a container (ordered blocks, optionally as-of)"
+        "required": ["blocks"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_read_container/v1",
+        "title": "calliope_read_container \u2014 the answer",
+        "description": "A container's blocks in position order; a block whose prose is absent is dangling with null text. asOfTx echoes an as-of read. A placement block also carries ref {slot, container}; a placements read adds placements to each block; an orphaned placement reads dangling with ref kept. An unknown container answers an empty block list. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "read_containers": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "Batch read_container at HEAD: up to 500 containers in one tree query and ONE blob lookup — never N calls. Each container answers its revision (sha256 over the ordered slot:blobId pairs plus the frontmatter), its frontmatter (or null) and its blocks in position order, dangling surfaced exactly as read_container does. texts=false skips the blob fetch and answers text null. An id with no tree and no frontmatter is listed in missing. Fewer than 1 or more than 500 ids is refused as bad_args; a repeated id is read once.",
+      "name": "read_containers",
+      "title": "Read many containers at once (ordered blocks, batched)",
+      "description": "Batch read_container at HEAD: up to 500 containers in one tree query and ONE blob lookup \u2014 never N calls. Each container answers its revision (sha256 over the ordered slot:blobId pairs plus the frontmatter), its frontmatter (or null) and its blocks in position order, dangling surfaced exactly as read_container does. texts=false skips the blob fetch and answers text null. An id with no tree and no frontmatter is listed in missing. Fewer than 1 or more than 500 ids is refused as bad_args; a repeated id is read once.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "containers": {
-            "description": "Container tokens or styx addresses (1 to 500). Each answer echoes the ref as sent; an address naming no node is listed in missing.",
-            "items": {
-              "description": "A container node's 64-hex token, or its styx address (bare or styx://).",
-              "pattern": "^(?:[0-9a-f]{64}|(?:styx:\\/\\/)?[a-z]{3,6}-[a-z]{3,6}-[a-z]{3,6})$",
-              "type": "string"
-            },
-            "maxItems": 500,
             "minItems": 1,
-            "type": "array"
-          },
-          "facts": {
-            "default": false,
-            "description": "Also answer each block's slot facts, each with its form (node or literal).",
-            "type": "boolean"
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{64}|(?:styx:\\/\\/)?[a-z]{3,6}-[a-z]{3,6}-[a-z]{3,6})$",
+              "description": "A container node's 64-hex token, or its styx address (bare or styx://)."
+            },
+            "description": "Container tokens or styx addresses (1 to 500). Each answer echoes the ref as sent; an address naming no node is listed in missing."
           },
           "texts": {
             "default": true,
             "description": "Fetch each block's prose; false answers text null.",
             "type": "boolean"
+          },
+          "facts": {
+            "default": false,
+            "description": "Also answer each block's slot facts, each with its form (node or literal).",
+            "type": "boolean"
           }
         },
-        "required": [
-          "containers"
-        ],
-        "type": "object"
+        "required": ["containers"],
+        "additionalProperties": false
       },
-      "name": "read_containers",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_read_containers/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "Each requested container (once) with its revision, frontmatter and ordered blocks; a block whose prose is absent, or whose text was not asked for, has null text (dangling is only a fact of the graph). missing lists ids with no tree and no frontmatter. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
           "containers": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
+                "container": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "string"
+                },
+                "frontmatter": {
+                  "type": ["string", "null"]
+                },
                 "blocks": {
+                  "type": "array",
                   "items": {
+                    "type": "object",
                     "properties": {
+                      "slot": {
+                        "type": "string"
+                      },
+                      "position": {
+                        "type": "string"
+                      },
                       "blobId": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": ["string", "null"]
+                      },
+                      "text": {
+                        "type": ["string", "null"]
                       },
                       "dangling": {
                         "type": "boolean"
                       },
                       "facts": {
-                        "description": "The slot's facts (only on a facts read); form says whether each is a node token or a literal placeholder.",
+                        "type": "array",
                         "items": {
+                          "type": "object",
                           "properties": {
-                            "form": {
-                              "enum": [
-                                "node",
-                                "literal"
-                              ],
-                              "type": "string"
-                            },
                             "predicate": {
                               "type": "string"
+                            },
+                            "form": {
+                              "type": "string",
+                              "enum": ["node", "literal"]
                             },
                             "value": {
                               "type": "string"
                             }
                           },
-                          "required": [
-                            "predicate",
-                            "form",
-                            "value"
-                          ],
-                          "type": "object"
+                          "required": ["predicate", "form", "value"],
+                          "additionalProperties": {}
                         },
-                        "type": "array"
-                      },
-                      "position": {
-                        "type": "string"
+                        "description": "The slot's facts (only on a facts read); form says whether each is a node token or a literal placeholder."
                       },
                       "ref": {
-                        "description": "Present only on a placement (a slot that places another slot): the origin slot it resolves through and the container holding that origin. blobId is the origin's; an orphaned placement keeps its ref and reads dangling. Absent on every blob slot.",
+                        "type": "object",
                         "properties": {
-                          "container": {
+                          "slot": {
                             "type": "string"
                           },
-                          "slot": {
+                          "container": {
                             "type": "string"
                           }
                         },
-                        "required": [
-                          "slot"
-                        ],
-                        "type": "object"
-                      },
-                      "slot": {
-                        "type": "string"
-                      },
-                      "text": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "required": ["slot"],
+                        "additionalProperties": {},
+                        "description": "Present only on a placement (a slot that places another slot): the origin slot it resolves through and the container holding that origin. blobId is the origin's; an orphaned placement keeps its ref and reads dangling. Absent on every blob slot."
                       }
                     },
                     "required": [
@@ -2438,208 +2352,178 @@
                       "text",
                       "dangling"
                     ],
-                    "type": "object"
-                  },
-                  "type": "array"
-                },
-                "container": {
-                  "type": "string"
-                },
-                "frontmatter": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "revision": {
-                  "type": "string"
+                    "additionalProperties": {}
+                  }
                 }
               },
-              "required": [
-                "container",
-                "revision",
-                "frontmatter",
-                "blocks"
-              ],
-              "type": "object"
-            },
-            "type": "array"
+              "required": ["container", "revision", "frontmatter", "blocks"],
+              "additionalProperties": {}
+            }
           },
           "missing": {
+            "type": "array",
             "items": {
               "type": "string"
-            },
-            "type": "array"
+            }
           }
         },
-        "required": [
-          "containers",
-          "missing"
-        ],
-        "title": "calliope_read_containers — the answer",
-        "type": "object"
-      },
-      "title": "Read many containers at once (ordered blocks, batched)"
+        "required": ["containers", "missing"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_read_containers/v1",
+        "title": "calliope_read_containers \u2014 the answer",
+        "description": "Each requested container (once) with its revision, frontmatter and ordered blocks; a block whose prose is absent, or whose text was not asked for, has null text (dangling is only a fact of the graph). missing lists ids with no tree and no frontmatter. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "restore_note": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": false
-      },
+      "name": "restore_note",
+      "title": "Restore suppressed notes",
       "description": "Undo delete_note's default suppress: retract each note's suppressed=true marker and nothing else, so the note returns to every listing with its edges as they were. A note that was never suppressed answers not_suppressed. A PURGED note cannot be restored here (its facts were retracted; history keeps them, read_container(as_of_tx) still reads it) and answers not_found. Takes up to 100 ids; a non-Note or a protected note refuses the call, writing nothing.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "ids": {
-            "description": "Note node tokens, each once.",
-            "items": {
-              "description": "A Note node token.",
-              "pattern": "^[0-9a-f]{64}$",
-              "type": "string"
-            },
-            "maxItems": 100,
             "minItems": 1,
+            "maxItems": 100,
             "type": "array",
-            "uniqueItems": true
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "A Note node token."
+            },
+            "uniqueItems": true,
+            "description": "Note node tokens, each once."
           }
         },
-        "required": [
-          "ids"
-        ],
-        "type": "object"
+        "required": ["ids"],
+        "additionalProperties": false
       },
-      "name": "restore_note",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_restore_note/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "What a restore did per note and in total. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
           "notes": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
                 "node_id": {
                   "type": "string"
                 },
                 "status": {
-                  "enum": [
-                    "restored",
-                    "not_suppressed",
-                    "not_found"
-                  ]
+                  "type": "string",
+                  "enum": ["restored", "not_suppressed", "not_found"]
                 }
               },
-              "required": [
-                "node_id",
-                "status"
-              ],
-              "type": "object"
-            },
-            "type": "array"
+              "required": ["node_id", "status"],
+              "additionalProperties": {}
+            }
           },
           "totals": {
+            "type": "object",
             "properties": {
-              "not_found": {
+              "restored": {
+                "type": "integer",
                 "minimum": 0,
-                "type": "integer"
+                "maximum": 9007199254740991
               },
               "not_suppressed": {
+                "type": "integer",
                 "minimum": 0,
-                "type": "integer"
+                "maximum": 9007199254740991
               },
-              "restored": {
+              "not_found": {
+                "type": "integer",
                 "minimum": 0,
-                "type": "integer"
+                "maximum": 9007199254740991
               }
             },
-            "required": [
-              "restored",
-              "not_suppressed",
-              "not_found"
-            ],
-            "type": "object"
+            "required": ["restored", "not_suppressed", "not_found"],
+            "additionalProperties": {}
           },
           "tx": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           }
         },
-        "required": [
-          "notes",
-          "totals"
-        ],
-        "title": "calliope_restore_note — the answer",
-        "type": "object"
+        "required": ["notes", "totals"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_restore_note/v1",
+        "title": "calliope_restore_note \u2014 the answer",
+        "description": "What a restore did per note and in total. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
       },
-      "title": "Restore suppressed notes",
       "x-rob-tier": [
         {
-          "class": "human",
-          "tier": "attributed"
+          "tier": "attributed",
+          "class": "human"
         }
       ]
     },
     "revision_deltas": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "FROZEN ARCHIVE (F7 scoping): the frontmatter/link evolution record for one revision — denormalized (subject, predicate, object) labels, in stored order. Returns { deltas: [...] }.",
+      "name": "revision_deltas",
+      "title": "Read a revision's triple deltas",
+      "description": "FROZEN ARCHIVE (F7 scoping): the frontmatter/link evolution record for one revision \u2014 denormalized (subject, predicate, object) labels, in stored order. Returns { deltas: [...] }.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "revision_id": {
-            "description": "The revision whose deltas to read.",
-            "maximum": 9007199254740991,
+            "type": "integer",
             "minimum": -9007199254740991,
-            "type": "integer"
+            "maximum": 9007199254740991,
+            "description": "The revision whose deltas to read."
           }
         },
-        "required": [
-          "revision_id"
-        ],
-        "type": "object"
+        "required": ["revision_id"],
+        "additionalProperties": false
       },
-      "name": "revision_deltas",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_revision_deltas/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The frontmatter and link evolution of one revision as {deltas}, in stored order. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
           "deltas": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
                 "id": {
-                  "type": "integer"
-                },
-                "object": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "op": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "predicate": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 },
                 "revision_id": {
-                  "type": "integer"
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "op": {
+                  "type": ["string", "null"]
                 },
                 "subject": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
+                },
+                "predicate": {
+                  "type": ["string", "null"]
+                },
+                "object": {
+                  "type": ["string", "null"]
                 }
               },
               "required": [
@@ -2650,236 +2534,221 @@
                 "predicate",
                 "object"
               ],
-              "type": "object"
-            },
-            "type": "array"
+              "additionalProperties": {}
+            }
           }
         },
-        "required": [
-          "deltas"
-        ],
-        "title": "calliope_revision_deltas — the answer",
-        "type": "object"
-      },
-      "title": "Read a revision's triple deltas"
+        "required": ["deltas"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_revision_deltas/v1",
+        "title": "calliope_revision_deltas \u2014 the answer",
+        "description": "The frontmatter and link evolution of one revision as {deltas}, in stored order. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "search": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
-      "description": "Findability F2: search(query, scope) — ranked hits with snippets over the backend's corpus, RRF-fused across the available arms (full-text, semantic, remote). Returns { hits: [{ id, snippet, score, arms }], armsQueried, armsDark } — a dark arm is NAMED, never hidden; no arms queried + arms dark means the backend has no search provider (or no index yet), distinct from zero matches.",
+      "name": "search",
+      "title": "Search bodies",
+      "description": "Findability F2: search(query, scope) \u2014 ranked hits with snippets over the backend's corpus, RRF-fused across the available arms (full-text, semantic, remote). Returns { hits: [{ id, snippet, score, arms }], armsQueried, armsDark } \u2014 a dark arm is NAMED, never hidden; no arms queried + arms dark means the backend has no search provider (or no index yet), distinct from zero matches.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
-          "k": {
-            "description": "Max hits to return (default 20).",
-            "maximum": 100,
-            "minimum": 1,
-            "type": "integer"
-          },
           "query": {
-            "description": "The search phrase.",
+            "type": "string",
             "minLength": 1,
-            "type": "string"
+            "description": "The search phrase."
           },
           "scope": {
             "description": "Root-relative subtree prefix to restrict to; absent = everything.",
             "type": "string"
+          },
+          "k": {
+            "description": "Max hits to return (default 20).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
           }
         },
-        "required": [
-          "query"
-        ],
-        "type": "object"
+        "required": ["query"],
+        "additionalProperties": false
       },
-      "name": "search",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_search/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "Ranked hits with snippets, fused across the arms that answered; a dark arm is named in armsDark, never hidden. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
-          "armsDark": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "armsQueried": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "hits": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
-                "arms": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
                 "id": {
+                  "type": "string"
+                },
+                "snippet": {
                   "type": "string"
                 },
                 "score": {
                   "type": "number"
                 },
-                "snippet": {
-                  "type": "string"
+                "arms": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
-              "required": [
-                "id",
-                "snippet",
-                "score",
-                "arms"
-              ],
-              "type": "object"
-            },
-            "type": "array"
+              "required": ["id", "snippet", "score", "arms"],
+              "additionalProperties": {}
+            }
+          },
+          "armsQueried": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "armsDark": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
-        "required": [
-          "hits",
-          "armsQueried",
-          "armsDark"
-        ],
-        "title": "calliope_search — the answer",
-        "type": "object"
-      },
-      "title": "Search bodies"
+        "required": ["hits", "armsQueried", "armsDark"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_search/v1",
+        "title": "calliope_search \u2014 the answer",
+        "description": "Ranked hits with snippets, fused across the arms that answered; a dark arm is named in armsDark, never hidden. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "set_properties": {
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "readOnlyHint": false
-      },
-      "description": "Land a note's frontmatter on the graph: each named predicate's values become exactly the given set (literals, or node tokens for resolved wikilinks); unnamed predicates are untouched. tags[] ride the C9 explicit tag path; frontmatter is the source YAML, kept verbatim as one literal so export_note can reproduce it. retract:true removes exactly the named values (the revert form). Idempotent — a re-run is a read. Returns {node_id, added, removed, tags_added, tags_removed, tags_skipped, tx?}; refusals are not_a_note / bad_args / admit_refused. Works on any node of kind Note whatever its hasType (Note, Law, Governance, ...); tags[] only land for hasType=Note and are otherwise reported in tags_skipped.",
+      "name": "set_properties",
+      "title": "Set a note's properties (frontmatter as edges)",
+      "description": "Land a note's frontmatter on the graph: each named predicate's values become exactly the given set (literals, or node tokens for resolved wikilinks); unnamed predicates are untouched. tags[] ride the C9 explicit tag path; frontmatter is the source YAML, kept verbatim as one literal so export_note can reproduce it. retract:true removes exactly the named values (the revert form). Idempotent \u2014 a re-run is a read. Returns {node_id, added, removed, tags_added, tags_removed, tags_skipped, tx?}; refusals are not_a_note / bad_args / admit_refused. Works on any node of kind Note whatever its hasType (Note, Law, Governance, ...); tags[] only land for hasType=Note and are otherwise reported in tags_skipped.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "container_id": {
-            "description": "The note's node token.",
+            "type": "string",
             "pattern": "^[0-9a-f]{64}$",
-            "type": "string"
-          },
-          "frontmatter": {
-            "description": "The source YAML (between the fences), verbatim.",
-            "type": "string"
+            "description": "The note's node token."
           },
           "properties": {
-            "description": "predicate → values; a node value is a 64-hex token.",
+            "description": "predicate \u2192 values; a node value is a 64-hex token.",
+            "type": "array",
             "items": {
-              "additionalProperties": false,
-              "description": "One predicate and its values.",
+              "type": "object",
               "properties": {
                 "predicate": {
-                  "description": "The predicate (frontmatter key).",
+                  "type": "string",
                   "minLength": 1,
-                  "type": "string"
+                  "description": "The predicate (frontmatter key)."
                 },
                 "values": {
-                  "description": "The predicate's whole value set.",
+                  "type": "array",
                   "items": {
-                    "additionalProperties": false,
+                    "x-requiredOneOfKeys": [["literal"], ["node"]],
                     "description": "One value: {literal} or {node}.",
+                    "type": "object",
                     "properties": {
                       "literal": {
                         "description": "A literal value; this or node.",
                         "type": "string"
                       },
                       "node": {
-                        "description": "A node token (a resolved wikilink); this or literal.",
+                        "type": "string",
                         "pattern": "^[0-9a-f]{64}$",
-                        "type": "string"
+                        "description": "A node token (a resolved wikilink); this or literal."
                       }
                     },
-                    "type": "object",
-                    "x-requiredOneOfKeys": [
-                      [
-                        "literal"
-                      ],
-                      [
-                        "node"
-                      ]
-                    ]
+                    "additionalProperties": false
                   },
-                  "type": "array"
+                  "description": "The predicate's whole value set."
                 }
               },
-              "required": [
-                "predicate",
-                "values"
-              ],
-              "type": "object"
-            },
-            "type": "array"
+              "required": ["predicate", "values"],
+              "additionalProperties": false,
+              "description": "One predicate and its values."
+            }
+          },
+          "tags": {
+            "description": "Explicit tags.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "One tag."
+            }
+          },
+          "frontmatter": {
+            "description": "The source YAML (between the fences), verbatim.",
+            "type": "string"
           },
           "retract": {
             "description": "Remove exactly the named values instead of setting.",
             "type": "boolean"
-          },
-          "tags": {
-            "description": "Explicit tags.",
-            "items": {
-              "description": "One tag.",
-              "type": "string"
-            },
-            "type": "array"
           }
         },
-        "required": [
-          "container_id"
-        ],
-        "type": "object"
+        "required": ["container_id"],
+        "additionalProperties": false
       },
-      "name": "set_properties",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_set_properties/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The edges and tags a frontmatter landing asserted or retracted. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
-          "added": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "node_id": {
             "type": "string"
           },
-          "removed": {
+          "added": {
+            "type": "array",
             "items": {
               "type": "string"
-            },
-            "type": "array"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "tags_added": {
+            "type": "array",
             "items": {
               "type": "string"
-            },
-            "type": "array"
+            }
           },
           "tags_removed": {
+            "type": "array",
             "items": {
               "type": "string"
-            },
-            "type": "array"
+            }
           },
           "tags_skipped": {
+            "type": "array",
             "items": {
               "type": "string"
-            },
-            "type": "array"
+            }
           },
           "tx": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -2890,366 +2759,329 @@
           "tags_removed",
           "tags_skipped"
         ],
-        "title": "calliope_set_properties — the answer",
-        "type": "object"
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_set_properties/v1",
+        "title": "calliope_set_properties \u2014 the answer",
+        "description": "The edges and tags a frontmatter landing asserted or retracted. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
       },
-      "title": "Set a note's properties (frontmatter as edges)",
       "x-rob-tier": [
         {
-          "class": "human",
-          "tier": "attributed"
+          "tier": "attributed",
+          "class": "human"
         }
       ]
     },
     "tag_seed_read": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "readOnlyHint": true
-      },
+      "name": "tag_seed_read",
+      "title": "aglaia's tag-style seed",
       "description": "The tag_styles list (tag=hue:icon) a browser merges under the user's own setting, read per call from AGLAIA_TAG_SEED. No seed configured refuses not_found: render tags uncoloured.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {},
-        "type": "object"
+        "additionalProperties": false
       },
-      "name": "tag_seed_read",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_tag_seed_read/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "aglaia's tag-style seed. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
           "tag_styles": {
-            "minLength": 1,
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           }
         },
-        "required": [
-          "tag_styles"
-        ],
-        "title": "calliope_tag_seed_read — the answer",
-        "type": "object"
-      },
-      "title": "aglaia's tag-style seed"
+        "required": ["tag_styles"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_tag_seed_read/v1",
+        "title": "calliope_tag_seed_read \u2014 the answer",
+        "description": "aglaia's tag-style seed. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "unpin": {
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "readOnlyHint": false
-      },
+      "name": "unpin",
+      "title": "Remove one pin",
       "description": "029/F6: clear one deliberate pin by its pin_id (as answered in look's pins[]). The conversational 'clear pin 2'. Unknown id answers a not_found refusal; live focus is untouched.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "pin_id": {
-            "description": "The pin to remove.",
+            "type": "string",
             "minLength": 1,
-            "type": "string"
+            "description": "The pin to remove."
           }
         },
-        "required": [
-          "pin_id"
-        ],
-        "type": "object"
+        "required": ["pin_id"],
+        "additionalProperties": false
       },
-      "name": "unpin",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_unpin/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The pin that was cleared. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
+          "removed": {
+            "type": "boolean",
+            "const": true
+          },
           "pin_id": {
             "type": "string"
-          },
-          "removed": {
-            "const": true
           }
         },
-        "required": [
-          "removed",
-          "pin_id"
-        ],
-        "title": "calliope_unpin — the answer",
-        "type": "object"
-      },
-      "title": "Remove one pin"
+        "required": ["removed", "pin_id"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_unpin/v1",
+        "title": "calliope_unpin \u2014 the answer",
+        "description": "The pin that was cleared. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     },
     "write_container": {
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "readOnlyHint": false
-      },
+      "name": "write_container",
+      "title": "Write a container (one graph transaction)",
       "description": "Save a container as ONE graph transaction. Send EITHER ops (add/update/reorder/remove; identical content nets out) OR replacements (literal, case-sensitive find/replace applied server-side in order, optionally to one slot; any expected_count miss refuses the whole batch as count_mismatch, nothing written). Returns noop, the tx and, for replacements, the counts.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
-        "dependentRequired": {
-          "slot": [
-            "replacements"
-          ]
-        },
+        "type": "object",
         "properties": {
           "container": {
-            "description": "The container node's 64-hex token.",
+            "type": "string",
             "pattern": "^[0-9a-f]{64}$",
-            "type": "string"
+            "description": "The container node's 64-hex token."
           },
           "ops": {
             "description": "The op batch, in apply order; this or replacements.",
+            "minItems": 1,
+            "type": "array",
             "items": {
-              "description": "One op: add, update, reorder or remove.",
               "oneOf": [
                 {
-                  "additionalProperties": false,
+                  "type": "object",
                   "properties": {
-                    "facts": {
-                      "description": "Facts written on the slot in the SAME batch. On update only contentHash (replaced), quotes, links and authored (added) are allowed.",
-                      "items": {
-                        "additionalProperties": false,
-                        "description": "One fact on the slot: node or literal, not both.",
-                        "properties": {
-                          "dtype": {
-                            "description": "writtenAt only: instant (default) or wallclock; checked server-side.",
-                            "type": "string"
-                          },
-                          "literal": {
-                            "description": "A literal — the placeholder where the node does not exist yet (a persona name, session uuid, URL, ...). contentHash: optional sha256 hex of the text, checked server-side.",
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "node": {
-                            "description": "An existing node's 64-hex token.",
-                            "pattern": "^[0-9a-f]{64}$",
-                            "type": "string"
-                          },
-                          "predicate": {
-                            "description": "Closed set (authoredBy, writtenIn, fromCheckpoint, quotes, links, writtenAt, authorKind, contentHash, signedAs, inSeat, authored, legacyId, spanFrom, spanTo, turnsDigest), checked server-side: anything else refuses bad_args. Node-valued (authoredBy, writtenIn, fromCheckpoint, quotes, links, authored) take node OR literal (quotes: a JSON-object string with session_uuid, seq, ts, sha is checked); writtenAt (instant), authorKind, signedAs, inSeat, legacyId (digits), contentHash take a literal. quotes, links and authored repeat; a read answers them sorted by value, not in write order (put an ordinal in the literal to keep one).",
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "predicate"
-                        ],
-                        "type": "object"
-                      },
-                      "minItems": 1,
-                      "type": "array"
-                    },
                     "op": {
+                      "type": "string",
                       "const": "add",
-                      "description": "Add a block: send text (a new blob) OR ref (a placement of an existing block), exactly one.",
-                      "type": "string"
-                    },
-                    "position": {
-                      "description": "Fractional order key (bytewise order; client-minted).",
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "ref": {
-                      "description": "Place an existing block instead of new text: the origin slot's 64-hex token. Reads resolve through it; an edit through the placement rewrites the origin, so every placement changes. The origin must hold content (not_found otherwise; a placement is refused bad_args: no chains). Cross-tenant refuses cross_tenant_placement (placement-policy.ts). No facts.",
-                      "pattern": "^[0-9a-f]{64}$",
-                      "type": "string"
+                      "description": "Add a block: send text (a new blob) OR ref (a placement of an existing block), exactly one."
                     },
                     "text": {
                       "description": "The new block's prose.",
                       "type": "string"
-                    }
-                  },
-                  "required": [
-                    "op",
-                    "position"
-                  ],
-                  "type": "object",
-                  "x-requiredOneOf": [
-                    [
-                      "text"
-                    ],
-                    [
-                      "ref"
-                    ]
-                  ]
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
+                    },
+                    "ref": {
+                      "description": "Place an existing block instead of new text: the origin slot's 64-hex token. Reads resolve through it; an edit through the placement rewrites the origin, so every placement changes. The origin must hold content (not_found otherwise; a placement is refused bad_args: no chains). Cross-tenant refuses cross_tenant_placement (placement-policy.ts). No facts.",
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "position": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Fractional order key (bytewise order; client-minted)."
+                    },
                     "facts": {
                       "description": "Facts written on the slot in the SAME batch. On update only contentHash (replaced), quotes, links and authored (added) are allowed.",
+                      "minItems": 1,
+                      "type": "array",
                       "items": {
-                        "additionalProperties": false,
-                        "description": "One fact on the slot: node or literal, not both.",
+                        "type": "object",
                         "properties": {
-                          "dtype": {
-                            "description": "writtenAt only: instant (default) or wallclock; checked server-side.",
-                            "type": "string"
-                          },
-                          "literal": {
-                            "description": "A literal — the placeholder where the node does not exist yet (a persona name, session uuid, URL, ...). contentHash: optional sha256 hex of the text, checked server-side.",
-                            "minLength": 1,
-                            "type": "string"
+                          "predicate": {
+                            "type": "string",
+                            "description": "Closed set (authoredBy, writtenIn, fromCheckpoint, quotes, links, writtenAt, authorKind, contentHash, signedAs, inSeat, authored, legacyId, spanFrom, spanTo, turnsDigest), checked server-side: anything else refuses bad_args. Node-valued (authoredBy, writtenIn, fromCheckpoint, quotes, links, authored) take node OR literal (quotes: a JSON-object string with session_uuid, seq, ts, sha is checked); writtenAt (instant), authorKind, signedAs, inSeat, legacyId (digits), contentHash take a literal. quotes, links and authored repeat; a read answers them sorted by value, not in write order (put an ordinal in the literal to keep one)."
                           },
                           "node": {
                             "description": "An existing node's 64-hex token.",
-                            "pattern": "^[0-9a-f]{64}$",
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
                           },
-                          "predicate": {
-                            "description": "Closed set (authoredBy, writtenIn, fromCheckpoint, quotes, links, writtenAt, authorKind, contentHash, signedAs, inSeat, authored, legacyId, spanFrom, spanTo, turnsDigest), checked server-side: anything else refuses bad_args. Node-valued (authoredBy, writtenIn, fromCheckpoint, quotes, links, authored) take node OR literal (quotes: a JSON-object string with session_uuid, seq, ts, sha is checked); writtenAt (instant), authorKind, signedAs, inSeat, legacyId (digits), contentHash take a literal. quotes, links and authored repeat; a read answers them sorted by value, not in write order (put an ordinal in the literal to keep one).",
+                          "literal": {
+                            "description": "A literal \u2014 the placeholder where the node does not exist yet (a persona name, session uuid, URL, ...). contentHash: optional sha256 hex of the text, checked server-side.",
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "dtype": {
+                            "description": "writtenAt only: instant (default) or wallclock; checked server-side.",
                             "type": "string"
                           }
                         },
-                        "required": [
-                          "predicate"
-                        ],
-                        "type": "object"
-                      },
-                      "minItems": 1,
-                      "type": "array"
+                        "required": ["predicate"],
+                        "additionalProperties": false,
+                        "description": "One fact on the slot: node or literal, not both."
+                      }
+                    }
+                  },
+                  "required": ["op", "position"],
+                  "additionalProperties": false,
+                  "x-requiredOneOf": [["text"], ["ref"]]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "update",
+                      "description": "Rewrite a block's prose. On a placement it rewrites the origin (oldBlobId is the origin's, as read)."
+                    },
+                    "slot": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$",
+                      "description": "The block slot's 64-hex token."
                     },
                     "oldBlobId": {
-                      "description": "The blob the slot holds now (compare-before-write).",
+                      "type": "string",
                       "minLength": 1,
-                      "type": "string"
-                    },
-                    "op": {
-                      "const": "update",
-                      "description": "Rewrite a block's prose. On a placement it rewrites the origin (oldBlobId is the origin's, as read).",
-                      "type": "string"
-                    },
-                    "slot": {
-                      "description": "The block slot's 64-hex token.",
-                      "pattern": "^[0-9a-f]{64}$",
-                      "type": "string"
+                      "description": "The blob the slot holds now (compare-before-write)."
                     },
                     "text": {
-                      "description": "The block's new prose.",
-                      "type": "string"
+                      "type": "string",
+                      "description": "The block's new prose."
+                    },
+                    "facts": {
+                      "description": "Facts written on the slot in the SAME batch. On update only contentHash (replaced), quotes, links and authored (added) are allowed.",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "predicate": {
+                            "type": "string",
+                            "description": "Closed set (authoredBy, writtenIn, fromCheckpoint, quotes, links, writtenAt, authorKind, contentHash, signedAs, inSeat, authored, legacyId, spanFrom, spanTo, turnsDigest), checked server-side: anything else refuses bad_args. Node-valued (authoredBy, writtenIn, fromCheckpoint, quotes, links, authored) take node OR literal (quotes: a JSON-object string with session_uuid, seq, ts, sha is checked); writtenAt (instant), authorKind, signedAs, inSeat, legacyId (digits), contentHash take a literal. quotes, links and authored repeat; a read answers them sorted by value, not in write order (put an ordinal in the literal to keep one)."
+                          },
+                          "node": {
+                            "description": "An existing node's 64-hex token.",
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "literal": {
+                            "description": "A literal \u2014 the placeholder where the node does not exist yet (a persona name, session uuid, URL, ...). contentHash: optional sha256 hex of the text, checked server-side.",
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "dtype": {
+                            "description": "writtenAt only: instant (default) or wallclock; checked server-side.",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["predicate"],
+                        "additionalProperties": false,
+                        "description": "One fact on the slot: node or literal, not both."
+                      }
                     }
                   },
-                  "required": [
-                    "op",
-                    "slot",
-                    "oldBlobId",
-                    "text"
-                  ],
-                  "type": "object"
+                  "required": ["op", "slot", "oldBlobId", "text"],
+                  "additionalProperties": false
                 },
                 {
-                  "additionalProperties": false,
+                  "type": "object",
                   "properties": {
-                    "oldPosition": {
-                      "description": "The slot's position now (compare-before-write).",
-                      "minLength": 1,
-                      "type": "string"
-                    },
                     "op": {
+                      "type": "string",
                       "const": "reorder",
-                      "description": "Move a block.",
-                      "type": "string"
-                    },
-                    "position": {
-                      "description": "The new fractional order key.",
-                      "minLength": 1,
-                      "type": "string"
+                      "description": "Move a block."
                     },
                     "slot": {
-                      "description": "The block slot's 64-hex token.",
+                      "type": "string",
                       "pattern": "^[0-9a-f]{64}$",
-                      "type": "string"
+                      "description": "The block slot's 64-hex token."
+                    },
+                    "oldPosition": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The slot's position now (compare-before-write)."
+                    },
+                    "position": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The new fractional order key."
                     }
                   },
-                  "required": [
-                    "op",
-                    "slot",
-                    "oldPosition",
-                    "position"
-                  ],
-                  "type": "object"
+                  "required": ["op", "slot", "oldPosition", "position"],
+                  "additionalProperties": false
                 },
                 {
-                  "additionalProperties": false,
+                  "type": "object",
                   "properties": {
-                    "blobId": {
-                      "description": "The blob the slot holds now (a placement: its origin's, as read; \"\" for a dangling placement).",
-                      "type": "string"
-                    },
                     "op": {
+                      "type": "string",
                       "const": "remove",
-                      "description": "Remove a block. On a placement only the placement goes; an origin that still has placements refuses has_placements unless placements is \"orphan\".",
-                      "type": "string"
+                      "description": "Remove a block. On a placement only the placement goes; an origin that still has placements refuses has_placements unless placements is \"orphan\"."
+                    },
+                    "slot": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$",
+                      "description": "The block slot's 64-hex token."
+                    },
+                    "position": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The slot's position now."
+                    },
+                    "blobId": {
+                      "type": "string",
+                      "description": "The blob the slot holds now (a placement: its origin's, as read; \"\" for a dangling placement)."
                     },
                     "placements": {
-                      "const": "orphan",
                       "description": "Removing an origin with placements: leave them dangling (each keeps its ref and reads dangling).",
-                      "type": "string"
-                    },
-                    "position": {
-                      "description": "The slot's position now.",
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "slot": {
-                      "description": "The block slot's 64-hex token.",
-                      "pattern": "^[0-9a-f]{64}$",
-                      "type": "string"
+                      "type": "string",
+                      "const": "orphan"
                     }
                   },
-                  "required": [
-                    "op",
-                    "slot",
-                    "position",
-                    "blobId"
-                  ],
-                  "type": "object"
+                  "required": ["op", "slot", "position", "blobId"],
+                  "additionalProperties": false
                 }
               ],
-              "type": "object"
-            },
-            "minItems": 1,
-            "type": "array"
-          },
-          "replacements": {
-            "description": "Find/replace pairs, applied in order; this or ops.",
-            "items": {
-              "additionalProperties": false,
-              "description": "One find/replace.",
-              "properties": {
-                "expected_count": {
-                  "description": "How many matches must exist, or none is written.",
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "find": {
-                  "description": "The literal text to find (case-sensitive).",
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "replace": {
-                  "description": "Its replacement.",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "find",
-                "replace",
-                "expected_count"
-              ],
-              "type": "object"
-            },
-            "minItems": 1,
-            "type": "array"
+              "type": "object",
+              "description": "One op: add, update, reorder or remove."
+            }
           },
           "slot": {
             "description": "With replacements: patch this block only.",
-            "pattern": "^[0-9a-f]{64}$",
-            "type": "string"
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "replacements": {
+            "description": "Find/replace pairs, applied in order; this or ops.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "find": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The literal text to find (case-sensitive)."
+                },
+                "replace": {
+                  "type": "string",
+                  "description": "Its replacement."
+                },
+                "expected_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "How many matches must exist, or none is written."
+                }
+              },
+              "required": ["find", "replace", "expected_count"],
+              "additionalProperties": false,
+              "description": "One find/replace."
+            }
           },
           "tenant": {
             "description": "Default: notes.",
+            "type": "string",
             "enum": [
               "notes",
               "documents",
@@ -3257,167 +3089,169 @@
               "governance",
               "issues",
               "threads"
-            ],
-            "type": "string"
+            ]
           }
         },
-        "required": [
-          "container"
-        ],
-        "type": "object",
-        "x-requiredOneOf": [
-          [
-            "ops"
-          ],
-          [
-            "replacements"
-          ]
-        ]
+        "required": ["container"],
+        "additionalProperties": false,
+        "x-requiredOneOf": [["ops"], ["replacements"]],
+        "dependentRequired": {
+          "slot": ["replacements"]
+        }
       },
-      "name": "write_container",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_write_container/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "One container save. noop says nothing was written. An ops save also answers applied, minted and blobIds; a replacements save answers container, counts and slots_changed; an ops save may add routed (edits sent to the origin of a placement) and orphaned (placements left dangling by removing their origin); a notes-tenant save adds the inline-tag outcome (tags, or tags_error when the reconcile failed). A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
-          "applied": {
-            "items": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": "array"
+          "noop": {
+            "type": "boolean"
           },
-          "blobIds": {
+          "tx": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "applied": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "minted": {
+            "type": "object",
+            "properties": {},
             "additionalProperties": {
               "type": "string"
-            },
-            "type": "object"
+            }
+          },
+          "blobIds": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {
+              "type": "string"
+            }
           },
           "container": {
             "type": "string"
           },
           "counts": {
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
                 "expected": {
+                  "type": "integer",
                   "minimum": 0,
-                  "type": "integer"
+                  "maximum": 9007199254740991
                 },
                 "found": {
+                  "type": "integer",
                   "minimum": 0,
-                  "type": "integer"
+                  "maximum": 9007199254740991
                 }
               },
-              "required": [
-                "expected",
-                "found"
-              ],
-              "type": "object"
-            },
-            "type": "array"
+              "required": ["expected", "found"],
+              "additionalProperties": {}
+            }
           },
-          "minted": {
+          "slots_changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "object",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["added", "removed"],
+            "additionalProperties": {}
+          },
+          "tags_error": {
+            "type": "string"
+          },
+          "routed": {
+            "type": "object",
+            "properties": {},
             "additionalProperties": {
               "type": "string"
             },
-            "type": "object"
-          },
-          "noop": {
-            "type": "boolean"
+            "description": "op index to the origin slot an edit through a placement rewrote. Present only when a save routed an edit."
           },
           "orphaned": {
-            "description": "Placements this call left dangling (each keeps its ref), with the origin they placed. Present only when an origin that had placements was removed or purged with placements \"orphan\".",
+            "type": "array",
             "items": {
+              "type": "object",
               "properties": {
+                "slot": {
+                  "type": "string"
+                },
                 "container": {
                   "type": "string"
                 },
                 "origin": {
                   "type": "string"
-                },
-                "slot": {
-                  "type": "string"
                 }
               },
-              "required": [
-                "slot",
-                "origin"
-              ],
-              "type": "object"
+              "required": ["slot", "origin"],
+              "additionalProperties": {}
             },
-            "type": "array"
-          },
-          "routed": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "op index to the origin slot an edit through a placement rewrote. Present only when a save routed an edit.",
-            "type": "object"
-          },
-          "slots_changed": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "tags": {
-            "properties": {
-              "added": {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "removed": {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              }
-            },
-            "required": [
-              "added",
-              "removed"
-            ],
-            "type": "object"
-          },
-          "tags_error": {
-            "type": "string"
-          },
-          "tx": {
-            "type": "integer"
+            "description": "Placements this call left dangling (each keeps its ref), with the origin they placed. Present only when an origin that had placements was removed or purged with placements \"orphan\"."
           }
         },
-        "required": [
-          "noop"
-        ],
-        "title": "calliope_write_container — the answer",
-        "type": "object"
+        "required": ["noop"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_write_container/v1",
+        "title": "calliope_write_container \u2014 the answer",
+        "description": "One container save. noop says nothing was written. An ops save also answers applied, minted and blobIds; a replacements save answers container, counts and slots_changed; an ops save may add routed (edits sent to the origin of a placement) and orphaned (placements left dangling by removing their origin); a notes-tenant save adds the inline-tag outcome (tags, or tags_error when the reconcile failed). A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
       },
-      "title": "Write a container (one graph transaction)",
       "x-rob-tier": [
         {
-          "class": "human",
-          "tier": "attributed"
+          "tier": "attributed",
+          "class": "human"
         }
       ]
     },
     "writing_deltas_ingest": {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "readOnlyHint": false
-      },
+      "name": "writing_deltas_ingest",
+      "title": "Ingest a batch of writing-delta events",
       "description": "Produces each event onto aglaia.writing.deltas.v1, all or nothing, in one broker call. bad_args (malformed, or an event breaks the topic's contract): DROP the batch, it will never be accepted. backend_unavailable (the broker did not take it): KEEP the batch and replay it.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
+        "type": "object",
         "properties": {
           "events": {
-            "description": "The batch, 1 to 500 events.",
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
             "items": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
               "additionalProperties": {
-                "description": "One field of the event, as theia minted it.",
                 "type": [
                   "string",
                   "number",
@@ -3426,46 +3260,44 @@
                   "object",
                   "array",
                   "null"
-                ]
+                ],
+                "description": "One field of the event, as theia minted it."
               },
-              "description": "One writing-delta event (eventId, nodeId, ts, type, v required by the topic's contract).",
-              "propertyNames": {
-                "type": "string"
-              },
-              "type": "object"
+              "description": "One writing-delta event (eventId, nodeId, ts, type, v required by the topic's contract)."
             },
-            "maxItems": 500,
-            "minItems": 1,
-            "type": "array"
+            "description": "The batch, 1 to 500 events."
           }
         },
-        "required": [
-          "events"
-        ],
-        "type": "object"
+        "required": ["events"],
+        "additionalProperties": false
       },
-      "name": "writing_deltas_ingest",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
       "outputSchema": {
-        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_writing_deltas_ingest/v1",
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The batch the broker took, one message per event. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
         "properties": {
           "accepted": {
+            "type": "integer",
             "minimum": 1,
-            "type": "integer"
+            "maximum": 9007199254740991
           },
           "topic": {
             "type": "string"
           }
         },
-        "required": [
-          "accepted",
-          "topic"
-        ],
-        "title": "calliope_writing_deltas_ingest — the answer",
-        "type": "object"
-      },
-      "title": "Ingest a batch of writing-delta events"
+        "required": ["accepted", "topic"],
+        "additionalProperties": {},
+        "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_writing_deltas_ingest/v1",
+        "title": "calliope_writing_deltas_ingest \u2014 the answer",
+        "description": "The batch the broker took, one message per event. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+      }
     }
   },
   "x-personal-history": true

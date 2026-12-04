@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -455,15 +454,24 @@ func responseDiff(want *tapeResponse, got observed) []string {
 		headers[k] = v
 	}
 	expected := map[string]any{"status": float64(want.Status), "content_type": want.ContentType, "headers": headers, "body": body}
-	if names != nil {
+	var extra []string
+	switch {
+	case names != nil:
 		expected["body"] = got.Body
+		extra = metricsDiff(names, got.Body)
+	case isOpenAPIFile(want.Body):
+		expected["body"] = got.Body
+		extra = openapiDiff(body, got.Body, nil)
 	}
 	actual := map[string]any{"status": float64(got.Status), "content_type": got.ContentType, "headers": got.Headers, "body": got.Body}
-	out := diff(expected, actual, "response")
-	if names != nil {
-		out = append(out, metricsDiff(names, got.Body)...)
-	}
-	return out
+	return append(diff(expected, actual, "response"), extra...)
+}
+
+// isOpenAPIFile reports whether a recorded body stands for the committed
+// openapi.json, which the replay holds to the served document semantically.
+func isOpenAPIFile(body any) bool {
+	m, ok := body.(map[string]any)
+	return ok && len(m) == 1 && m["$file"] == "openapi.json"
 }
 
 func (r *running) emits() []tapeEmit {
@@ -558,13 +566,6 @@ func TestContractTape(t *testing.T) {
 	t.Logf("replayed %d rest cases", cases)
 }
 
-// unreproducible are the recorded steps the Go door answers differently on the
-// packages it is built from, keyed by case and step. The replayer holds each to
-// the status it does answer instead of the recorded response.
-var unreproducible = map[string]int{
-	"door.json: door/routing-refusals#16": http.StatusNotFound,
-}
-
 func replay(t *testing.T, c tapeCase, logs *logBuffer) {
 	r := startDoor(t, c, logs)
 	for i, step := range c.Steps {
@@ -584,12 +585,6 @@ func replay(t *testing.T, c tapeCase, logs *logBuffer) {
 			r.emitted.take()
 			logs.reset()
 			got := r.observe(t, step.Request)
-			if status, ok := unreproducible[fmt.Sprintf("%s#%d", c.ID, i)]; ok {
-				if got.Status != status {
-					t.Errorf("step %d answered %d, want %d", i, got.Status, status)
-				}
-				continue
-			}
 			issues := responseDiff(step.Response, got)
 			if step.Emits == nil {
 				issues = append(issues, "emits: the step carries none: unrecorded")

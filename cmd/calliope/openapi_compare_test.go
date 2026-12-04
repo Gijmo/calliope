@@ -1,0 +1,237 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+const (
+	committedOpenAPI = "../../openapi.json"
+	safeInteger      = 9007199254740991
+)
+
+// allowance is one named representational difference the openapi comparison
+// forgives: the committed document and the Go door's say the same thing two
+// ways. apply rewrites a decoded document to the form both sides share and
+// answers how many places it rewrote.
+type allowance struct {
+	name, reason string
+	apply        func(doc map[string]any) int
+}
+
+// openapiAllowances is the whole allow-list. Anything the comparison reports
+// after these have run is a semantic difference.
+var openapiAllowances = []allowance{
+	{
+		name:   "output-schema-dialect",
+		reason: "the committed document carries each output schema as the TypeScript SDK's zod converter wrote it (draft-07); the Go door serves the authored schema verbatim (2020-12). Only the $schema declaration differs.",
+		apply: eachOutputSchema(func(s map[string]any) int {
+			if v, ok := s["$schema"].(string); ok && (v == "http://json-schema.org/draft-07/schema#" || v == "https://json-schema.org/draft/2020-12/schema") {
+				delete(s, "$schema")
+				return 1
+			}
+			return 0
+		}),
+	},
+	{
+		name:   "open-additional-properties",
+		reason: "the zod converter writes additionalProperties: {} on every open object; an absent additionalProperties and {} or true admit the same documents.",
+		apply: eachOutputSubschema(func(s map[string]any) int {
+			switch v := s["additionalProperties"].(type) {
+			case map[string]any:
+				if len(v) == 0 {
+					delete(s, "additionalProperties")
+					return 1
+				}
+			case bool:
+				if v {
+					delete(s, "additionalProperties")
+					return 1
+				}
+			}
+			return 0
+		}),
+	},
+	{
+		name:   "empty-properties",
+		reason: "the zod converter writes properties: {} for a record; an empty properties map constrains nothing.",
+		apply: eachOutputSubschema(func(s map[string]any) int {
+			if v, ok := s["properties"].(map[string]any); ok && len(v) == 0 {
+				delete(s, "properties")
+				return 1
+			}
+			return 0
+		}),
+	},
+	{
+		name:   "safe-integer-bounds",
+		reason: "the zod converter bounds every integer to the JS safe-integer range; the authored output schemas leave an integer unbounded. Output schemas describe what calliope answers and nothing validates them.",
+		apply: eachOutputSubschema(func(s map[string]any) int {
+			if s["type"] != "integer" {
+				return 0
+			}
+			n := 0
+			if s["minimum"] == float64(-safeInteger) {
+				delete(s, "minimum")
+				n++
+			}
+			if s["maximum"] == float64(safeInteger) {
+				delete(s, "maximum")
+				n++
+			}
+			return n
+		}),
+	},
+	{
+		name:   "implied-type",
+		reason: "the zod converter writes type beside a const or an enum; the authored schemas leave the type to the value, which fixes it.",
+		apply: eachOutputSubschema(func(s map[string]any) int {
+			typ, ok := s["type"].(string)
+			if !ok {
+				return 0
+			}
+			if c, has := s["const"]; has && jsonType(c) == typ {
+				delete(s, "type")
+				return 1
+			}
+			if list, has := s["enum"].([]any); has && len(list) > 0 && !slices.ContainsFunc(list, func(v any) bool { return jsonType(v) != typ }) {
+				delete(s, "type")
+				return 1
+			}
+			return 0
+		}),
+	},
+	{
+		name:   "task-support",
+		reason: "the TypeScript SDK advertises execution.taskSupport: forbidden on every tool; the Go SDK has no task support to advertise, and no tool can be run as a task on either door.",
+		apply: func(doc map[string]any) int {
+			n := 0
+			for _, tool := range objects(doc["x-mcp-tools"]) {
+				exec, ok := tool["execution"].(map[string]any)
+				if ok && len(exec) == 1 && exec["taskSupport"] == "forbidden" {
+					delete(tool, "execution")
+					n++
+				}
+			}
+			return n
+		},
+	},
+	{
+		name:   "file-revisions-query-repo",
+		reason: "the door derives GET /v1/file_revisions's optional repo query parameter and its x-mcp-repo mark from the tool's optional repo property; the TypeScript door left both out. calliope refuses a query repo at its edge (contract/tape/revisions.json) so the call answers the same.",
+		apply: func(doc map[string]any) int {
+			op, ok := objects(doc["paths"])["/v1/file_revisions"]["get"].(map[string]any)
+			if !ok {
+				return 0
+			}
+			n := 0
+			if _, ok := op["x-mcp-repo"]; ok {
+				delete(op, "x-mcp-repo")
+				n++
+			}
+			params, _ := op["parameters"].([]any)
+			kept := make([]any, 0, len(params))
+			for _, p := range params {
+				if m, ok := p.(map[string]any); ok && m["in"] == "query" && m["name"] == "repo" {
+					n++
+					continue
+				}
+				kept = append(kept, p)
+			}
+			op["parameters"] = kept
+			return n
+		},
+	},
+}
+
+// objects is the entries of v, when v is an object, that are themselves objects.
+func objects(v any) map[string]map[string]any {
+	out := map[string]map[string]any{}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return out
+	}
+	for k, e := range m {
+		if o, ok := e.(map[string]any); ok {
+			out[k] = o
+		}
+	}
+	return out
+}
+
+func jsonType(v any) string {
+	switch v.(type) {
+	case bool:
+		return "boolean"
+	case float64:
+		return "number"
+	case string:
+		return "string"
+	case nil:
+		return "null"
+	}
+	return ""
+}
+
+// eachOutputSchema lifts a rewrite of one schema object to a document: it runs
+// on the root of every tool's outputSchema.
+func eachOutputSchema(rewrite func(map[string]any) int) func(map[string]any) int {
+	return func(doc map[string]any) int {
+		n := 0
+		for _, tool := range objects(doc["x-mcp-tools"]) {
+			if s, ok := tool["outputSchema"].(map[string]any); ok {
+				n += rewrite(s)
+			}
+		}
+		return n
+	}
+}
+
+// eachOutputSubschema lifts a rewrite to every object inside every tool's
+// outputSchema, the root included.
+func eachOutputSubschema(rewrite func(map[string]any) int) func(map[string]any) int {
+	var walk func(v any) int
+	walk = func(v any) int {
+		n := 0
+		switch s := v.(type) {
+		case []any:
+			for _, e := range s {
+				n += walk(e)
+			}
+		case map[string]any:
+			for _, e := range s {
+				n += walk(e)
+			}
+			n += rewrite(s)
+		}
+		return n
+	}
+	return eachOutputSchema(func(s map[string]any) int { return walk(s) })
+}
+
+// openapiDiff is every semantic difference between the committed document and
+// the one the Go door serves: the same paths, methods, operations, parameters,
+// request bodies, output schemas, annotations, marks and descriptions, once
+// the allow-list's named representational differences are set aside. fired,
+// when not nil, counts what each allowance rewrote.
+func openapiDiff(committed, served any, fired map[string]int) []string {
+	var out []string
+	docs := map[string]map[string]any{}
+	for name, doc := range map[string]any{"committed": committed, "served": served} {
+		m, ok := doc.(map[string]any)
+		if !ok {
+			out = append(out, fmt.Sprintf("the %s document is not an object", name))
+			continue
+		}
+		docs[name] = m
+		for _, a := range openapiAllowances {
+			if n := a.apply(m); fired != nil {
+				fired[a.name] += n
+			}
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	return diff(docs["committed"], docs["served"], "openapi")
+}
