@@ -26,15 +26,13 @@ func doorOptions() rest.Options {
 // on the registry /metrics serves) and serves its verbs over REST on the REST
 // door, STELLAR_REST_PLAINTEXT_PORT, calliope's only listener. wrap, when set,
 // runs every request first: the authorship gate. An error means calliope
-// refuses to start. The closer runs when ctx ends. The bare /v1 is no route: it
-// answers the mux's plain 404 where the door's /v1/ subtree would redirect it.
+// refuses to start. The closer runs when ctx ends.
 func mountDoor(ctx context.Context, mux *http.ServeMux, server *mcp.Server, reg prometheus.Registerer, brokers []string, getenv func(string) string, gate *actGate) error {
 	if err := mcpserve.Arm(ctx, server, mcpserve.DoorOpts{
 		Star: Star, Brokers: brokers, Registerer: reg, InputSchemaMode: mcpserve.InputSchemaOff,
 	}); err != nil {
 		return err
 	}
-	mux.Handle("/v1", http.HandlerFunc(http.NotFound))
 	opts := doorOptions()
 	opts.Getenv = getenv
 	opts.Registerer = reg

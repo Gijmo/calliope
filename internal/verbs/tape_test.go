@@ -3,6 +3,7 @@ package verbs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -141,7 +142,7 @@ func newRig(t *testing.T, c tapeCase) *rig {
 	}
 	telemetry := &sink{}
 	if c.Setup.Faults.Telemetry != nil {
-		telemetry.Err = errInjected
+		telemetry.Err = errors.New(*c.Setup.Faults.Telemetry)
 	}
 	r := &rig{b: b, fixture: fixture, prose: prose, focus: &bus.FocusRegister{}}
 	deps := Deps{
