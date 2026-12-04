@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "container": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{64}|(?:styx:\\/\\/)?[a-z]{3,6}-[a-z]{3,6}-[a-z]{3,6})$",
+      "description": "The container node's 64-hex token, or its styx address (able-frost-casual, bare or styx://). An address that names no node refuses not_found."
+    },
+    "as_of_tx": {
+      "description": "Read the container as it stood at this transaction.",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "facts": {
+      "default": false,
+      "description": "Also answer each block's slot facts, each with its form (node or literal).",
+      "type": "boolean"
+    },
+    "placements": {
+      "default": false,
+      "description": "Also answer each block's placements: the slots (and their containers) that reference it — the reverse index of ref.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "container"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "tag": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The tag (with or without the leading #)."
+    },
+    "include_suppressed": {
+      "description": "Default false. true also lists suppressed notes (a tag rename must reach them).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "tag"
+  ],
+  "additionalProperties": false
+}

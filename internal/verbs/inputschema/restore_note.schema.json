@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "ids": {
+      "minItems": 1,
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A Note node token."
+      },
+      "uniqueItems": true,
+      "description": "Note node tokens, each once."
+    }
+  },
+  "required": [
+    "ids"
+  ],
+  "additionalProperties": false
+}

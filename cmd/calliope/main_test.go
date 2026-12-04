@@ -1,0 +1,162 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"git.notusmi.com/rob/stellar-core-go/mcpserve/rest"
+)
+
+func TestSubcommandRefusesAnUnknownWord(t *testing.T) {
+	if code, handled := subcommand([]string{"serve"}); !handled || code != 2 {
+		t.Errorf("unknown word: %d %v, want 2 true", code, handled)
+	}
+	if _, handled := subcommand(nil); handled {
+		t.Error("no word must boot the star")
+	}
+}
+
+func TestHealthcheckAsksTheRESTDoor(t *testing.T) {
+	t.Setenv(rest.EnvPlaintextPort, "")
+	if code := healthcheck(); code != 1 {
+		t.Errorf("no door named: %d, want 1", code)
+	}
+	port := freePort(t)
+	t.Setenv(rest.EnvPlaintextPort, port)
+	if code := healthcheck(); code != 1 {
+		t.Errorf("a door nothing serves: %d, want 1", code)
+	}
+}
+
+func TestReadycheckOfRefusesAConfigThatWillNotLoad(t *testing.T) {
+	if code := readycheckOf(errors.New("no dsn")); code != 1 {
+		t.Errorf("readycheckOf(err) = %d, want 1", code)
+	}
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("CALLIOPE_MCP_BACKEND", "")
+	if code := readycheck(); code != 1 {
+		t.Errorf("readycheck with no DATABASE_URL = %d, want 1", code)
+	}
+}
+
+func TestLoadConfig(t *testing.T) {
+	env := map[string]string{}
+	get := func(k string) string { return env[k] }
+	if _, err := LoadConfig(get); err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
+		t.Errorf("pg without a DSN: %v, want a DATABASE_URL refusal", err)
+	}
+	env["CALLIOPE_MCP_BACKEND"] = "fixture"
+	env["KAFKA_BOOTSTRAP"] = " a:1, ,b:2 "
+	cfg, err := LoadConfig(get)
+	if err != nil || cfg.Backend != "fixture" || len(cfg.Brokers) != 2 || cfg.Brokers[1] != "b:2" {
+		t.Errorf("fixture config = %+v, %v", cfg, err)
+	}
+	cfg, err = LoadConfig(nil)
+	if cfg.Getenv == nil {
+		t.Errorf("a nil getenv must read the process: %v", err)
+	}
+}
+
+type fakeDB struct{ err error }
+
+func (f fakeDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, f.err
+}
+func (f fakeDB) Query(context.Context, string, ...any) (pgx.Rows, error) { return nil, f.err }
+func (f fakeDB) QueryRow(context.Context, string, ...any) pgx.Row        { return nil }
+
+func TestPgBackendBootstrapsEverySchemaAndFailsLoudly(t *testing.T) {
+	cfg := Config{Getenv: func(string) string { return "" }}
+	closed := false
+	be := pgFacets(fakeDB{}, func() { closed = true }, cfg)
+	if err := be.ensureSchemas(context.Background()); err != nil {
+		t.Fatalf("ensureSchemas: %v", err)
+	}
+	be.closer()
+	if !closed {
+		t.Error("the backend's closer did not run")
+	}
+	failing := pgFacets(fakeDB{err: errors.New("down")}, func() {}, cfg)
+	if err := failing.ensureSchemas(context.Background()); err == nil {
+		t.Error("a schema that will not bootstrap must refuse to serve")
+	}
+	if _, err := pgBackend(context.Background(), Config{}, nil); err == nil {
+		t.Error("pgBackend with no DSN must refuse")
+	}
+}
+
+func TestServeRunsTheFixtureStarUntilItsContextEnds(t *testing.T) {
+	port := freePort(t)
+	t.Setenv(rest.EnvPlaintextPort, port)
+	t.Setenv("CALLIOPE_MCP_BACKEND", "fixture")
+	t.Setenv("KAFKA_BOOTSTRAP", "")
+	t.Setenv("STELLAR_CALLS_SINK", "stdout")
+	cfg, err := LoadConfig(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil))) }()
+	deadline := time.After(20 * time.Second)
+	for ready := false; !ready; {
+		select {
+		case err := <-done:
+			t.Fatalf("serve ended before it was ready: %v", err)
+		case <-deadline:
+			t.Fatal("serve never became ready")
+		case <-time.After(50 * time.Millisecond):
+			resp, err := http.Get("http://127.0.0.1:" + port + "/ready")
+			if err == nil {
+				ready = resp.StatusCode == http.StatusOK
+				_ = resp.Body.Close()
+			}
+		}
+	}
+	if code := healthcheck(); code != 0 {
+		t.Errorf("healthcheck against a serving star = %d, want 0", code)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("serve = %v, want nil", err)
+	}
+}
+
+func TestProbesAnswerStartingUntilReady(t *testing.T) {
+	mux := http.NewServeMux()
+	notReady := readyOn()
+	notReady.Set(false)
+	probes(mux, notReady)
+	rec := &recorder{header: http.Header{}}
+	mux.ServeHTTP(rec, mustRequest(t, "/ready"))
+	if rec.code != http.StatusServiceUnavailable {
+		t.Errorf("/ready before ready = %d, want 503", rec.code)
+	}
+}
+
+type recorder struct {
+	header http.Header
+	code   int
+}
+
+func (r *recorder) Header() http.Header         { return r.header }
+func (r *recorder) Write(b []byte) (int, error) { return len(b), nil }
+func (r *recorder) WriteHeader(code int)        { r.code = code }
+
+func mustRequest(t *testing.T, path string) *http.Request {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return req
+}
