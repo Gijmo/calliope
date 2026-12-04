@@ -185,7 +185,7 @@ Each knob stays set until a later fault step changes it. `null` clears it.
 | `chaos_admit: [violations]` | every later admit is refused: `admitted: false`, nothing minted, `violations` as given. Expectation (`expect`) failures still raise `conflict` first. Surfaces as `admit_refused` |
 | `held_blobs: "fail"` | the dial's held-blob report rejects (`wire_error`, `held_blobs: fixture refuses`), so the census is incomplete |
 | `jti: "<message>"` | the act-assertion single-use store rejects every claim with `Error(<message>)`; the gate answers 503 `act_assertion_unavailable` and spends nothing |
-| `drop_blob: "<id>"` | removes that blob from the blob store: the slot that held it now reads dangling (`blobId` and `text` null) |
+| `drop_blob: "<id>"` | removes that blob from the blob store: the slot that held it now reads dangling (`dangling: true`, `text` null, `blobId` unchanged) |
 
 ## Sidecar door
 

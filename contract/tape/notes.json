@@ -4284,6 +4284,18 @@
               "title": "Alpha"
             }
           },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
+          },
           "emits": []
         },
         {
@@ -4303,7 +4315,51 @@
               ]
             }
           },
-          "emits": []
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "applied 1 op(s)",
+              "structuredContent": {
+                "noop": false,
+                "applied": [0],
+                "minted": {
+                  "0": "0000000000000000000000000000000000000000000000000000000000000004"
+                },
+                "blobIds": {
+                  "0": "2"
+                },
+                "tx": 4,
+                "tags": {
+                  "added": [],
+                  "removed": []
+                }
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nbody text",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 2,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -4317,7 +4373,37 @@
               ]
             }
           },
-          "emits": []
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "suppressed 1 note(s), 0 already suppressed, 0 not found.",
+              "structuredContent": {
+                "mode": "suppress",
+                "dry_run": false,
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "status": "suppressed"
+                  }
+                ],
+                "totals": {
+                  "suppressed": 1,
+                  "already_suppressed": 0,
+                  "not_found": 0
+                },
+                "tx": 5
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": null
+            }
+          ]
         },
         {
           "request": {
@@ -4331,7 +4417,50 @@
               ]
             }
           },
-          "emits": []
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "restored 1 note(s), 0 not suppressed, 0 not found.",
+              "structuredContent": {
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "status": "restored"
+                  }
+                ],
+                "totals": {
+                  "restored": 1,
+                  "not_suppressed": 0,
+                  "not_found": 0
+                },
+                "tx": 6
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": {
+                "schema_version": "1.0.0",
+                "source_star": "calliope",
+                "source_table": "calliope_notes",
+                "source_id": "2034316064657749616",
+                "content": "\n\nbody text",
+                "schema_type": "Note",
+                "metadata": {
+                  "title": "Alpha",
+                  "date_sent": "2026-12-03T12:00:00.000Z",
+                  "container": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "revision": 4,
+                  "lifecycle": "active"
+                },
+                "source_ref": "styx://0000000000000000000000000000000000000000000000000000000000000002"
+              }
+            }
+          ]
         },
         {
           "request": {
@@ -4346,7 +4475,59 @@
               "purge": true
             }
           },
-          "emits": []
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "purged 1 note(s), 0 not found, 2 block(s), 0 tag row(s).",
+              "structuredContent": {
+                "mode": "purge",
+                "dry_run": false,
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "status": "deleted",
+                    "edges_out": {
+                      "hasName": 1,
+                      "hasType": 1,
+                      "parent": 1,
+                      "tree_member": 2
+                    },
+                    "edges_in": {},
+                    "blocks": 2,
+                    "shared_blocks": 0,
+                    "blobs": ["1", "2"],
+                    "tags": [],
+                    "tx": 7
+                  }
+                ],
+                "totals": {
+                  "deleted": 1,
+                  "not_found": 0,
+                  "edges_out": {
+                    "hasName": 1,
+                    "hasType": 1,
+                    "parent": 1,
+                    "tree_member": 2
+                  },
+                  "edges_in": {},
+                  "blocks": 2,
+                  "shared_blocks": 0,
+                  "blobs_referenced": 2,
+                  "blobs_deleted": 0,
+                  "tag_rows": 0
+                }
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:2034316064657749616",
+              "value": null
+            }
+          ]
         },
         {
           "request": {
@@ -4358,6 +4539,27 @@
               "ids": [
                 "0000000000000000000000000000000000000000000000000000000000000002"
               ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "restored 0 note(s), 0 not suppressed, 1 not found.",
+              "structuredContent": {
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "status": "not_found"
+                  }
+                ],
+                "totals": {
+                  "restored": 0,
+                  "not_suppressed": 0,
+                  "not_found": 1
+                }
+              },
+              "isError": false
             }
           },
           "emits": []
