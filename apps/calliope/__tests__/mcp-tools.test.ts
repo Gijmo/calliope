@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { FixtureBodyClient } from "../src/fixture-client.js";
+import { MemoryBodies } from "./helpers/memory-bodies.js";
 import { readBody, writeBody } from "../src/mcp/tools.js";
 
-describe("calliope-mcp tools — over FixtureBodyClient", () => {
+describe("calliope-mcp tools — over MemoryBodies", () => {
   it("read_body returns [] for an unknown node", async () => {
-    const client = new FixtureBodyClient();
+    const client = new MemoryBodies();
     expect(await readBody(client, "missing")).toEqual({ sections: [] });
   });
 
   it("read_body returns sections sorted by orderKey", async () => {
-    const client = new FixtureBodyClient();
+    const client = new MemoryBodies();
     await writeBody(client, "n1", [
       { text: "first" },
       { text: "second" },
@@ -30,7 +30,7 @@ describe("calliope-mcp tools — over FixtureBodyClient", () => {
   });
 
   it("write_body coarse-saves and reports { ok, count }", async () => {
-    const client = new FixtureBodyClient();
+    const client = new MemoryBodies();
     const res = await writeBody(client, "n1", [
       { text: "## Heading" },
       { text: "body" },
@@ -43,7 +43,7 @@ describe("calliope-mcp tools — over FixtureBodyClient", () => {
   });
 
   it("write_body replaces the whole body on re-save", async () => {
-    const client = new FixtureBodyClient();
+    const client = new MemoryBodies();
     await writeBody(client, "n1", [{ text: "old" }]);
     const res = await writeBody(client, "n1", [
       { text: "new1" },
@@ -306,7 +306,7 @@ describe("the tag path (C9)", () => {
   it("the body-write hook is kind-gated: only Note-kind nodes reconcile", async () => {
     const dial = new FixtureChaosDial();
     const store = new FixtureTagStore();
-    const body = new FixtureBodyClient();
+    const body = new MemoryBodies();
     const created = await createNote(dial, SCOPE, { title: "N" }, store);
     if (isCreateNoteError(created)) throw new Error("create failed");
     await body.saveBody(created.node_id, [{ text: "hello #tagme" }]);

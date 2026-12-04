@@ -7,14 +7,13 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial } from "../src/chaos-client.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { createServer } from "../src/mcp/server.js";
 import { FixtureTagStore } from "../src/tag-store.js";
 import { fillOps } from "./helpers/born-block.js";
 
 async function rig(): Promise<Client> {
   const dial = new FixtureChaosDial();
-  const server = createServer(new FixtureBodyClient(), {
+  const server = createServer({
     chaos: { dial, scope: "notes" },
     containers: { blobs: new FixtureBlobStore(), dial },
     tags: new FixtureTagStore(),

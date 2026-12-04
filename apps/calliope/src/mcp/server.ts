@@ -6,19 +6,12 @@ import {
   witnessToolCalls,
   withHeartbeat,
 } from "@forge/stellar-core-ts";
-import { isAuthoredBy, validateWriteProvenance } from "../types.js";
-import type { AuthoredBy, BodyClient } from "../types.js";
 import type { RevisionStore } from "../revision-store.js";
 import {
-  applySectionOps,
   copyReference,
   isCopyReferenceError,
   look,
   unpin,
-  readBody,
-  readBodyAt,
-  readBodyRevisions,
-  writeBody,
 } from "./tools.js";
 import { dissolveContainer } from "../notes-sink.js";
 import { registerDeleteVerbs } from "./delete-verbs.js";
@@ -119,11 +112,6 @@ function noteHandle(
 
 /** Optional extra facets a server can carry beside the body verbs. */
 export interface ServerOptions {
-  /** Serve the PATH-ADDRESSED body verbs (read_body/write_body/…): the
-   *  DESKTOP's loopback surface, engine-backed since F14. The fleet never
-   *  passes this — F12 retired the body families from the fleet surface
-   *  (the container verbs are the one write path). */
-  pathBodies?: boolean;
   /**
    * The revision store (C4). When present, the server additionally registers
    * `file_revisions` + `revision_deltas` — the git-for-ideas archive
@@ -176,11 +164,8 @@ export interface ServerOptions {
   telemetry?: TelemetryProducerLike | undefined;
 }
 
-/** Build a configured MCP server bound to `client`, ready to `connect()`. */
-export function createServer(
-  client: BodyClient,
-  options?: ServerOptions,
-): McpServer {
+/** Build a configured MCP server, ready to `connect()`. */
+export function createServer(options?: ServerOptions): McpServer {
   const server = new McpServer({
     name: "calliope-mcp",
     version: "0.1.0",
@@ -215,54 +200,6 @@ export function createServer(
     }
   };
 
-  const authoredByField = z
-    .string()
-    .refine(isAuthoredBy, {
-      message:
-        'authored_by must be "human", "calliope", or a SPIFFE session ' +
-        "principal (spiffe://{trust-domain}/session/{uuid}).",
-    })
-    .optional()
-    .describe(
-      'Optional write provenance: "human", "calliope", or a SPIFFE session ' +
-        "principal (spiffe://{trust-domain}/session/{uuid}). Absent = the " +
-        "backend's default.",
-    );
-  const asAuthor = (v: string | undefined): AuthoredBy | undefined =>
-    v !== undefined && isAuthoredBy(v) ? v : undefined;
-
-  const kafkaOffsetField = z
-    .number()
-    .int()
-    .min(0)
-    .max(Number.MAX_SAFE_INTEGER)
-    .optional()
-    .describe(
-      "Optional session-log position of this write (the session-turns " +
-        "offset). Requires a session-principal authored_by on the same " +
-        "call; absent = no session context (stored NULL).",
-    );
-
-  const afterBodyWrite = async (nodeId: string): Promise<void> => {
-    if (options?.chaos === undefined || options.tags === undefined) {
-      return;
-    }
-    try {
-      await maybeReconcileInlineTags(
-        client,
-        options.chaos.dial,
-        options.chaos.scope,
-        options.tags,
-        nodeId,
-      );
-    } catch (err) {
-      console.error(
-        `calliope-mcp: inline-tag reconcile failed for ${nodeId}: ` +
-          (err instanceof Error ? err.message : String(err)),
-      );
-    }
-  };
-
   const tagChaos = options?.chaos;
   const inlineTags = options?.tags;
   const afterContainerWrite = async (
@@ -292,268 +229,6 @@ export function createServer(
       return { tags_error: detail };
     }
   };
-
-  if (options?.pathBodies === true) {
-    server.registerTool(
-      "read_body",
-      {
-        annotations: {
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-        },
-        title: "Read node body",
-        description:
-          "Resolve a plan node's body — its prose sections, sorted by order key. " +
-          "Returns { sections: [{ id, text, orderKey }] }; a node with no body " +
-          "returns an empty list.",
-        inputSchema: z.strictObject({
-          node_id: z.string().describe("The node whose body to read."),
-        }),
-      },
-      async ({ node_id }) => {
-        const result = await readBody(client, node_id);
-        return {
-          content: [
-            {
-              type: "text",
-              text: `${String(result.sections.length)} section(s).`,
-            },
-          ],
-          structuredContent: structured(result),
-        };
-      },
-    );
-  }
-
-  if (options?.pathBodies === true) {
-    server.registerTool(
-      "write_body",
-      {
-        annotations: {
-          readOnlyHint: false,
-          destructiveHint: true,
-          idempotentHint: false,
-        },
-        title: "Write node body (LEGACY coarse save)",
-        description:
-          "LEGACY (F3): the whole-body replace. Prefer the block verbs " +
-          "(create_block / update_block / delete_block / split_block / " +
-          "merge_block) — they preserve block identity; this replaces every " +
-          "block's id in one stroke. Kept for coarse imports and the editor's " +
-          "degraded path. Returns { ok, count }.",
-        inputSchema: z
-          .strictObject({
-            node_id: z.string().describe("The node whose body to replace."),
-            sections: z
-              .array(
-                z
-                  .strictObject({
-                    text: z.string().describe("The section's prose."),
-                  })
-                  .describe("One section."),
-              )
-              .describe("The new sections, in display order."),
-            authored_by: authoredByField,
-            kafka_offset: kafkaOffsetField,
-          })
-          .meta({ dependentRequired: { kafka_offset: ["authored_by"] } }),
-      },
-      async ({ node_id, sections, authored_by, kafka_offset }) => {
-        validateWriteProvenance(asAuthor(authored_by), kafka_offset);
-        const result = await writeBody(
-          client,
-          node_id,
-          sections,
-          asAuthor(authored_by),
-          kafka_offset,
-        );
-        await afterBodyWrite(node_id);
-        return {
-          content: [
-            { type: "text", text: `Saved ${String(result.count)} section(s).` },
-          ],
-          structuredContent: structured(result),
-        };
-      },
-    );
-  }
-
-  if (options?.pathBodies === true) {
-    server.registerTool(
-      "apply_section_ops",
-      {
-        annotations: {
-          readOnlyHint: false,
-          destructiveHint: true,
-          idempotentHint: false,
-        },
-        title: "Apply block-grain section ops",
-        description:
-          "A11: apply the editor's block-op batch in ONE transaction — add " +
-          "(caller-minted fractional order_key), update (copy-on-write, key " +
-          "kept unless order_key is supplied), delete, reorder. ALL ops apply " +
-          "or none; a stale section_id rejects the whole batch " +
-          "(stale_section) — the compare-before-write race backstop. Returns " +
-          "{ sections, applied } (applied aligned to the ops array).",
-        inputSchema: z
-          .strictObject({
-            node_id: z.string().describe("The node whose body the ops target."),
-            ops: z
-              .array(
-                z
-                  .discriminatedUnion("op", [
-                    z.strictObject({
-                      op: z.literal("add").describe("Mint a section."),
-                      text: z.string().describe("The new block's prose."),
-                      order_key: z
-                        .string()
-                        .min(1)
-                        .describe(
-                          "Caller-minted fractional key (between neighbors).",
-                        ),
-                    }),
-                    z.strictObject({
-                      op: z.literal("update").describe("Rewrite a section."),
-                      section_id: z
-                        .string()
-                        .describe("The section to rewrite."),
-                      text: z.string().describe("The section's new prose."),
-                      order_key: z
-                        .string()
-                        .min(1)
-                        .optional()
-                        .describe(
-                          "Optional new key (an edit+move in one gesture).",
-                        ),
-                    }),
-                    z.strictObject({
-                      op: z.literal("delete").describe("Remove a section."),
-                      section_id: z.string().describe("The section to remove."),
-                    }),
-                    z.strictObject({
-                      op: z.literal("reorder").describe("Move a section."),
-                      section_id: z.string().describe("The section to move."),
-                      order_key: z
-                        .string()
-                        .min(1)
-                        .describe(
-                          "The new fractional key (between neighbors).",
-                        ),
-                    }),
-                  ])
-                  .meta({ type: "object" })
-                  .describe("One op: add, update, delete or reorder."),
-              )
-              .min(1)
-              .describe(
-                "The op batch, in apply order; at most one op per section.",
-              ),
-            authored_by: authoredByField,
-            kafka_offset: kafkaOffsetField,
-          })
-          .meta({ dependentRequired: { kafka_offset: ["authored_by"] } }),
-      },
-      async ({ node_id, ops, authored_by, kafka_offset }) => {
-        validateWriteProvenance(asAuthor(authored_by), kafka_offset);
-        const result = await applySectionOps(
-          client,
-          node_id,
-          ops,
-          asAuthor(authored_by),
-          kafka_offset,
-        );
-        await afterBodyWrite(node_id);
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Applied ${String(ops.length)} op(s); body now ${String(
-                result.sections.length,
-              )} section(s).`,
-            },
-          ],
-          structuredContent: structured(result),
-        };
-      },
-    );
-  }
-
-  if (options?.pathBodies === true) {
-    server.registerTool(
-      "read_body_revisions",
-      {
-        annotations: {
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-        },
-        title: "List a body's revisions",
-        description:
-          "List a plan node body's stored write-events (copy-on-write lineage), " +
-          "newest first — each coarse save and each single-section edit is one " +
-          "event. Returns { revisions: [{ revision, kind, authoredBy, " +
-          "sections }] }. Read-only.",
-        inputSchema: z.strictObject({
-          node_id: z.string().describe("The node whose history to list."),
-          limit: z
-            .number()
-            .int()
-            .positive()
-            .optional()
-            .describe("Max events to return (default 50, newest first)."),
-        }),
-      },
-      async ({ node_id, limit }) => {
-        const result = await readBodyRevisions(client, node_id, limit);
-        return {
-          content: [
-            {
-              type: "text",
-              text: `${String(result.revisions.length)} revision(s).`,
-            },
-          ],
-          structuredContent: structured(result),
-        };
-      },
-    );
-  }
-
-  if (options?.pathBodies === true) {
-    server.registerTool(
-      "read_body_at",
-      {
-        annotations: {
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-        },
-        title: "Read a body at a revision",
-        description:
-          "Reconstruct a plan node's body as it stood at a write-event returned " +
-          "by read_body_revisions. Returns { revision, sections }; a revision " +
-          "predating the body returns an empty list. Read-only.",
-        inputSchema: z.strictObject({
-          node_id: z.string().describe("The node whose body to reconstruct."),
-          revision: z
-            .string()
-            .describe("The write-event timestamp (from read_body_revisions)."),
-        }),
-      },
-      async ({ node_id, revision }) => {
-        const result = await readBodyAt(client, node_id, revision);
-        return {
-          content: [
-            {
-              type: "text",
-              text: `${String(result.sections.length)} section(s) at ${result.revision}.`,
-            },
-          ],
-          structuredContent: structured(result),
-        };
-      },
-    );
-  }
 
   server.registerTool(
     "search",
@@ -611,48 +286,6 @@ export function createServer(
       };
     },
   );
-
-  if (options?.pathBodies === true) {
-    server.registerTool(
-      "has_body",
-      {
-        annotations: {
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-        },
-        title: "Bulk prose-presence",
-        description:
-          "Findability F10: active-block counts for a whole extent in ONE " +
-          "call — the browse list badges without N per-node reads (footgun " +
-          "#5). Returns { present: [{ node_id, blocks }] }; ids with no body " +
-          "are absent from the list. Bounded: at most 2048 ids per call.",
-        inputSchema: z.strictObject({
-          node_ids: z
-            .array(z.string().describe("A node id."))
-            .min(1)
-            .max(2048)
-            .describe("The extent to check (bounded at 2048 ids)."),
-        }),
-      },
-      async ({ node_ids }) => {
-        const counts = await client.hasBody(node_ids);
-        const present = [...counts.entries()].map(([node_id, blocks]) => ({
-          node_id,
-          blocks,
-        }));
-        return {
-          content: [
-            {
-              type: "text",
-              text: `${String(present.length)} of ${String(node_ids.length)} carry prose.`,
-            },
-          ],
-          structuredContent: structured({ present }),
-        };
-      },
-    );
-  }
 
   const revisions = options?.revisions;
   if (revisions !== undefined) {

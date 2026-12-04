@@ -4,19 +4,9 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial, opAdd, opCreate } from "../src/chaos-client.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { createServer } from "../src/mcp/server.js";
 import { FixtureTagStore } from "../src/tag-store.js";
 import { fillOps } from "./helpers/born-block.js";
-
-class DroppedTableClient extends FixtureBodyClient {
-  override readBody(): Promise<never> {
-    return Promise.reject(new Error('relation "sections" does not exist'));
-  }
-  override saveBody(): Promise<never> {
-    return Promise.reject(new Error('relation "sections" does not exist'));
-  }
-}
 
 interface Rig {
   mcp: Client;
@@ -30,7 +20,7 @@ async function rig(
   const dial = new FixtureChaosDial();
   const blobs = new FixtureBlobStore();
   const tags = new FixtureTagStore();
-  const server = createServer(new DroppedTableClient(), {
+  const server = createServer({
     ...(opts.chaos === false ? {} : { chaos: { dial, scope: "notes" } }),
     containers: { blobs, dial },
     ...(opts.tags === false ? {} : { tags }),
@@ -284,7 +274,7 @@ describe("write_container runs the inline-tag reconcile", () => {
   it("a failure that is not the gate's propagates as a tool error, unshaped", async () => {
     const dial = new FixtureChaosDial();
     const blobs = new FixtureBlobStore();
-    const server = createServer(new DroppedTableClient(), {
+    const server = createServer({
       chaos: { dial, scope: "notes" },
       containers: { blobs, dial },
       tags: new FixtureTagStore(),

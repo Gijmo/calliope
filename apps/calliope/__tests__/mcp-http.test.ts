@@ -121,14 +121,13 @@ describe("calliope-mcp HTTP star — fixture-backed over a real socket", () => {
   });
 });
 
-describe("the PRODUCTION boot shape (prebuilt client, F12 regression pin)", () => {
+describe("the PRODUCTION boot shape (prebuilt facets, F12 regression pin)", () => {
   it("serves the container surface when booted exactly as main() boots", async () => {
     const { makeBackend } = await import("../src/mcp/backend.js");
     const { FocusRegister } = await import("../src/focus-register.js");
     const backend = makeBackend("fixture");
     const served = await serveDoor({
       witness: recordingWitness().witness,
-      client: backend.client,
       revisions: backend.revisions,
       chaos: backend.chaos,
       tags: backend.tags,

@@ -1,8 +1,6 @@
 import type {
-  AuthoredBy,
   BodyClient,
   NoteBodies,
-  CommentThread,
   RevisionMeta,
   Section,
   SectionInput,
@@ -50,17 +48,6 @@ export interface WriteBodyResult {
   count: number;
 }
 
-/** `append_section` result: the appended section plus the new body length. */
-export interface AppendSectionResult {
-  section: ToolSection;
-  count: number;
-}
-
-/** `edit_section` result: the (copy-on-write) section after the edit. */
-export interface EditSectionResult {
-  section: ToolSection;
-}
-
 /** One `apply_section_ops` op as it rides the wire (snake_case inputs, the
  *  tool convention). */
 export interface WireSectionOp {
@@ -96,7 +83,7 @@ function toToolSection(s: Section): ToolSection {
  * orderKey. A node with no body returns `{ sections: [] }`.
  */
 export async function readBody(
-  client: BodyClient,
+  client: NoteBodies,
   nodeId: string,
 ): Promise<ReadBodyResult> {
   const sections = await client.readBody(nodeId);
@@ -109,13 +96,11 @@ export async function readBody(
  * copy-on-writes changed prose. Returns `{ ok, count }`.
  */
 export async function writeBody(
-  client: BodyClient,
+  client: NoteBodies,
   nodeId: string,
   sections: SectionInput[],
-  authoredBy?: AuthoredBy,
-  kafkaOffset?: number,
 ): Promise<WriteBodyResult> {
-  await client.saveBody(nodeId, sections, authoredBy, kafkaOffset);
+  await client.saveBody(nodeId, sections);
   return { ok: true, count: sections.length };
 }
 
@@ -156,25 +141,15 @@ function decodeOp(w: WireSectionOp, i: number): SectionOp {
  * block-grain transactional write. ALL ops apply or none; per-op semantics
  * are the `edit_section` copy-on-write engine generalized. A stale
  * `section_id` rejects with a `stale_section` error (the editor's
- * compare-before-write race backstop). Requires a {@link BodyClient} with
- * the optional `applySectionOps` — the store-backed backends implement it;
- * the fs backend deliberately does NOT (0.14: files carry no durable
- * section identity, and the editor degrades to whole-body writes).
+ * compare-before-write race backstop).
  */
 export async function applySectionOps(
-  client: BodyClient,
+  client: Pick<BodyClient, "applySectionOps">,
   nodeId: string,
   ops: WireSectionOp[],
-  authoredBy?: AuthoredBy,
-  kafkaOffset?: number,
 ): Promise<ApplySectionOpsToolResult> {
   const decoded = ops.map((w, i) => decodeOp(w, i));
-  const result = await client.applySectionOps(
-    nodeId,
-    decoded,
-    authoredBy,
-    kafkaOffset,
-  );
+  const result = await client.applySectionOps(nodeId, decoded);
   return {
     sections: result.sections.map(toToolSection),
     applied: result.applied.map((a) => ({ id: a.id, orderKey: a.orderKey })),
@@ -183,12 +158,10 @@ export async function applySectionOps(
 
 /**
  * read_body_revisions(node_id, limit?) -> { revisions } — the body's stored
- * write-events, newest first (A8's history surface). Requires a
- * {@link BodyClient} implementing the optional `readRevisions`; rejects with
- * a clear error otherwise (mirrors the `edit_section` guard).
+ * write-events, newest first (A8's history surface).
  */
 export async function readBodyRevisions(
-  client: BodyClient,
+  client: Pick<BodyClient, "readRevisions">,
   nodeId: string,
   limit?: number,
 ): Promise<ReadBodyRevisionsResult> {
@@ -202,66 +175,12 @@ export async function readBodyRevisions(
  * `read_body_revisions`). A revision predating the body yields `[]`.
  */
 export async function readBodyAt(
-  client: BodyClient,
+  client: Pick<BodyClient, "readRevisionAt">,
   nodeId: string,
   revision: string,
 ): Promise<ReadBodyAtResult> {
   const sections = await client.readRevisionAt(nodeId, revision);
   return { revision, sections: sections.map(toToolSection) };
-}
-
-/** A single-block result — the block verbs' common success shape. */
-export interface BlockResult {
-  block: ToolSection;
-}
-
-/** `read_block` structured miss — surfaced, never thrown (a read miss is an
- *  answer, not a fault; write-path staleness still throws `stale_section`). */
-export interface BlockMiss {
-  code: "not_found";
-  detail: string;
-}
-
-/** `delete_block` result. */
-export interface DeleteBlockResult {
-  ok: true;
-  deleted: { id: string; orderKey: string };
-}
-
-/** `split_block` result: the two children, in order. */
-export interface SplitBlockResult {
-  blocks: [ToolSection, ToolSection];
-}
-
-/** One entry of a section-container index (F5): the address, never the prose. */
-export interface ContainerBlockRef {
-  id: string;
-  /** The block's first non-empty line, trimmed, capped at 80 chars. */
-  title: string;
-  /** The block's character count (UTF-16 units of its text). */
-  chars: number;
-  /** The fractional order key (byte-ordered). */
-  order_key: string;
-}
-
-/** `list_blocks` result for the node family. */
-export interface ListContainerBlocksResult {
-  container_id: string;
-  kind: "node";
-  block_count: number;
-  blocks: ContainerBlockRef[];
-}
-
-/** `create_comment` result: the comment block + where it lives. */
-export interface CreateCommentResult {
-  comment: ToolSection;
-  target_id: string;
-  comment_container_id: string;
-}
-
-/** `list_comments` result: threads keyed by target. */
-export interface ListCommentsResult {
-  threads: CommentThread[];
 }
 
 /** `create_note` success: the note's identity (+ whether this call minted it). */

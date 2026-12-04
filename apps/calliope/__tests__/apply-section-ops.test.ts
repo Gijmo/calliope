@@ -1,109 +1,61 @@
 /**
- * A11 — the `apply_section_ops` tool wrapper (wire decode + capability
- * guard) over the fixture backend, and the fixture engine's transactional
- * semantics (the snapshot-based half of the contract the pg tests pin
- * against real postgres).
+ * A11 — the `apply_section_ops` tool wrapper: wire ops decode (snake_case)
+ * into the store's {@link SectionOp} and the store's answer maps back.
  */
 import { describe, expect, it } from "vitest";
-import { FixtureBodyClient } from "../src/fixture-client.js";
-import { applySectionOps, writeBody } from "../src/mcp/tools.js";
+import { applySectionOps } from "../src/mcp/tools.js";
+import type { SectionOp } from "../src/types.js";
 
-async function seeded(): Promise<FixtureBodyClient> {
-  const client = new FixtureBodyClient();
-  await writeBody(client, "n1", [
-    { text: "alpha" },
-    { text: "beta" },
-    { text: "gamma" },
-  ]);
-  return client;
+function recorder() {
+  const batches: { nodeId: string; ops: SectionOp[] }[] = [];
+  const client = {
+    applySectionOps: (nodeId: string, ops: SectionOp[]) => {
+      batches.push({ nodeId, ops });
+      return Promise.resolve({
+        sections: [{ id: "s1", text: "t", orderKey: "a0" }],
+        applied: [{ id: "s1", orderKey: "a0" }],
+      });
+    },
+  };
+  return { client, batches };
 }
 
-describe("apply_section_ops tool — over FixtureBodyClient", () => {
-  it("decodes wire ops (snake_case) and applies at block grain", async () => {
-    const client = await seeded();
-    const body = (await client.readBody("n1")).map((s) => s.id);
-    const [alphaId, betaId] = body;
-    if (!alphaId || !betaId) throw new Error("fixture body missing");
-
+describe("apply_section_ops tool", () => {
+  it("decodes wire ops (snake_case) and hands the batch to the store", async () => {
+    const { client, batches } = recorder();
     const result = await applySectionOps(client, "n1", [
-      { op: "update", section_id: betaId, text: "beta edited" },
+      { op: "update", section_id: "b", text: "beta edited" },
+      { op: "update", section_id: "c", text: "moved", order_key: "09" },
       { op: "add", text: "wedged", order_key: "015" },
-      { op: "delete", section_id: alphaId },
+      { op: "delete", section_id: "a" },
+      { op: "reorder", section_id: "d", order_key: "9" },
     ]);
-    expect(result.sections.map((s) => s.text)).toEqual([
-      "wedged",
-      "beta edited",
-      "gamma",
-    ]);
-    expect(result.applied).toHaveLength(3);
-    const revs = await client.readRevisions("n1");
-    expect(revs.at(0)).toMatchObject({ kind: "ops", sections: 3 });
-  });
-
-  it("update carrying order_key relocates (edit+move, one gesture)", async () => {
-    const client = await seeded();
-    const body = await client.readBody("n1");
-    const alpha = body.at(0);
-    if (alpha === undefined) throw new Error("fixture body missing");
-    const result = await applySectionOps(client, "n1", [
+    expect(batches).toEqual([
       {
-        op: "update",
-        section_id: alpha.id,
-        text: "alpha edited",
-        order_key: "09",
+        nodeId: "n1",
+        ops: [
+          { op: "update", sectionId: "b", text: "beta edited" },
+          { op: "update", sectionId: "c", text: "moved", orderKey: "09" },
+          { op: "add", text: "wedged", orderKey: "015" },
+          { op: "delete", sectionId: "a" },
+          { op: "reorder", sectionId: "d", orderKey: "9" },
+        ],
       },
     ]);
-    expect(result.sections.map((s) => s.text)).toEqual([
-      "beta",
-      "gamma",
-      "alpha edited",
-    ]);
+    expect(result).toEqual({
+      sections: [{ id: "s1", text: "t", orderKey: "a0" }],
+      applied: [{ id: "s1", orderKey: "a0" }],
+    });
   });
 
-  it("rejects a malformed wire op naming the index and field", async () => {
-    const client = await seeded();
+  it("rejects a malformed wire op naming the index and field, applying nothing", async () => {
+    const { client, batches } = recorder();
     await expect(
       applySectionOps(client, "n1", [{ op: "add", text: "no key" }]),
     ).rejects.toThrow(/op\[0\].*order_key/);
     await expect(
       applySectionOps(client, "n1", [{ op: "delete" }]),
     ).rejects.toThrow(/op\[0\].*section_id/);
-  });
-
-  it("stale section_id rejects the whole batch (nothing applied)", async () => {
-    const client = await seeded();
-    const body = await client.readBody("n1");
-    const alpha = body.at(0);
-    if (alpha === undefined) throw new Error("fixture body missing");
-    await expect(
-      applySectionOps(client, "n1", [
-        { op: "update", section_id: alpha.id, text: "x" },
-        { op: "reorder", section_id: "nope", order_key: "9" },
-      ]),
-    ).rejects.toThrow(/stale_section/);
-    expect((await client.readBody("n1")).map((s) => s.text)).toEqual([
-      "alpha",
-      "beta",
-      "gamma",
-    ]);
-  });
-
-  it("readRevisionAt reconstructs across ops events (snapshot fixture)", async () => {
-    const client = await seeded();
-    const body = await client.readBody("n1");
-    const beta = body.at(1);
-    if (beta === undefined) throw new Error("fixture body missing");
-    await applySectionOps(client, "n1", [
-      { op: "delete", section_id: beta.id },
-    ]);
-    const revs = await client.readRevisions("n1");
-    const [atOps, atSave] = revs;
-    if (!atOps || !atSave) throw new Error("missing revisions");
-    expect(
-      (await client.readRevisionAt("n1", atSave.revision)).map((s) => s.text),
-    ).toEqual(["alpha", "beta", "gamma"]);
-    expect(
-      (await client.readRevisionAt("n1", atOps.revision)).map((s) => s.text),
-    ).toEqual(["alpha", "gamma"]);
+    expect(batches).toEqual([]);
   });
 });

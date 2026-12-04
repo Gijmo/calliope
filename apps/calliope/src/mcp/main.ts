@@ -12,7 +12,7 @@ async function main(): Promise<void> {
   await initBackend(backend);
   const consciousness = makeConsciousnessPublisher(process.env);
   const search = makeErosProvider();
-  const server = createServer(backend.client, {
+  const server = createServer({
     ...(backend.revisions !== undefined
       ? { revisions: backend.revisions }
       : {}),

@@ -12,7 +12,6 @@ import {
 import { containerHistory, readContainer } from "../src/container-read.js";
 import { moveBlocks } from "../src/container-move.js";
 import { writeContainer } from "../src/container-write.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { createServer } from "../src/mcp/server.js";
 import { SlotFactError } from "../src/slot-facts.js";
 import { readTree } from "../src/tree.js";
@@ -34,7 +33,7 @@ async function rig() {
     const r = await dial.admit([opCreate("Note", label)], "threads");
     return r.minted[0] ?? "";
   };
-  const server = createServer(new FixtureBodyClient(), {
+  const server = createServer({
     containers: facet,
   });
   const mcp = new Client({ name: "t", version: "0" });

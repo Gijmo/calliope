@@ -57,7 +57,6 @@ async function door(env: Record<string, string> = ENV) {
   const { rest, base } = await serveDoor(
     {
       witness,
-      client: backend.client,
       revisions: revs,
       chaos: backend.chaos,
       tags: backend.tags,

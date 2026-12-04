@@ -5,7 +5,6 @@ import { FixtureBlobStore } from "../src/blob-store.js";
 import { FixtureChaosDial, opAdd, opCreate } from "../src/chaos-client.js";
 import { readContainer, readContainers } from "../src/container-read.js";
 import { writeContainer } from "../src/container-write.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { createServer } from "../src/mcp/server.js";
 import { readTree, slotBirthOps } from "../src/tree.js";
 
@@ -202,7 +201,7 @@ describe("the batch makes a fixed number of queries whatever N", () => {
 describe("read_containers over the wire", () => {
   async function wire() {
     const { facet, dial, a, b } = await setup();
-    const server = createServer(new FixtureBodyClient(), {
+    const server = createServer({
       chaos: { dial, scope: "notes" },
       containers: facet,
     });

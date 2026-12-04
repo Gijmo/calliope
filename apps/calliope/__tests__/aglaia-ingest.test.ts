@@ -18,7 +18,6 @@ import type {
   TelemetryMessage,
   TelemetryProducerLike,
 } from "../src/aglaia-ingest.js";
-import { FixtureBodyClient } from "../src/fixture-client.js";
 import { createServer } from "../src/mcp/server.js";
 
 const event = (over?: Record<string, unknown>): Record<string, unknown> => ({
@@ -132,7 +131,7 @@ describe("ingestBatch: drop vs replay", () => {
 
 describe("the verbs on the wire", () => {
   async function client(producer?: TelemetryProducerLike): Promise<Client> {
-    const server = createServer(new FixtureBodyClient(), {
+    const server = createServer({
       ...(producer !== undefined ? { telemetry: producer } : {}),
     });
     const [ct, st] = InMemoryTransport.createLinkedPair();

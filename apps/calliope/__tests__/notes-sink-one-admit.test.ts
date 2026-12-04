@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FixtureBodyClient } from "../src/fixture-client.js";
+import { MemoryBodies } from "./helpers/memory-bodies.js";
 import { FixtureChaosDial, opAdd } from "../src/chaos-client.js";
 import { FixtureTagStore } from "../src/tag-store.js";
 import { sinkNoteVersion } from "../src/notes-sink.js";
@@ -34,7 +34,7 @@ describe("createNote carries attrs on the mint", () => {
 
 describe("sinkNoteVersion admits (one logical write)", () => {
   it("a new note lands in ONE graph admit (mint + provenance + additive)", async () => {
-    const client = new FixtureBodyClient();
+    const client = new MemoryBodies();
     const dial = new FixtureChaosDial();
     const tags = new FixtureTagStore();
     await sinkNoteVersion(
@@ -54,7 +54,7 @@ describe("sinkNoteVersion admits (one logical write)", () => {
   });
 
   it("an existing note's reconcile + additive assert are ONE admit", async () => {
-    const client = new FixtureBodyClient();
+    const client = new MemoryBodies();
     const dial = new FixtureChaosDial();
     const tags = new FixtureTagStore();
     const first = await sinkNoteVersion(client, dial, SCOPE, tags, {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FixtureBodyClient } from "../src/fixture-client.js";
+import { MemoryBodies } from "./helpers/memory-bodies.js";
 import { FixtureChaosDial, opAdd } from "../src/chaos-client.js";
 import { FixtureTagStore } from "../src/tag-store.js";
 import {
@@ -15,7 +15,7 @@ const SCOPE = "notes";
 
 function rig() {
   return {
-    client: new FixtureBodyClient(),
+    client: new MemoryBodies(),
     dial: new FixtureChaosDial(),
     tags: new FixtureTagStore(),
   };
