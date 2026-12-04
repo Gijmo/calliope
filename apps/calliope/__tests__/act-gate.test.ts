@@ -11,16 +11,14 @@ import {
   assertionArgsSha256,
 } from "../src/waypoint-assertion.js";
 import { recordingWitness, serveDoor } from "./rest-door.js";
-import { TD } from "./act-fixtures.js";
 
 const closers: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const c of closers.splice(0)) await c();
 });
 
+const TD = "notusmi.com";
 const ENV = {
-  CALLIOPE_ACT_JWKS_URL: "http://kairos/jwks",
-  CALLIOPE_ACT_ISSUER: "https://kairos.notusmi.com",
   CALLIOPE_ACT_TRUST_DOMAIN: TD,
 };
 const METHOD: Record<string, string> = {

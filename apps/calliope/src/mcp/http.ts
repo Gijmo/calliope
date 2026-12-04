@@ -95,9 +95,6 @@ export async function serveCalliope(o: ServeOptions): Promise<RestMount> {
   const act = {
     jti: deps.revisions ?? new MemoryJtiStore(),
     config: actConfigFromEnv({
-      CALLIOPE_ACT_JWKS_URL: env("CALLIOPE_ACT_JWKS_URL"),
-      STELLAR_KAIROS_JWKS_URL: env("STELLAR_KAIROS_JWKS_URL"),
-      CALLIOPE_ACT_ISSUER: env("CALLIOPE_ACT_ISSUER"),
       CALLIOPE_ACT_TRUST_DOMAIN: env("CALLIOPE_ACT_TRUST_DOMAIN"),
     }),
   };
