@@ -10,7 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
-## [Unreleased]
+## [0.21.0] - 2026-12-04
 
 ### Added
 
@@ -26,6 +26,7 @@ project adheres to [Semantic Versioning](https://semver.org).
 ### Changed
 
 - **verbs** — Drop the empty-arguments default the SDK never reaches `a8ff22fe`
+- **BREAKING** Port calliope to Go in place `ad210b2d`
 
 ### Fixed
 
