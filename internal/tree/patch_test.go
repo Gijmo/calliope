@@ -75,7 +75,7 @@ func TestPlanPatchRefusesTheWholeBatchOnAnyCountMissWithEveryTally(t *testing.T)
 		{Find: "absent", Replace: "", ExpectedCount: 1},
 	})
 	eq(t, refusal, &PatchError{
-		Code:   PatchCountMismatch,
+		Code:   PatchCountMismatchCode,
 		Detail: "replacement 1: expected 2, found 3; replacement 2: expected 1, found 0",
 		Counts: []PatchCount{{1, 1}, {2, 3}, {1, 0}},
 	}, "refusal")
@@ -92,7 +92,7 @@ func TestPlanPatchABlockWhoseBlobTheStoreLacksIsDanglingInBothModes(t *testing.T
 	all := mustPlan(t, []Block{pblocks()[0], pblocks()[1], gone}, "", r)
 	eq(t, []string{all.Changed[0].Slot, all.Changed[1].Slot}, []string{s1, s2}, "targets")
 	_, refusal := PlanPatch([]Block{gone}, s3, r)
-	eq(t, refusal.Code, PatchDanglingSlot, "code")
+	eq(t, refusal.Code, PatchDanglingSlotCode, "code")
 }
 
 func TestPlanPatchABlockWithTextButNoBlobIDIsNotATarget(t *testing.T) {
@@ -101,20 +101,20 @@ func TestPlanPatchABlockWithTextButNoBlobIDIsNotATarget(t *testing.T) {
 	all := mustPlan(t, []Block{pblocks()[0], pblocks()[1], odd}, "", r)
 	eq(t, len(all.Changed), 2, "targets")
 	_, refusal := PlanPatch([]Block{odd}, s3, r)
-	eq(t, refusal.Code, PatchDanglingSlot, "code")
+	eq(t, refusal.Code, PatchDanglingSlotCode, "code")
 }
 
 func TestPlanPatchRefusesAnEmptyFindAnEmptyContainerAnUnknownSlotAndADanglingSlot(t *testing.T) {
 	r := []Replacement{{Find: "a", Replace: "b", ExpectedCount: 0}}
 	_, refusal := PlanPatch(pblocks(), "", []Replacement{{Find: "a", Replace: "b"}, {Find: "", Replace: "b"}})
-	eq(t, refusal, &PatchError{Code: PatchBadArgs, Detail: "replacement 1 has an empty find"}, "empty find")
+	eq(t, refusal, &PatchError{Code: PatchBadArgsCode, Detail: "replacement 1 has an empty find"}, "empty find")
 	_, refusal = PlanPatch(nil, "", r)
-	eq(t, refusal, &PatchError{Code: PatchEmptyContainer, Detail: "the container has no blocks"}, "empty container")
+	eq(t, refusal, &PatchError{Code: PatchEmptyContainerCode, Detail: "the container has no blocks"}, "empty container")
 	f := strings.Repeat("f", 64)
 	_, refusal = PlanPatch(pblocks(), f, r)
-	eq(t, refusal, &PatchError{Code: PatchBadArgs, Detail: f + " is not in the container"}, "unknown slot")
+	eq(t, refusal, &PatchError{Code: PatchBadArgsCode, Detail: f + " is not in the container"}, "unknown slot")
 	_, refusal = PlanPatch(pblocks(), s3, r)
-	eq(t, refusal, &PatchError{Code: PatchDanglingSlot, Detail: s3 + " names an absent blob; there is no text to patch"}, "dangling slot")
+	eq(t, refusal, &PatchError{Code: PatchDanglingSlotCode, Detail: s3 + " names an absent blob; there is no text to patch"}, "dangling slot")
 	eq(t, refusal.Error(), "dangling_slot: "+s3+" names an absent blob; there is no text to patch", "error text")
 }
 
@@ -156,7 +156,7 @@ func TestACountMissWritesNothingNoBlobNoAdmit(t *testing.T) {
 	admits, size := len(r.dial.Admits), r.blobs.Size()
 	_, err := PatchContainer(bg, r.facet, PatchInput{Container: doc, Replacements: []Replacement{{Find: "⬜", Replace: "- [ ]", ExpectedCount: 2}}}, "")
 	var pe *PatchError
-	if !errors.As(err, &pe) || pe.Code != PatchCountMismatch || len(r.dial.Admits) != admits || r.blobs.Size() != size {
+	if !errors.As(err, &pe) || pe.Code != PatchCountMismatchCode || len(r.dial.Admits) != admits || r.blobs.Size() != size {
 		t.Fatalf("err = %v", err)
 	}
 }

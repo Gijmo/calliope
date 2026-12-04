@@ -75,11 +75,11 @@ func asTarget(b Block) []PatchTarget {
 func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPlan, *PatchError) {
 	for i, r := range replacements {
 		if r.Find == "" {
-			return PatchPlan{}, &PatchError{Code: PatchBadArgs, Detail: fmt.Sprintf("replacement %d has an empty find", i)}
+			return PatchPlan{}, &PatchError{Code: PatchBadArgsCode, Detail: fmt.Sprintf("replacement %d has an empty find", i)}
 		}
 	}
 	if len(blocks) == 0 {
-		return PatchPlan{}, &PatchError{Code: PatchEmptyContainer, Detail: "the container has no blocks"}
+		return PatchPlan{}, &PatchError{Code: PatchEmptyContainerCode, Detail: "the container has no blocks"}
 	}
 	var targets []PatchTarget
 	if slot == "" {
@@ -95,10 +95,10 @@ func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPl
 			}
 		}
 		if hit < 0 {
-			return PatchPlan{}, &PatchError{Code: PatchBadArgs, Detail: slot + " is not in the container"}
+			return PatchPlan{}, &PatchError{Code: PatchBadArgsCode, Detail: slot + " is not in the container"}
 		}
 		if targets = asTarget(blocks[hit]); len(targets) == 0 {
-			return PatchPlan{}, &PatchError{Code: PatchDanglingSlot, Detail: slot + " names an absent blob; there is no text to patch"}
+			return PatchPlan{}, &PatchError{Code: PatchDanglingSlotCode, Detail: slot + " names an absent blob; there is no text to patch"}
 		}
 	}
 
@@ -122,7 +122,7 @@ func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPl
 		}
 	}
 	if len(misses) > 0 {
-		return PatchPlan{}, &PatchError{Code: PatchCountMismatch, Detail: strings.Join(misses, "; "), Counts: counts}
+		return PatchPlan{}, &PatchError{Code: PatchCountMismatchCode, Detail: strings.Join(misses, "; "), Counts: counts}
 	}
 	changed := []PatchChange{}
 	for _, w := range working {
