@@ -51,9 +51,8 @@ migrated from Chaos, which recorded no per-section authorship on reads).
 
 The C2 migration (chaos to `calliope-db`, per-node sha256 parity over the
 ordered `(order_key, text)` list), its JSON export and the `--retract` cleanup
-ran once; the CLIs that did it are retired. The later
-blob-and-tree migration's parity report stays archived under
-`specs/043-migrate-tree/`.
+ran once; the CLIs that did it are retired. The later blob-and-tree
+migration is spec 043.
 
 
 ---
@@ -61,8 +60,8 @@ blob-and-tree migration's parity report stays archived under
 **Superseded (2026-08-16, Git for Ideas 039–047).** This record describes
 the C2 sovereign-store era: the `sections` table with copy-on-write
 lineage. That model was migrated to the blob store + tree (7,416
-containers, two-sided parity, 0 mismatches) and the three tables were dropped from production by
-the gated cut (spec `047`). The OWNERSHIP decision recorded here — bodies
+containers, two-sided parity, 0 mismatches) and the three tables were
+dropped from production by the gated cut (spec `047`). The OWNERSHIP decision recorded here — bodies
 are Calliope's facet, graph structure is clotho's — still stands; only
 the storage substrate beneath it changed. Current model: the README's
 "Body model" section.
