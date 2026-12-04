@@ -252,7 +252,6 @@ func TestDoorCheckReadsThroughUnionsAndArrays(t *testing.T) {
 			{"type":"object","additionalProperties":false,"properties":{"op":{"const":"b"}}}]}},
 		"loose":{"type":"object","properties":{"k":{"type":"string"}}},
 		"plain":{"type":"array"}}}`)
-	var call map[string]any
 	for doc, want := range map[string]string{
 		`{"list":[{"op":"a","y":1}]}`:   "no such field: list[0].y",
 		`{"list":[{"op":"b","x":1}]}`:   "no such field: list[0].x",
@@ -262,6 +261,7 @@ func TestDoorCheckReadsThroughUnionsAndArrays(t *testing.T) {
 		`{"plain":[{"a":1}],"list":[]}`: "",
 		`{"extra":1}`:                   "no such field: extra",
 	} {
+		var call map[string]any
 		if err := json.Unmarshal([]byte(doc), &call); err != nil {
 			t.Fatal(err)
 		}
