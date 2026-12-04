@@ -46,7 +46,7 @@ Set by flux; unlisted variables use their defaults.
 
 ## Operator CLIs
 
-The migration, backfill and cleanup CLIs are retired, and so is the one-off doubled-slot census. The 043 parity report stays archived under `specs/043-migrate-tree/`. The blob census is the `blob_census` verb.
+The migration, backfill and cleanup CLIs are retired, and so is the one-off doubled-slot census. The blob census is the `blob_census` verb.
 
 ## The desktop sidecar
 
