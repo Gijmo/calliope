@@ -79,6 +79,18 @@
             "path": "/v1/tag_seed_read",
             "query": {},
             "headers": {}
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "not_found: no tag seed configured (AGLAIA_TAG_SEED is unset)",
+              "structuredContent": {
+                "code": "not_found",
+                "detail": "no tag seed configured (AGLAIA_TAG_SEED is unset)"
+              },
+              "isError": true
+            }
           }
         }
       ]

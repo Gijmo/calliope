@@ -900,10 +900,11 @@
             }
           },
           "response": {
-            "status": 200,
+            "status": 403,
             "content_type": "application/json",
             "body": {
-              "$file": "openapi.json"
+              "code": "personal_history_denied",
+              "detail": "authz_v2: \"/openapi.json\" is a personal-history call and \"spiffe://notusmi.com/human/guest\" is not Rob — no grant opens it (R31, data.personal_history)"
             }
           }
         },

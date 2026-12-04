@@ -1538,6 +1538,18 @@
               "title": "Gamma",
               "type": "Law"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -1549,6 +1561,18 @@
             "body": {
               "title": "Delta",
               "type": "Governance"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+                "created": true
+              },
+              "isError": false
             }
           }
         },
@@ -1572,6 +1596,23 @@
                 }
               ]
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "+1 -0 edge(s), +0 -0 tag(s).",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "added": ["p=v"],
+                "removed": [],
+                "tags_added": [],
+                "tags_removed": [],
+                "tags_skipped": ["#x"],
+                "tx": 5
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -1585,6 +1626,18 @@
                 "0000000000000000000000000000000000000000000000000000000000000002"
               ]
             }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "batch_refused: 1 of 1 id(s) refused; nothing was written (not_a_note: 0000000000000000000000000000000000000000000000000000000000000002 carries no hasType=Note|DigitalDocument|Governance edge)",
+              "structuredContent": {
+                "code": "batch_refused",
+                "detail": "1 of 1 id(s) refused; nothing was written (not_a_note: 0000000000000000000000000000000000000000000000000000000000000002 carries no hasType=Note|DigitalDocument|Governance edge)"
+              },
+              "isError": true
+            }
           }
         },
         {
@@ -1597,6 +1650,29 @@
               "ids": [
                 "0000000000000000000000000000000000000000000000000000000000000004"
               ]
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "would suppress 1 note(s), 0 already suppressed, 0 not found.",
+              "structuredContent": {
+                "mode": "suppress",
+                "dry_run": true,
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+                    "status": "would_suppress"
+                  }
+                ],
+                "totals": {
+                  "suppressed": 1,
+                  "already_suppressed": 0,
+                  "not_found": 0
+                }
+              },
+              "isError": false
             }
           }
         },
@@ -1612,7 +1688,37 @@
               ]
             }
           },
-          "emits": []
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "suppressed 1 note(s), 0 already suppressed, 0 not found.",
+              "structuredContent": {
+                "mode": "suppress",
+                "dry_run": false,
+                "notes": [
+                  {
+                    "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+                    "status": "suppressed"
+                  }
+                ],
+                "totals": {
+                  "suppressed": 1,
+                  "already_suppressed": 0,
+                  "not_found": 0
+                },
+                "tx": 6
+              },
+              "isError": false
+            }
+          },
+          "emits": [
+            {
+              "topic": "consciousness",
+              "key": "calliope_notes:5460820381301721989",
+              "value": null
+            }
+          ]
         },
         {
           "request": {
@@ -1625,6 +1731,18 @@
                 "0000000000000000000000000000000000000000000000000000000000000004"
               ],
               "purge": true
+            }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "batch_refused: 1 of 1 id(s) refused; nothing was written (not_a_note: 0000000000000000000000000000000000000000000000000000000000000004 carries no hasType=Note edge)",
+              "structuredContent": {
+                "code": "batch_refused",
+                "detail": "1 of 1 id(s) refused; nothing was written (not_a_note: 0000000000000000000000000000000000000000000000000000000000000004 carries no hasType=Note edge)"
+              },
+              "isError": true
             }
           }
         }

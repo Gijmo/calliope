@@ -204,8 +204,7 @@
               "vary": "Origin"
             },
             "body": {
-              "error": "not found",
-              "root": "<<any>>"
+              "error": "not found"
             }
           }
         },

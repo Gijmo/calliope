@@ -5528,6 +5528,18 @@
             "body": {
               "title": "Alpha"
             }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -5547,6 +5559,18 @@
                 }
               ]
             }
+          },
+          "response": {
+            "status": 422,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "conflict: write_container: conflict — slot 0000000000000000000000000000000000000000000000000000000000000003 no longer holds the content the update was based on (another writer changed it after oldBlobId was read); re-read the container and retry. Nothing was written (blobs minted for this save remain as orphans for the census). [admit: conflict: expect[0] s=0000000000000000000000000000000000000000000000000000000000000003 predicate=tree_content g=* want=held have=rev:1]",
+              "structuredContent": {
+                "code": "conflict",
+                "detail": "write_container: conflict — slot 0000000000000000000000000000000000000000000000000000000000000003 no longer holds the content the update was based on (another writer changed it after oldBlobId was read); re-read the container and retry. Nothing was written (blobs minted for this save remain as orphans for the census). [admit: conflict: expect[0] s=0000000000000000000000000000000000000000000000000000000000000003 predicate=tree_content g=* want=held have=rev:1]"
+              },
+              "isError": true
+            }
           }
         },
         {
@@ -5556,16 +5580,53 @@
             "query": {},
             "headers": {},
             "body": {}
-          }
-        },
-        {
-          "request": {
-            "method": "DELETE",
-            "path": "/v1/blob_census",
-            "query": {},
-            "headers": {},
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
             "body": {
-              "execute": true
+              "text": "complete: 1 held, 1 marked, 0 reaped, 0 dangling",
+              "structuredContent": {
+                "complete": true,
+                "reporters": [
+                  {
+                    "graph": "notes",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "documents",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "comments",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "governance",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "issues",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "threads",
+                    "ok": true,
+                    "count": 1
+                  }
+                ],
+                "held": 1,
+                "dangling": [],
+                "marked": ["2"],
+                "reaped": [],
+                "executed": false
+              },
+              "isError": false
             }
           }
         },
@@ -5577,6 +5638,113 @@
             "headers": {},
             "body": {
               "execute": true
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "complete: 1 held, 0 marked, 1 reaped, 0 dangling",
+              "structuredContent": {
+                "complete": true,
+                "reporters": [
+                  {
+                    "graph": "notes",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "documents",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "comments",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "governance",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "issues",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "threads",
+                    "ok": true,
+                    "count": 1
+                  }
+                ],
+                "held": 1,
+                "dangling": [],
+                "marked": [],
+                "reaped": ["2"],
+                "executed": true
+              },
+              "isError": false
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/v1/blob_census",
+            "query": {},
+            "headers": {},
+            "body": {
+              "execute": true
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "complete: 1 held, 0 marked, 0 reaped, 0 dangling",
+              "structuredContent": {
+                "complete": true,
+                "reporters": [
+                  {
+                    "graph": "notes",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "documents",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "comments",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "governance",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "issues",
+                    "ok": true,
+                    "count": 1
+                  },
+                  {
+                    "graph": "threads",
+                    "ok": true,
+                    "count": 1
+                  }
+                ],
+                "held": 1,
+                "dangling": [],
+                "marked": [],
+                "reaped": [],
+                "executed": true
+              },
+              "isError": false
             }
           }
         },
@@ -5589,6 +5757,18 @@
             "body": {
               "execute": "yes"
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: Invalid input: expected boolean, received string at execute",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "Invalid input: expected boolean, received string at execute"
+              },
+              "isError": true
+            }
           }
         },
         {
@@ -5600,6 +5780,18 @@
             "body": {
               "bogus": 1
             }
+          },
+          "response": {
+            "status": 400,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "bad_args: no such field: bogus",
+              "structuredContent": {
+                "code": "bad_args",
+                "detail": "no such field: bogus"
+              },
+              "isError": true
+            }
           }
         },
         {
@@ -5609,6 +5801,17 @@
             "query": {},
             "headers": {},
             "body": {}
+          },
+          "response": {
+            "status": 405,
+            "content_type": "application/json",
+            "headers": {
+              "allow": "DELETE"
+            },
+            "body": {
+              "code": "bad_args",
+              "detail": "POST is not served on this path"
+            }
           }
         }
       ]
@@ -5626,6 +5829,18 @@
             "headers": {},
             "body": {
               "title": "Alpha"
+            }
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
+              "structuredContent": {
+                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                "created": true
+              },
+              "isError": false
             }
           }
         },
@@ -5647,6 +5862,25 @@
               "tenant": "documents"
             }
           },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "applied 1 op(s)",
+              "structuredContent": {
+                "noop": false,
+                "applied": [0],
+                "minted": {
+                  "0": "0000000000000000000000000000000000000000000000000000000000000004"
+                },
+                "blobIds": {
+                  "0": "2"
+                },
+                "tx": 4
+              },
+              "isError": false
+            }
+          },
           "emits": []
         },
         {
@@ -5657,6 +5891,32 @@
               "container": "0000000000000000000000000000000000000000000000000000000000000002"
             },
             "headers": {}
+          },
+          "response": {
+            "status": 200,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "2 block(s)",
+              "structuredContent": {
+                "blocks": [
+                  {
+                    "slot": "0000000000000000000000000000000000000000000000000000000000000003",
+                    "position": "a0",
+                    "blobId": "1",
+                    "text": "",
+                    "dangling": false
+                  },
+                  {
+                    "slot": "0000000000000000000000000000000000000000000000000000000000000004",
+                    "position": "a1",
+                    "blobId": "2",
+                    "text": "doc",
+                    "dangling": false
+                  }
+                ]
+              },
+              "isError": false
+            }
           }
         },
         {
@@ -5672,6 +5932,18 @@
                 "0000000000000000000000000000000000000000000000000000000000000004"
               ],
               "tenant": "documents"
+            }
+          },
+          "response": {
+            "status": 404,
+            "content_type": "application/vnd.stellar.result+json",
+            "body": {
+              "text": "not_found: move_blocks: source 0000000000000000000000000000000000000000000000000000000000000002 holds 0000000000000000000000000000000000000000000000000000000000000003 in another tenant's graph (not documents); cross-tenant moves are refused",
+              "structuredContent": {
+                "code": "not_found",
+                "detail": "move_blocks: source 0000000000000000000000000000000000000000000000000000000000000002 holds 0000000000000000000000000000000000000000000000000000000000000003 in another tenant's graph (not documents); cross-tenant moves are refused"
+              },
+              "isError": true
             }
           }
         }
