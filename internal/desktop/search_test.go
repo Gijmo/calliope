@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"git.notusmi.com/rob/calliope/internal/bus"
+	"git.notusmi.com/rob/calliope/internal/pgdb"
 )
 
 // pgCall is one statement a fakePool was asked for, whitespace collapsed.
@@ -121,7 +122,7 @@ func (r *fakeRows) Scan(dest ...any) error {
 	return nil
 }
 
-func indexed(t *testing.T, pool *fakePool) *rig {
+func indexed(t *testing.T, pool pgdb.DB) *rig {
 	t.Helper()
 	return newRig(t, Options{Pool: pool, NoWatch: true})
 }
