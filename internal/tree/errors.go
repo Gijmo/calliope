@@ -51,10 +51,10 @@ func moveErr(code, format string, args ...any) *MoveBlocksError {
 
 // The codes a PatchError carries.
 const (
-	PatchEmptyContainer = "empty_container"
-	PatchBadArgs        = "bad_args"
-	PatchDanglingSlot   = "dangling_slot"
-	PatchCountMismatch  = "count_mismatch"
+	PatchEmptyContainerCode = "empty_container"
+	PatchBadArgsCode        = "bad_args"
+	PatchDanglingSlotCode   = "dangling_slot"
+	PatchCountMismatchCode  = "count_mismatch"
 )
 
 // PatchCount is one replacement's tally.

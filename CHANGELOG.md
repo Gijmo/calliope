@@ -10,7 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
-## [Unreleased]
+## [0.21.1] - 2026-12-04
+
+### Fixed
+
+- **tree** — Spell the patch refusal codes as the registry reads them `8efb8f57`
 
 ## [0.21.0] - 2026-12-04
 
