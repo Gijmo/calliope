@@ -1,3 +1,4 @@
+// Package search defines the result types of a search and the provider interface its retrieval arms fill.
 package search
 
 import "context"

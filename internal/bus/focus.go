@@ -34,7 +34,8 @@ const (
 	FocusClientID = "calliope-focus"
 	// FocusSessionTimeout and FocusRebalanceTimeout are the session timing the
 	// consumer declares: the values the fleet has run on.
-	FocusSessionTimeout   = 30 * time.Second
+	FocusSessionTimeout = 30 * time.Second
+	// FocusRebalanceTimeout is the rebalance timeout the focus consumer declares, 60 seconds.
 	FocusRebalanceTimeout = 60 * time.Second
 	// FocusRetryDelay is how long a failed or ended subscription waits before the
 	// next attempt: long enough not to hammer a broker that is down, short enough
