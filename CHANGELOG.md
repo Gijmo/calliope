@@ -614,4 +614,3 @@ project adheres to [Semantic Versioning](https://semver.org).
 - **fs** — Derive() normalizes line endings — CRLF files stop reading coarse `337bb7c9`
 - **fs** — Derive() normalizes line endings — CRLF stops reading coarse `cd043e17`
 
-## [Unreleased]
