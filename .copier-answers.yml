@@ -23,6 +23,7 @@ project_name: Calliope
 repo_owner: rob
 scaffolded_from: ''
 service_name: calliope
+name: calliope
 star_namespace: calliope
 system: ''
 variant: star
