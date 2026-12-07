@@ -9,6 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
+## [0.21.4] - 2026-12-07
+
+### Fixed
+
+- **deps** — Update git.notusmi.com/rob/aiws-lib digest to 33ff61f `4d4b0498`
+
 ## [0.21.3] - 2026-12-07
 
 ### Fixed
