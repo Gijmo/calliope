@@ -9,6 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
+## [0.21.3] - 2026-12-07
+
+### Fixed
+
+- **deps** — Update module git.notusmi.com/rob/stellar-core-go to v0.402.0 `9102ed55`
+
 ## [0.21.2] - 2026-12-06
 
 ### Fixed
