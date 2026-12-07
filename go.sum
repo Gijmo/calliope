@@ -1,7 +1,7 @@
 git.notusmi.com/rob/aiws-lib v0.0.0-20261202224546-a0234c7ced49 h1:r3gvJfdmKJBwazO/Tu9mHCvf6lZJK+UC5IfW8pdpa3M=
 git.notusmi.com/rob/aiws-lib v0.0.0-20261202224546-a0234c7ced49/go.mod h1:0q7k1E2/jEpOVD/nLuiJyhTmlO1ocLsqGMYIjdXSHFM=
-git.notusmi.com/rob/stellar-core-go v0.401.0 h1:xLAeBSxyhaWL4G++bgg69wnbPuV9lMqXc52yV1sbi9A=
-git.notusmi.com/rob/stellar-core-go v0.401.0/go.mod h1:Vhv9pZuSMMt532ZNTmmappTRkB1Zn6WK8IWeeMCLIa8=
+git.notusmi.com/rob/stellar-core-go v0.402.0 h1:eW7FDatrUy3Y1O61ur70taXUF3x5ejJvcK6S2Iv9qgA=
+git.notusmi.com/rob/stellar-core-go v0.402.0/go.mod h1:Vhv9pZuSMMt532ZNTmmappTRkB1Zn6WK8IWeeMCLIa8=
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
 github.com/Microsoft/go-winio v0.6.4 h1:kJF2pamtYCWXf0xAT8sAkwKC0pMl2HYBrRPHAqyUc+g=

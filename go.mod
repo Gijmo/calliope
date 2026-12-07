@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	git.notusmi.com/rob/aiws-lib v0.0.0-20261202224546-a0234c7ced49
-	git.notusmi.com/rob/stellar-core-go v0.401.0
+	git.notusmi.com/rob/stellar-core-go v0.402.0
 	github.com/exaring/otelpgx v0.13.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/google/jsonschema-go v0.4.3
