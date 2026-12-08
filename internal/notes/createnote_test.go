@@ -267,58 +267,66 @@ func typesOf(t *testing.T, d chaosdial.Dial, id string) []string {
 
 func TestCreateNoteType(t *testing.T) {
 	t.Parallel()
-	t.Run("defaults to Note", func(t *testing.T) {
-		t.Parallel()
-		d := chaosdial.NewFixture()
-		same(t, typesOf(t, d, mintNote(t, d, "Plain", nil)), []string{testNote})
-	})
-	t.Run("writes the named type and keeps the kind Note", func(t *testing.T) {
-		t.Parallel()
-		fixture := chaosdial.NewFixture()
-		createNoteResult, err := CreateNote(
-			bg(),
-			fixture,
-			scope,
-			CreateNoteInput{Title: "memory:m:x", Type: new("Memory")},
-			nil,
-			nil,
-		)
-		if err != nil || !createNoteResult.Created {
-			t.Fatalf("r = %+v, err = %v", createNoteResult, err)
-		}
-		same(t, typesOf(t, fixture, createNoteResult.NodeID), []string{"Memory"})
-		kinds := []any{}
-		for _, a := range fixture.Admits {
-			for _, o := range a.Ops {
-				if o.Name() == testCreatenode && o["label"] == "memory:m:x" {
-					kinds = append(kinds, o["kind"])
-				}
+	t.Run("defaults to Note", createTypeDefaultsToNote)
+	t.Run("writes the named type and keeps the kind Note", createTypeWritesTheNamedType)
+	t.Run("a re-run reuses the one node", createTypeAReRunReuses)
+	t.Run("the heal path re-asserts the named type", createTypeTheHealPathRe)
+}
+
+func createTypeDefaultsToNote(t *testing.T) {
+	t.Parallel()
+	d := chaosdial.NewFixture()
+	same(t, typesOf(t, d, mintNote(t, d, "Plain", nil)), []string{testNote})
+}
+
+func createTypeWritesTheNamedType(t *testing.T) {
+	t.Parallel()
+	fixture := chaosdial.NewFixture()
+	createNoteResult, err := CreateNote(
+		bg(),
+		fixture,
+		scope,
+		CreateNoteInput{Title: "memory:m:x", Type: new("Memory")},
+		nil,
+		nil,
+	)
+	if err != nil || !createNoteResult.Created {
+		t.Fatalf("r = %+v, err = %v", createNoteResult, err)
+	}
+	same(t, typesOf(t, fixture, createNoteResult.NodeID), []string{"Memory"})
+	kinds := []any{}
+	for _, a := range fixture.Admits {
+		for _, o := range a.Ops {
+			if o.Name() == testCreatenode && o["label"] == "memory:m:x" {
+				kinds = append(kinds, o["kind"])
 			}
 		}
-		same(t, kinds, []any{testNote})
-		found, _ := fixture.FindByName(bg(), testNote, "memory:m:x")
-		same(t, found, []string{createNoteResult.NodeID})
-	})
-	t.Run("a re-run reuses the one node", func(t *testing.T) {
-		t.Parallel()
-		d := chaosdial.NewFixture()
-		in := CreateNoteInput{Title: "memory:m:y", Type: new("Memory")}
-		first, _ := CreateNote(bg(), d, scope, in, nil, nil)
-		before := len(d.Admits)
-		again, err := CreateNote(bg(), d, scope, in, nil, nil)
-		if err != nil || again.NodeID != first.NodeID || again.Created || len(d.Admits) != before {
-			t.Fatalf("again = %+v, err = %v", again, err)
-		}
-	})
-	t.Run("the heal path re-asserts the named type", func(t *testing.T) {
-		t.Parallel()
-		data := chaosdial.NewFixture()
-		orphan := hex64("e")
-		data.Seed(testNote, "memory:m:z", orphan)
-		_, err := CreateNote(bg(), data, scope, CreateNoteInput{Title: "memory:m:z", Type: new("Memory")}, nil, nil)
-		asserts.NoErr(t, err)
-		same(t, typesOf(t, data, orphan), []string{"Memory"})
-	})
+	}
+	same(t, kinds, []any{testNote})
+	found, _ := fixture.FindByName(bg(), testNote, "memory:m:x")
+	same(t, found, []string{createNoteResult.NodeID})
+}
+
+func createTypeAReRunReuses(t *testing.T) {
+	t.Parallel()
+	d := chaosdial.NewFixture()
+	in := CreateNoteInput{Title: "memory:m:y", Type: new("Memory")}
+	first, _ := CreateNote(bg(), d, scope, in, nil, nil)
+	before := len(d.Admits)
+	again, err := CreateNote(bg(), d, scope, in, nil, nil)
+	if err != nil || again.NodeID != first.NodeID || again.Created || len(d.Admits) != before {
+		t.Fatalf("again = %+v, err = %v", again, err)
+	}
+}
+
+func createTypeTheHealPathRe(t *testing.T) {
+	t.Parallel()
+	data := chaosdial.NewFixture()
+	orphan := hex64("e")
+	data.Seed(testNote, "memory:m:z", orphan)
+	_, err := CreateNote(bg(), data, scope, CreateNoteInput{Title: "memory:m:z", Type: new("Memory")}, nil, nil)
+	asserts.NoErr(t, err)
+	same(t, typesOf(t, data, orphan), []string{"Memory"})
 }
 
 func TestAMemoryTypedNodeIsNotANote(t *testing.T) {
@@ -373,128 +381,144 @@ func TestAMemoryTypedNodeIsNotANote(t *testing.T) {
 
 func TestTheTagPath(t *testing.T) {
 	t.Parallel()
-	t.Run("create_note writes explicit tags as edges and mirror rows", func(t *testing.T) {
-		t.Parallel()
-		fixture := chaosdial.NewFixture()
-		store := NewFixtureTagStore()
-		createNoteResult, err := CreateNote(
-			bg(),
-			fixture,
-			scope,
-			CreateNoteInput{Title: "Tagged", Tags: []string{"#Journal", "brain-soup"}},
-			store,
-			nil,
-		)
+	t.Run("create_note writes explicit tags as edges and mirror rows", tagPathCreateNoteWritesExplicit)
+	t.Run("inline reconcile adds, removes, never touches explicit", tagPathInlineReconcileAddsRemoves)
+	t.Run("a no-op reconcile answers empty sets and admits nothing", tagPathANoOpReconcile)
+	t.Run("a refused tag batch is a chaosdial.Error", tagPathARefusedTagBatch)
+	t.Run("the body-write hook is kind-gated", tagPathTheBodyWriteHook)
+	t.Run("list_by_tag and list_tags serve the read half", tagPathListByTagAnd)
+	t.Run("list_by_tag hides suppressed notes unless asked", tagPathListByTagHides)
+	t.Run("list_tags returns the store's failure", tagPathListTagsReturnsThe)
+}
+
+func tagPathCreateNoteWritesExplicit(t *testing.T) {
+	t.Parallel()
+	fixture := chaosdial.NewFixture()
+	store := NewFixtureTagStore()
+	createNoteResult, err := CreateNote(
+		bg(),
+		fixture,
+		scope,
+		CreateNoteInput{Title: "Tagged", Tags: []string{"#Journal", "brain-soup"}},
+		store,
+		nil,
+	)
+	asserts.NoErr(t, err)
+	same(t, valuesOf(t, fixture, createNoteResult.NodeID, HasTag), []string{testBrainSoup, testJournal})
+	rows, _ := store.ByNode(bg(), createNoteResult.NodeID)
+	same(t, rows, []TagRow{{testBrainSoup, SourceExplicit}, {testJournal, SourceExplicit}})
+}
+
+func tagPathInlineReconcileAddsRemoves(t *testing.T) {
+	t.Parallel()
+	data := chaosdial.NewFixture()
+	store := NewFixtureTagStore()
+	createNoteResult, _ := CreateNote(
+		bg(),
+		data,
+		scope,
+		CreateNoteInput{Title: "R", Tags: []string{testJournal}},
+		store,
+		nil,
+	)
+	for _, inline := range [][]string{{"#a", "#b"}, {"#b", "#c"}} {
+		_, err := ReconcileNoteTags(bg(), data, scope, store, createNoteResult.NodeID, TagNext{Inline: inline})
 		asserts.NoErr(t, err)
-		same(t, valuesOf(t, fixture, createNoteResult.NodeID, HasTag), []string{testBrainSoup, testJournal})
-		rows, _ := store.ByNode(bg(), createNoteResult.NodeID)
-		same(t, rows, []TagRow{{testBrainSoup, SourceExplicit}, {testJournal, SourceExplicit}})
-	})
-	t.Run("inline reconcile adds, removes, never touches explicit", func(t *testing.T) {
-		t.Parallel()
-		data := chaosdial.NewFixture()
-		store := NewFixtureTagStore()
-		createNoteResult, _ := CreateNote(
-			bg(),
-			data,
-			scope,
-			CreateNoteInput{Title: "R", Tags: []string{testJournal}},
-			store,
-			nil,
-		)
-		for _, inline := range [][]string{{"#a", "#b"}, {"#b", "#c"}} {
-			_, err := ReconcileNoteTags(bg(), data, scope, store, createNoteResult.NodeID, TagNext{Inline: inline})
-			asserts.NoErr(t, err)
-		}
-		same(t, valuesOf(t, data, createNoteResult.NodeID, HasTag), []string{"#b", "#c", testJournal})
-	})
-	t.Run("a no-op reconcile answers empty sets and admits nothing", func(t *testing.T) {
-		t.Parallel()
-		d := chaosdial.NewFixture()
-		store := NewFixtureTagStore()
-		id := mintNote(t, d, "N", store)
-		before := len(d.Admits)
-		got, err := ReconcileNoteTags(bg(), d, scope, store, id, TagNext{Inline: []string{}})
-		if err != nil || len(d.Admits) != before {
-			t.Fatalf("err = %v", err)
-		}
-		same(t, got, TagReconcile{Added: []string{}, Removed: []string{}})
-	})
-	t.Run("a refused tag batch is a chaosdial.Error", func(t *testing.T) {
-		t.Parallel()
-		d := chaosdial.NewFixture()
-		store := NewFixtureTagStore()
-		ident := mintNote(t, d, "N", store)
-		d.RefuseAll([]any{"no"})
-		_, err := ReconcileNoteTags(bg(), d, scope, store, ident, TagNext{Explicit: []string{"#a"}})
-		var ce *chaosdial.Error
-		if !errors.As(err, &ce) || ce.Code != chaosdial.CodeAdmitRefused ||
-			!strings.Contains(ce.Msg, "refused the tag batch") {
-			t.Fatalf("err = %v", err)
-		}
-		same(t, ce.Violations, []any{"no"})
-		rows, _ := store.ByNode(bg(), ident)
-		same(t, rows, []TagRow{})
-	})
-	t.Run("the body-write hook is kind-gated", func(t *testing.T) {
-		t.Parallel()
-		fixture := chaosdial.NewFixture()
-		store := NewFixtureTagStore()
-		bodies := newMemBodies()
-		ident := mintNote(t, fixture, "N", store)
-		_ = bodies.SaveBody(bg(), ident, []tree.SectionInput{{Text: "hello #tagme"}})
-		got, _, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, store, ident)
-		asserts.NoErr(t, err)
-		same(t, got.Added, []string{"#tagme"})
-		same(t, valuesOf(t, fixture, ident, HasTag), []string{"#tagme"})
-		work := hex64("a")
-		_ = bodies.SaveBody(bg(), work, []tree.SectionInput{{Text: "work prose #never"}})
-		got, ran, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, store, work)
-		edges, _ := fixture.Edges(bg(), work)
-		if ran || err != nil || len(edges) != 0 {
-			t.Fatalf("got %+v, ran %v, err %v, edges %v", got, ran, err, edges)
-		}
-	})
-	t.Run("list_by_tag and list_tags serve the read half", func(t *testing.T) {
-		t.Parallel()
-		d := chaosdial.NewFixture()
-		store := NewFixtureTagStore()
-		arg, _ := CreateNote(bg(), d, scope, CreateNoteInput{Title: "A", Tags: []string{"#x"}}, store, nil)
-		b, _ := CreateNote(bg(), d, scope, CreateNoteInput{Title: "B", Tags: []string{"#x", "#y"}}, store, nil)
-		got, err := ListByTag(bg(), d, scope, "X", false)
-		asserts.NoErr(t, err)
-		same(t, got, TaggedNotes{Tag: "#x", NodeIDs: []string{arg.NodeID, b.NodeID}})
-		tags, err := ListTags(bg(), store, nil)
-		asserts.NoErr(t, err)
-		same(t, tags, TagList{Tags: []TagCount{{"#x", 2}, {"#y", 1}}})
-	})
-	t.Run("list_by_tag hides suppressed notes unless asked", func(t *testing.T) {
-		t.Parallel()
-		data := chaosdial.NewFixture()
-		store := NewFixtureTagStore()
-		arg, _ := CreateNote(bg(), data, scope, CreateNoteInput{Title: "A", Tags: []string{"#x"}}, store, nil)
-		buf, _ := CreateNote(bg(), data, scope, CreateNoteInput{Title: "B", Tags: []string{"#x"}}, store, nil)
-		_, err := data.Admit(
-			bg(),
-			[]chaosdial.Op{chaosdial.OpAdd(buf.NodeID, SuppressedPredicate, chaosdial.Literal(SuppressedValue))},
-			scope,
-			nil,
-		)
-		asserts.NoErr(t, err)
-		hidden, _ := ListByTag(bg(), data, scope, "#x", false)
-		same(t, hidden.NodeIDs, []string{arg.NodeID})
-		all, _ := ListByTag(bg(), data, scope, "#x", true)
-		same(t, all.NodeIDs, []string{arg.NodeID, buf.NodeID})
-		counts, _ := ListTags(bg(), store, IDSet{buf.NodeID: {}})
-		same(t, counts.Tags, []TagCount{{"#x", 1}})
-	})
-	t.Run("list_tags returns the store's failure", func(t *testing.T) {
-		t.Parallel()
-		_, err := ListTags(bg(), distinctErrStore{NewFixtureTagStore()}, nil)
-		if !errors.Is(err, errFault) {
-			t.Fatalf("err = %v", err)
-		}
-	})
+	}
+	same(t, valuesOf(t, data, createNoteResult.NodeID, HasTag), []string{"#b", "#c", testJournal})
+}
+
+func tagPathANoOpReconcile(t *testing.T) {
+	t.Parallel()
+	d := chaosdial.NewFixture()
+	store := NewFixtureTagStore()
+	id := mintNote(t, d, "N", store)
+	before := len(d.Admits)
+	got, err := ReconcileNoteTags(bg(), d, scope, store, id, TagNext{Inline: []string{}})
+	if err != nil || len(d.Admits) != before {
+		t.Fatalf("err = %v", err)
+	}
+	same(t, got, TagReconcile{Added: []string{}, Removed: []string{}})
+}
+
+func tagPathARefusedTagBatch(t *testing.T) {
+	t.Parallel()
+	d := chaosdial.NewFixture()
+	store := NewFixtureTagStore()
+	ident := mintNote(t, d, "N", store)
+	d.RefuseAll([]any{"no"})
+	_, err := ReconcileNoteTags(bg(), d, scope, store, ident, TagNext{Explicit: []string{"#a"}})
+	var ce *chaosdial.Error
+	if !errors.As(err, &ce) || ce.Code != chaosdial.CodeAdmitRefused ||
+		!strings.Contains(ce.Msg, "refused the tag batch") {
+		t.Fatalf("err = %v", err)
+	}
+	same(t, ce.Violations, []any{"no"})
+	rows, _ := store.ByNode(bg(), ident)
+	same(t, rows, []TagRow{})
+}
+
+func tagPathTheBodyWriteHook(t *testing.T) {
+	t.Parallel()
+	fixture := chaosdial.NewFixture()
+	store := NewFixtureTagStore()
+	bodies := newMemBodies()
+	ident := mintNote(t, fixture, "N", store)
+	_ = bodies.SaveBody(bg(), ident, []tree.SectionInput{{Text: "hello #tagme"}})
+	got, _, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, store, ident)
+	asserts.NoErr(t, err)
+	same(t, got.Added, []string{"#tagme"})
+	same(t, valuesOf(t, fixture, ident, HasTag), []string{"#tagme"})
+	work := hex64("a")
+	_ = bodies.SaveBody(bg(), work, []tree.SectionInput{{Text: "work prose #never"}})
+	got, ran, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, store, work)
+	edges, _ := fixture.Edges(bg(), work)
+	if ran || err != nil || len(edges) != 0 {
+		t.Fatalf("got %+v, ran %v, err %v, edges %v", got, ran, err, edges)
+	}
+}
+
+func tagPathListByTagAnd(t *testing.T) {
+	t.Parallel()
+	d := chaosdial.NewFixture()
+	store := NewFixtureTagStore()
+	arg, _ := CreateNote(bg(), d, scope, CreateNoteInput{Title: "A", Tags: []string{"#x"}}, store, nil)
+	b, _ := CreateNote(bg(), d, scope, CreateNoteInput{Title: "B", Tags: []string{"#x", "#y"}}, store, nil)
+	got, err := ListByTag(bg(), d, scope, "X", false)
+	asserts.NoErr(t, err)
+	same(t, got, TaggedNotes{Tag: "#x", NodeIDs: []string{arg.NodeID, b.NodeID}})
+	tags, err := ListTags(bg(), store, nil)
+	asserts.NoErr(t, err)
+	same(t, tags, TagList{Tags: []TagCount{{"#x", 2}, {"#y", 1}}})
+}
+
+func tagPathListByTagHides(t *testing.T) {
+	t.Parallel()
+	data := chaosdial.NewFixture()
+	store := NewFixtureTagStore()
+	arg, _ := CreateNote(bg(), data, scope, CreateNoteInput{Title: "A", Tags: []string{"#x"}}, store, nil)
+	buf, _ := CreateNote(bg(), data, scope, CreateNoteInput{Title: "B", Tags: []string{"#x"}}, store, nil)
+	_, err := data.Admit(
+		bg(),
+		[]chaosdial.Op{chaosdial.OpAdd(buf.NodeID, SuppressedPredicate, chaosdial.Literal(SuppressedValue))},
+		scope,
+		nil,
+	)
+	asserts.NoErr(t, err)
+	hidden, _ := ListByTag(bg(), data, scope, "#x", false)
+	same(t, hidden.NodeIDs, []string{arg.NodeID})
+	all, _ := ListByTag(bg(), data, scope, "#x", true)
+	same(t, all.NodeIDs, []string{arg.NodeID, buf.NodeID})
+	counts, _ := ListTags(bg(), store, IDSet{buf.NodeID: {}})
+	same(t, counts.Tags, []TagCount{{"#x", 1}})
+}
+
+func tagPathListTagsReturnsThe(t *testing.T) {
+	t.Parallel()
+	_, err := ListTags(bg(), distinctErrStore{NewFixtureTagStore()}, nil)
+	if !errors.Is(err, errFault) {
+		t.Fatalf("err = %v", err)
+	}
 }
 
 func TestAnArchivedNoteGetsNoInlineTags(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"testing"
 
@@ -139,6 +140,13 @@ func rawDoor(t *testing.T, reply mcpclient.Reply) *fakeDoor {
 }
 
 func everyRead(live *Live) map[string]func() error {
+	reads := nodeReads(live)
+	maps.Copy(reads, historyReads(live))
+
+	return reads
+}
+
+func nodeReads(live *Live) map[string]func() error {
 	token := hex64("a")
 
 	return map[string]func() error{
@@ -183,6 +191,13 @@ func everyRead(live *Live) map[string]func() error {
 			return err
 		},
 		"RegisterGraph": func() error { return live.RegisterGraph(bg(), "g") },
+	}
+}
+
+func historyReads(live *Live) map[string]func() error {
+	token := hex64("a")
+
+	return map[string]func() error{
 		"QuadsFrom": func() error {
 			_, err := live.QuadsFrom(bg(), []string{token}, nil, nil, "")
 

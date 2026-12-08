@@ -79,6 +79,22 @@ func TestTheBodyVerbsAnswerTheirWireShapes(t *testing.T) {
 	if err != nil || applied.Sections[0].Text != "A" {
 		t.Fatalf("apply = %+v, %v", applied, err)
 	}
+}
+
+func TestTheBodyRevisionsAnswerTheirWireShapes(t *testing.T) {
+	t.Parallel()
+	rig := newRig(t, quiet())
+	_, err := WriteBody(bg(), rig.store, testNoteMd, []tree.SectionInput{{Text: "a"}, {Text: "b"}})
+	asserts.NoErr(t, err)
+	read, err := ReadBody(bg(), rig.store, testNoteMd)
+	asserts.NoErr(t, err)
+	_, err = ApplySectionOps(
+		bg(),
+		rig.store,
+		testNoteMd,
+		[]WireSectionOp{{Op: testUpdate, SectionID: &read.Sections[0].ID, Text: new("A")}},
+	)
+	asserts.NoErr(t, err)
 	revisions, err := ReadBodyRevisions(bg(), rig.store, testNoteMd, nil)
 	if err != nil || len(revisions.Revisions) == 0 {
 		t.Fatalf("revisions = %+v, %v", revisions, err)

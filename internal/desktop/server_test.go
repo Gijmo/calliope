@@ -302,6 +302,11 @@ func TestCORSEchoesTheWebviewOriginAndAllowsPrivateNetworkPreflights(t *testing.
 		!strings.Contains(answer.header.Get("Vary"), "Origin") {
 		t.Fatalf("preflight = %d %v", answer.status, answer.header)
 	}
+}
+
+func TestAPlainPreflightIsAnsweredForAnyOrigin(t *testing.T) {
+	t.Parallel()
+	_, srv := serving(t)
 	plain := call(t, srv, http.MethodOptions, "/body", nil, "")
 	if plain.status != 204 || plain.header.Get("Access-Control-Allow-Origin") != "*" ||
 		!strings.Contains(plain.header.Get("Access-Control-Allow-Headers"), "content-type") ||

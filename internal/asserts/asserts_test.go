@@ -39,10 +39,16 @@ func TestAsFailsTheTestOnAnotherTypeAndStoresNothing(t *testing.T) {
 
 func TestTheTypedHelpersAnswerTheirTypeAndFailOnAnother(t *testing.T) {
 	t.Parallel()
-	if Map(t, map[string]any{"k": 1})["k"] != 1 || len(List(t, []any{1, 2})) != 2 ||
-		Str(t, "s") != "s" || Float(t, 1.5) != 1.5 || Int(t, int64(4)) != 4 {
+	if Map(t, map[string]any{"k": 1})["k"] != 1 || len(List(t, []any{1, 2})) != 2 || Str(t, "s") != "s" {
 		t.Fatal("a typed helper lost its value")
 	}
+	if Float(t, 1.5) != 1.5 || Int(t, int64(4)) != 4 {
+		t.Fatal("a numeric helper lost its value")
+	}
+}
+
+func TestTheTypedHelpersAnswerNothingOnAnotherType(t *testing.T) {
+	t.Parallel()
 	rec := &recorder{}
 	if Map(rec, 1) != nil || List(rec, 1) != nil || Str(rec, 1) != "" || Float(rec, "") != 0 || Int(rec, "") != 0 {
 		t.Fatal("a failed assertion answered a value")

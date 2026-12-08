@@ -105,13 +105,13 @@ func (w *refusalWriter) Write(raw []byte) (int, error) {
 	if w.pending {
 		w.pending = false
 		code := w.status
-		var env struct {
-			Structured struct {
-				Code string `json:"code"`
-			} `json:"structuredContent"`
+		var env map[string]json.RawMessage
+		var structured struct {
+			Code string `json:"code"`
 		}
-		if json.Unmarshal(raw, &env) == nil && env.Structured.Code != "" {
-			code = rest.RefusalStatus(env.Structured.Code)
+		if json.Unmarshal(raw, &env) == nil && json.Unmarshal(env["structuredContent"], &structured) == nil &&
+			structured.Code != "" {
+			code = rest.RefusalStatus(structured.Code)
 		}
 		w.ResponseWriter.WriteHeader(code)
 	}

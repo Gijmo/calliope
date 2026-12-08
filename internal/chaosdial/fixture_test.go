@@ -351,77 +351,90 @@ func TestFixtureGraphScopedRetraction(t *testing.T) {
 
 func TestFixtureRefResolution(t *testing.T) {
 	t.Parallel()
-	hex := strings.Repeat("ab", 32)
-	seeded := func() (*Fixture, string) {
-		f := NewFixture()
+	t.Run("a token resolves to its dictionary row", fixtureRefATokenResolvesTo)
+	t.Run("a seeded node resolves with its kind and label", fixtureRefASeededNodeResolves)
+	t.Run("an unknown token is omitted and an unknown address refuses the call", fixtureRefAnUnknownTokenIs)
+	t.Run("styx addresses resolve with or without the scheme, even around hex", fixtureRefStyxAddressesResolveWith)
+	t.Run("two refs naming one node answer the first ref sent", fixtureRefTwoRefsNamingOne)
+}
 
-		return f, mustAdmit(t, f, []Op{OpCreate(testNote, "Hello")}).Minted[0]
+const refHex = "abababababababababababababababababababababababababababababababab"
+
+func seededRef(t *testing.T) (*Fixture, string) {
+	t.Helper()
+	f := NewFixture()
+
+	return f, mustAdmit(t, f, []Op{OpCreate(testNote, "Hello")}).Minted[0]
+}
+
+func fixtureRefATokenResolvesTo(t *testing.T) {
+	t.Parallel()
+	f, token := seededRef(t)
+	rows, _ := f.ResolveNodeRefs(bg(), []string{token})
+	same(t, "rows", rows, map[string]NodeRefRow{token: {Ref: token, Label: "Hello", Kind: testNote}})
+}
+
+func fixtureRefASeededNodeResolves(t *testing.T) {
+	t.Parallel()
+	fixture := NewFixture()
+	fixture.Seed(testNote, testSeeded, refHex)
+	rows, _ := fixture.ResolveNodeRefs(bg(), []string{refHex})
+	same(t, "rows", rows, map[string]NodeRefRow{refHex: {Ref: refHex, Label: testSeeded, Kind: testNote}})
+	labels, _ := fixture.ResolveNodes(bg(), []string{refHex})
+	same(t, "labels", labels, map[string]string{refHex: testSeeded})
+	echo, _ := fixture.ResolveRefsEcho(bg(), []string{refHex})
+	same(
+		t,
+		"echo",
+		echo,
+		RefsEcho{Refs: []NodeRefRow{{Ref: refHex, Label: testSeeded, Kind: testNote}}, Missing: []string{}},
+	)
+}
+
+func fixtureRefAnUnknownTokenIs(t *testing.T) {
+	t.Parallel()
+	file, _ := seededRef(t)
+	rows, err := file.ResolveNodeRefs(bg(), []string{refHex})
+	if err != nil || len(rows) != 0 {
+		t.Errorf("unknown refHex: %v, %v", rows, err)
 	}
-	t.Run("a token resolves to its dictionary row", func(t *testing.T) {
-		t.Parallel()
-		f, token := seeded()
-		rows, _ := f.ResolveNodeRefs(bg(), []string{token})
-		same(t, "rows", rows, map[string]NodeRefRow{token: {Ref: token, Label: "Hello", Kind: testNote}})
-	})
-	t.Run("a seeded node resolves with its kind and label", func(t *testing.T) {
-		t.Parallel()
-		fixture := NewFixture()
-		fixture.Seed(testNote, testSeeded, hex)
-		rows, _ := fixture.ResolveNodeRefs(bg(), []string{hex})
-		same(t, "rows", rows, map[string]NodeRefRow{hex: {Ref: hex, Label: testSeeded, Kind: testNote}})
-		labels, _ := fixture.ResolveNodes(bg(), []string{hex})
-		same(t, "labels", labels, map[string]string{hex: testSeeded})
-		echo, _ := fixture.ResolveRefsEcho(bg(), []string{hex})
-		same(
-			t,
-			"echo",
-			echo,
-			RefsEcho{Refs: []NodeRefRow{{Ref: hex, Label: testSeeded, Kind: testNote}}, Missing: []string{}},
-		)
-	})
-	t.Run("an unknown token is omitted and an unknown address refuses the call", func(t *testing.T) {
-		t.Parallel()
-		file, _ := seeded()
-		rows, err := file.ResolveNodeRefs(bg(), []string{hex})
-		if err != nil || len(rows) != 0 {
-			t.Errorf("unknown hex: %v, %v", rows, err)
+	_, err = file.ResolveNodeRefs(bg(), []string{testNope})
+	wantErr(t, err, CodeWireError, "resolve_node_refs: bad_args: nope resolves to no live node")
+	for _, bad := range []string{"q-" + refHex, refHex + "-x"} {
+		_, err := file.ResolveNodeRefs(bg(), []string{bad})
+		if CodeOf(err) != CodeWireError {
+			t.Errorf("%q: %v", bad, err)
 		}
-		_, err = file.ResolveNodeRefs(bg(), []string{testNope})
-		wantErr(t, err, CodeWireError, "resolve_node_refs: bad_args: nope resolves to no live node")
-		for _, bad := range []string{"q-" + hex, hex + "-x"} {
-			_, err := file.ResolveNodeRefs(bg(), []string{bad})
-			if CodeOf(err) != CodeWireError {
-				t.Errorf("%q: %v", bad, err)
-			}
+	}
+}
+
+func fixtureRefStyxAddressesResolveWith(t *testing.T) {
+	t.Parallel()
+	fixture, token := seededRef(t)
+	fixture.AssignStyx(token, "q-"+refHex)
+	for _, ref := range []string{"q-" + refHex, "styx://q-" + refHex} {
+		rows, _ := fixture.ResolveNodeRefs(bg(), []string{ref})
+		if _, ok := rows[token]; !ok || len(rows) != 1 {
+			t.Errorf("%q resolved to %v", ref, rows)
 		}
-	})
-	t.Run("styx addresses resolve with or without the scheme, even around hex", func(t *testing.T) {
-		t.Parallel()
-		fixture, token := seeded()
-		fixture.AssignStyx(token, "q-"+hex)
-		for _, ref := range []string{"q-" + hex, "styx://q-" + hex} {
-			rows, _ := fixture.ResolveNodeRefs(bg(), []string{ref})
-			if _, ok := rows[token]; !ok || len(rows) != 1 {
-				t.Errorf("%q resolved to %v", ref, rows)
-			}
-		}
-		second := mustAdmit(t, fixture, []Op{OpCreate(testNote, "Two")}).Minted[0]
-		fixture.AssignStyx(second, hex+"-x")
-		rows, _ := fixture.ResolveNodeRefs(bg(), []string{hex + "-x"})
-		if _, ok := rows[second]; !ok {
-			t.Errorf("hex-led address resolved to %v", rows)
-		}
-	})
-	t.Run("two refs naming one node answer the first ref sent", func(t *testing.T) {
-		t.Parallel()
-		f, token := seeded()
-		f.AssignStyx(token, testAbc)
-		a, _ := f.ResolveNodeRefs(bg(), []string{testAbc, token})
-		b, _ := f.ResolveNodeRefs(bg(), []string{token, testAbc})
-		if a[token].Ref != testAbc || b[token].Ref != token {
-			t.Errorf("refs = %q, %q", a[token].Ref, b[token].Ref)
-		}
-	})
+	}
+	second := mustAdmit(t, fixture, []Op{OpCreate(testNote, "Two")}).Minted[0]
+	fixture.AssignStyx(second, refHex+"-x")
+	rows, _ := fixture.ResolveNodeRefs(bg(), []string{refHex + "-x"})
+	if _, ok := rows[second]; !ok {
+		t.Errorf("refHex-led address resolved to %v", rows)
+	}
+}
+
+func fixtureRefTwoRefsNamingOne(t *testing.T) {
+	t.Parallel()
+	f, token := seededRef(t)
+	f.AssignStyx(token, testAbc)
+	a, _ := f.ResolveNodeRefs(bg(), []string{testAbc, token})
+	b, _ := f.ResolveNodeRefs(bg(), []string{token, testAbc})
+	if a[token].Ref != testAbc || b[token].Ref != token {
+		t.Errorf("refs = %q, %q", a[token].Ref, b[token].Ref)
+	}
 }
 
 func TestFixtureQuadsFromIsWireFormFilteredByPredicateAndTx(t *testing.T) {

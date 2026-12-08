@@ -232,11 +232,17 @@ func (r *rig) note(label string, tenant ...string) string {
 
 func (r *rig) write(container string, ops []Op, tenant ...string) WriteResult {
 	r.t.Helper()
+
+	return r.writeCtx(bg(), container, ops, tenant...)
+}
+
+func (r *rig) writeCtx(ctx context.Context, container string, ops []Op, tenant ...string) WriteResult {
+	r.t.Helper()
 	t := ""
 	if len(tenant) > 0 {
 		t = tenant[0]
 	}
-	res, err := WriteContainer(bg(), r.facet, container, ops, t)
+	res, err := WriteContainer(ctx, r.facet, container, ops, t)
 	if err != nil {
 		r.t.Fatalf("WriteContainer: %v", err)
 	}

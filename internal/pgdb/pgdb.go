@@ -40,12 +40,25 @@ type Querier interface {
 type Conn struct{ DB }
 
 // FromPgx adapts a pgx pool or connection to a Conn.
-func FromPgx(q Querier) Conn { return Conn{DB: pgxDB{q: q}} }
+func FromPgx(q Querier) Conn { return FromFuncs(q.Exec, q.Query, q.QueryRow) }
 
-type pgxDB struct{ q Querier }
+// FromFuncs adapts three pgx-shaped calls to a Conn.
+func FromFuncs(
+	exec func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error),
+	query func(ctx context.Context, sql string, args ...any) (pgx.Rows, error),
+	queryRow func(ctx context.Context, sql string, args ...any) pgx.Row,
+) Conn {
+	return Conn{DB: pgxDB{exec: exec, query: query, queryRow: queryRow}}
+}
+
+type pgxDB struct {
+	exec     func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	query    func(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	queryRow func(ctx context.Context, sql string, args ...any) pgx.Row
+}
 
 func (d pgxDB) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
-	tag, err := d.q.Exec(ctx, sql, args...)
+	tag, err := d.exec(ctx, sql, args...)
 	if err != nil {
 		return tag, fmt.Errorf("%w", err)
 	}
@@ -54,7 +67,7 @@ func (d pgxDB) Exec(ctx context.Context, sql string, args ...any) (pgconn.Comman
 }
 
 func (d pgxDB) Query(ctx context.Context, sql string, args ...any) (Rows, error) {
-	rows, err := d.q.Query(ctx, sql, args...)
+	rows, err := d.query(ctx, sql, args...)
 	if err != nil {
 		return Rows{}, fmt.Errorf("%w", err)
 	}
@@ -63,7 +76,7 @@ func (d pgxDB) Query(ctx context.Context, sql string, args ...any) (Rows, error)
 }
 
 func (d pgxDB) QueryRow(ctx context.Context, sql string, args ...any) Row {
-	return Row{Row: d.q.QueryRow(ctx, sql, args...)}
+	return Row{Row: d.queryRow(ctx, sql, args...)}
 }
 
 // Open dials the database named by dsn. The login mode comes from

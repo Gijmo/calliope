@@ -242,6 +242,10 @@ func TestShapeRulesSpellTheirFirstBreak(t *testing.T) {
 	); got != "Invalid input: expected string, received number" {
 		t.Errorf("a root issue names no path: %q", got)
 	}
+}
+
+func TestShapeRulesSpellAMissingField(t *testing.T) {
+	t.Parallel()
 	if got := shapeIssue(
 		"x",
 		parse(t, `{"type":"object"}`),
@@ -270,6 +274,10 @@ func TestShapeRulesSpellTheirFirstBreak(t *testing.T) {
 	if got := shapeIssue("x", parse(t, `{}`), nil, false); !strings.Contains(got, "expected unknown") {
 		t.Errorf("a missing unknown = %q", got)
 	}
+}
+
+func TestQuoteJSONAndNumberSpellEveryValue(t *testing.T) {
+	t.Parallel()
 	if quoteJSON(make(chan int)) == "" {
 		t.Error("an unmarshalable value is still spelled")
 	}

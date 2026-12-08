@@ -87,6 +87,8 @@ func Attributing(dial Dial, sink AuthorshipSink) *Attributed {
 	return &Attributed{Dial: dial, sink: sink}
 }
 
+// Admit admits through the wrapped dial and records the verified author of an
+// admitted batch.
 func (a *Attributed) Admit(ctx context.Context, ops []Op, scope string, expect []Expect) (AdmitResult, error) {
 	res, err := a.Dial.Admit(ctx, ops, scope, expect)
 	if err != nil {

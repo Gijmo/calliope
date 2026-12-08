@@ -52,34 +52,32 @@ type HeldEdge struct {
 	Graph     string
 }
 
-var counters struct {
+// Converger counts what the converge witness sees. Each one owns its counters,
+// its logger and the source of the core it asks.
+type Converger struct {
+	core func() (*converge.Core, error)
+	log  *slog.Logger
+
 	calls, faults         atomic.Int64
 	outcome, ops, refusal atomic.Int64
 }
 
-// ConvergeMetrics are the counters as heartbeat metrics: always present, zero
-// until counted.
-func ConvergeMetrics() map[string]int64 {
-	return map[string]int64{
-		"calliope_converge_core_calls_total":                 counters.calls.Load(),
-		"calliope_converge_core_faults_total":                counters.faults.Load(),
-		"calliope_converge_core_disagreements_outcome_total": counters.outcome.Load(),
-		"calliope_converge_core_disagreements_ops_total":     counters.ops.Load(),
-		"calliope_converge_core_disagreements_refusal_total": counters.refusal.Load(),
-		"calliope_converge_core_enforcing":                   0,
-	}
+// NewConverger is a witness over the process-wide core, logging to the default
+// logger.
+func NewConverger() *Converger {
+	return &Converger{core: converge.Shared, log: slog.Default()}
 }
 
-// ResetConvergeMetrics zeroes the counters (tests).
-func ResetConvergeMetrics() {
-	for _, client := range []*atomic.Int64{
-		&counters.calls,
-		&counters.faults,
-		&counters.outcome,
-		&counters.ops,
-		&counters.refusal,
-	} {
-		client.Store(0)
+// Metrics are the counters as heartbeat metrics: always present, zero until
+// counted.
+func (c *Converger) Metrics() map[string]int64 {
+	return map[string]int64{
+		"calliope_converge_core_calls_total":                 c.calls.Load(),
+		"calliope_converge_core_faults_total":                c.faults.Load(),
+		"calliope_converge_core_disagreements_outcome_total": c.outcome.Load(),
+		"calliope_converge_core_disagreements_ops_total":     c.ops.Load(),
+		"calliope_converge_core_disagreements_refusal_total": c.refusal.Load(),
+		"calliope_converge_core_enforcing":                   0,
 	}
 }
 
@@ -270,20 +268,20 @@ func Classify(observation Observation, receipt *converge.Receipt, refusal *conve
 
 // Observe asks the core and compares. It never changes the caller's answer and
 // never fails: a core that cannot answer is a counted fault.
-func Observe(ctx context.Context, observation Observation, getenv func(string) string) {
+func (c *Converger) Observe(ctx context.Context, observation Observation, getenv func(string) string) {
 	if ConvergeMode(getenv) == legacy {
 		return
 	}
-	counters.calls.Add(1)
-	core, err := converge.Shared()
+	c.calls.Add(1)
+	core, err := c.core()
 	var receipt *converge.Receipt
 	var refusal *converge.Refusal
 	if err == nil {
 		receipt, refusal, err = core.DecideFacts(ctx, BuildQuery(observation))
 	}
 	if err != nil {
-		counters.faults.Add(1)
-		slog.Error("converge witness: core did not answer; the legacy answer stands", "err", err)
+		c.faults.Add(1)
+		c.log.Error("converge witness: core did not answer; the legacy answer stands", "err", err)
 
 		return
 	}
@@ -293,11 +291,11 @@ func Observe(ctx context.Context, observation Observation, getenv func(string) s
 	}
 	switch found.Case {
 	case converge.CaseOutcome:
-		counters.outcome.Add(1)
+		c.outcome.Add(1)
 	case converge.CaseOps:
-		counters.ops.Add(1)
+		c.ops.Add(1)
 	default:
-		counters.refusal.Add(1)
+		c.refusal.Add(1)
 	}
-	slog.Warn("converge witness: legacy and core disagree", "case", found.Case, "why", found.Why)
+	c.log.Warn("converge witness: legacy and core disagree", "case", found.Case, "why", found.Why)
 }

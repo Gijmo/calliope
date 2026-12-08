@@ -236,15 +236,20 @@ func landAttrs(
 	scope, name string,
 	minted CreateNoteResult,
 	attrs *Attrs,
-	additive []Attr,
+	opts SinkOptions,
 ) error {
+	additive := opts.AdditiveAttrs
+	witness := opts.Converge
+	if witness == nil {
+		witness = NewConverger()
+	}
 	observation := Observation{Name: name, Scope: scope, One: attrs, Additive: additive}
 	if minted.Created {
 		observation.Holders = []string{}
 		observation.Held = []HeldEdge{}
 		observation.LegacyOutcome = "created"
 		observation.LegacyOps = FactOps(minted.AttrOps)
-		Observe(ctx, observation, os.Getenv)
+		witness.Observe(ctx, observation, os.Getenv)
 
 		return nil
 	}
@@ -272,7 +277,7 @@ func landAttrs(
 		observation.LegacyOutcome = unchanged2
 	}
 	observation.LegacyOps = FactOps(ops)
-	Observe(ctx, observation, os.Getenv)
+	witness.Observe(ctx, observation, os.Getenv)
 
 	return nil
 }
@@ -291,13 +296,13 @@ func landContainer(
 	sourcePath string,
 	blocks []string,
 	attrs *Attrs,
-	additive []Attr,
+	opts SinkOptions,
 ) (SinkResult, error) {
 	minted, err := CreateNote(
 		ctx,
 		dial,
 		scope,
-		CreateNoteInput{Title: sourcePath, Attrs: slices.Concat(attrs.Pairs(), additive)},
+		CreateNoteInput{Title: sourcePath, Attrs: slices.Concat(attrs.Pairs(), opts.AdditiveAttrs)},
 		nil,
 		nil,
 	)
@@ -317,7 +322,7 @@ func landContainer(
 		return SinkResult{}, err
 	}
 
-	err = landAttrs(ctx, dial, scope, sourcePath, minted, attrs, additive)
+	err = landAttrs(ctx, dial, scope, sourcePath, minted, attrs, opts)
 	if err != nil {
 		return SinkResult{}, err
 	}
@@ -369,6 +374,9 @@ type SinkOptions struct {
 	// AdditiveAttrs are additive attribute edges, asserted if missing and never
 	// retracted: the document_id handles that outlive the table (multi-valued).
 	AdditiveAttrs []Attr
+	// Converge is the witness counting what the converge core says about the
+	// land; nil is a fresh one.
+	Converge *Converger
 }
 
 // AssertAdditiveAttrs asserts additive attribute edges: missing pairs only,
@@ -424,7 +432,7 @@ func SinkNoteVersion(
 	}
 	identity := orString(opts.Identity, input.SourcePath)
 
-	return landContainer(ctx, bodies, dial, scope, tags, identity, []string{input.BodyText}, attrs, opts.AdditiveAttrs)
+	return landContainer(ctx, bodies, dial, scope, tags, identity, []string{input.BodyText}, attrs, opts)
 }
 
 // DissolveContainerInput is dissolve_note's input: a whole container,
@@ -468,5 +476,5 @@ func DissolveContainer(
 		FilePath:   input.FilePath,
 	}, nil)
 
-	return landContainer(ctx, bodies, dial, scope, tags, input.SourcePath, input.Blocks, attrs, nil)
+	return landContainer(ctx, bodies, dial, scope, tags, input.SourcePath, input.Blocks, attrs, SinkOptions{})
 }

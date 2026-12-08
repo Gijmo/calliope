@@ -282,21 +282,22 @@ func TestPgRevisionStoreRevisionsByIdAndByFilters(t *testing.T) {
 	)
 }
 
+func wantFault(t *testing.T, err error, prefix string) {
+	t.Helper()
+	if err == nil || !strings.HasPrefix(err.Error(), prefix) || !errors.Is(err, errFault) {
+		t.Errorf("%s error = %v", prefix, err)
+	}
+}
+
 func TestPgRevisionStoreFailuresCarryTheirSpelling(t *testing.T) {
 	t.Parallel()
 	for _, arg := range []answer{{err: errFault}, {rows: [][]any{bRevRow()}, scanErr: errFault}, {rowsErr: errFault}} {
 		_, err := NewPgRevisionStore(&fakeDB{answers: []answer{arg}}, nil).Revisions(bg(), RevisionQuery{})
-		if err == nil || !strings.HasPrefix(err.Error(), "notes: revisions: ") || !errors.Is(err, errFault) {
-			t.Errorf("revisions error = %v", err)
-		}
+		wantFault(t, err, "notes: revisions: ")
 		_, err = NewPgRevisionStore(&fakeDB{answers: []answer{arg}}, nil).DeltasFor(bg(), 1)
-		if err == nil || !strings.HasPrefix(err.Error(), "notes: deltas: ") || !errors.Is(err, errFault) {
-			t.Errorf("deltas error = %v", err)
-		}
+		wantFault(t, err, "notes: deltas: ")
 		_, err = NewPgRevisionStore(&fakeDB{answers: []answer{arg}}, nil).AuthorshipFor(bg(), testNotes, []int64{1})
-		if err == nil || !strings.HasPrefix(err.Error(), "notes: authorship: ") || !errors.Is(err, errFault) {
-			t.Errorf("authorship error = %v", err)
-		}
+		wantFault(t, err, "notes: authorship: ")
 	}
 }
 

@@ -214,47 +214,60 @@ func idsOf(t *testing.T, r *rig, nodeID string) []string {
 	return ids
 }
 
+func seeded(t *testing.T, r *rig) []string {
+	t.Helper()
+	r.save(t, testNoteMd, "a", "b")
+
+	return idsOf(t, r, testNoteMd)
+}
+
+func readBodyRun(r *rig, _ []string) error {
+	_, err := r.store.ReadBody(bg(), testNoteMd)
+
+	return err
+}
+
 func scenarios() []scenario {
-	seeded := func(t *testing.T, r *rig) []string {
-		t.Helper()
-		r.save(t, testNoteMd, "a", "b")
+	all := readScenarios()
+	all = append(all, writeScenarios()...)
 
-		return idsOf(t, r, testNoteMd)
-	}
-	read := func(r *rig, _ []string) error {
-		_, err := r.store.ReadBody(bg(), testNoteMd)
+	return append(all, revisionScenarios()...)
+}
 
-		return err
-	}
-
+func readScenarios() []scenario {
 	return []scenario{
 		{"read a file the engine has not seen", func(t *testing.T, r *rig) []string {
 			t.Helper()
 			r.write(t, testNoteMd, "fresh")
 
 			return nil
-		}, read},
+		}, readBodyRun},
 		{"read a file edited outside", func(t *testing.T, r *rig) []string {
 			t.Helper()
 			seeded(t, r)
 			r.write(t, testNoteMd, "c")
 
 			return nil
-		}, read},
+		}, readBodyRun},
 		{"read a file emptied outside", func(t *testing.T, r *rig) []string {
 			t.Helper()
 			seeded(t, r)
 			r.write(t, testNoteMd, "")
 
 			return nil
-		}, read},
+		}, readBodyRun},
 		{"read a file deleted outside", func(t *testing.T, r *rig) []string {
 			t.Helper()
 			seeded(t, r)
 			_ = os.Remove(r.path(testNoteMd))
 
 			return nil
-		}, read},
+		}, readBodyRun},
+	}
+}
+
+func writeScenarios() []scenario {
+	return []scenario{
 		{"save", seeded, func(r *rig, _ []string) error {
 			return r.store.SaveBody(bg(), testNoteMd, []tree.SectionInput{{Text: "a2"}, {Text: "b"}, {Text: "c"}})
 		}},
@@ -281,6 +294,11 @@ func scenarios() []scenario {
 
 			return err
 		}},
+	}
+}
+
+func revisionScenarios() []scenario {
+	return []scenario{
 		{"list revisions", seeded, func(r *rig, _ []string) error {
 			_, err := r.store.ReadRevisions(bg(), testNoteMd, DefaultRevisionLimit)
 
