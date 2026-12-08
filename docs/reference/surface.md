@@ -228,7 +228,7 @@ No exported identifiers.
     - `func (f *Fixture) HeldBlobs(_ context.Context, _ string) ([]string, error)`
     - `func (f *Fixture) History(_ context.Context, subjects, follow []string, _ string) ([]HistoryEntry, error)`
     - `func (f *Fixture) PlacedEdges(_ context.Context, token string) ([]PlacedEdge, error)`
-    - `func (f *Fixture) QuadsFrom(_ context.Context, subjects []string, asOfTx *int64, predicateNames []string, _ string) ([]QuadRow, error)`
+    - `func (f *Fixture) QuadsFrom( _ context.Context, subjects []string, asOfTx *int64, predicateNames []string, _ string, ) ([]QuadRow, error)`
     - `func (f *Fixture) Referrers(_ context.Context, token string) ([]PlacedEdge, error)`
     - `func (f *Fixture) RefuseAll(violations []any)`
     - `func (f *Fixture) RegisterGraph(_ context.Context, name string) error`
@@ -252,7 +252,7 @@ No exported identifiers.
     - `func (l *Live) HeldBlobs(ctx context.Context, graph string) ([]string, error)`
     - `func (l *Live) History(ctx context.Context, subjects, follow []string, graph string) ([]HistoryEntry, error)`
     - `func (l *Live) PlacedEdges(ctx context.Context, token string) ([]PlacedEdge, error)`
-    - `func (l *Live) QuadsFrom(ctx context.Context, subjects []string, asOfTx *int64, predicateNames []string, graph string) ([]QuadRow, error)`
+    - `func (l *Live) QuadsFrom( ctx context.Context, subjects []string, asOfTx *int64, predicateNames []string, graph string, ) ([]QuadRow, error)`
     - `func (l *Live) Referrers(ctx context.Context, token string) ([]PlacedEdge, error)`
     - `func (l *Live) RegisterGraph(ctx context.Context, name string) error`
     - `func (l *Live) ResolveNodeRefs(ctx context.Context, tokens []string) (map[string]NodeRefRow, error)`
@@ -269,7 +269,7 @@ No exported identifiers.
 - `type Options`
 - `type PlacedEdge`
 - `type PlacedReader`
-    - `func AsPlaced(d Dial) (PlacedReader, bool)`
+    - `func AsPlaced(dial Dial) (PlacedReader, bool)`
 - `type QuadRow`
 - `type RefsEcho`
 - `type RefusalBody`
@@ -309,7 +309,7 @@ No exported identifiers.
 - `func ContentHash(value, dtype, lang string) (string, error)`
 - `func ExtractWikilinks(text string) []string`
 - `func InitCluster(ctx context.Context, initdb, dataDir string) error`
-- `func NewHandler(b Backend) http.Handler`
+- `func NewHandler(backend Backend) http.Handler`
 - `func Run(ctx context.Context, cfg Config) int`
 - `type AppliedOp`
 - `type ApplyResult`
@@ -334,7 +334,7 @@ No exported identifiers.
 - `type LocalDial`
     - `func NewLocalDial(chaosURL string) *LocalDial`
     - `func NewLocalDialOver(chaos chaosdial.Caller, author string) *LocalDial`
-    - `func (d *LocalDial) Admit(ctx context.Context, ops []chaosdial.Op, scope string, expect []chaosdial.Expect) (chaosdial.AdmitResult, error)`
+    - `func (d *LocalDial) Admit( ctx context.Context, ops []chaosdial.Op, scope string, expect []chaosdial.Expect, ) (chaosdial.AdmitResult, error)`
 - `type OpFieldError`
     - `func (e *OpFieldError) Error() string`
 - `type Options`
@@ -367,12 +367,12 @@ No exported identifiers.
     - `func (s *Store) Root() string`
     - `func (s *Store) SaveBody(ctx context.Context, nodeID string, sections []tree.SectionInput) error`
     - `func (s *Store) Scan(ctx context.Context)`
-    - `func (s *Store) Search(ctx context.Context, query, scope string, k int) (search.SearchResponse, error)`
+    - `func (s *Store) Search(ctx context.Context, query, scope string, key int) (search.SearchResponse, error)`
 - `type TagList`
 - `type TaggedNodes`
 - `type WireSectionOp`
 - `type WriteBodyResult`
-    - `func WriteBody(ctx context.Context, client tree.NoteBodies, nodeID string, sections []tree.SectionInput) (WriteBodyResult, error)`
+    - `func WriteBody( ctx context.Context, client tree.NoteBodies, nodeID string, sections []tree.SectionInput, ) (WriteBodyResult, error)`
 
 ## internal/instant
 

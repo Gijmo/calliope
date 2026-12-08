@@ -14,7 +14,7 @@ Package desktop is the desktop sidecar: the local engine store that serves a wor
 - [func ContentHash\(value, dtype, lang string\) \(string, error\)](<#ContentHash>)
 - [func ExtractWikilinks\(text string\) \[\]string](<#ExtractWikilinks>)
 - [func InitCluster\(ctx context.Context, initdb, dataDir string\) error](<#InitCluster>)
-- [func NewHandler\(b Backend\) http.Handler](<#NewHandler>)
+- [func NewHandler\(backend Backend\) http.Handler](<#NewHandler>)
 - [func Run\(ctx context.Context, cfg Config\) int](<#Run>)
 - [type AppliedOp](<#AppliedOp>)
 - [type ApplyResult](<#ApplyResult>)
@@ -69,7 +69,7 @@ Package desktop is the desktop sidecar: the local engine store that serves a wor
   - [func \(s \*Store\) Root\(\) string](<#Store.Root>)
   - [func \(s \*Store\) SaveBody\(ctx context.Context, nodeID string, sections \[\]tree.SectionInput\) error](<#Store.SaveBody>)
   - [func \(s \*Store\) Scan\(ctx context.Context\)](<#Store.Scan>)
-  - [func \(s \*Store\) Search\(ctx context.Context, query, scope string, k int\) \(search.SearchResponse, error\)](<#Store.Search>)
+  - [func \(s \*Store\) Search\(ctx context.Context, query, scope string, key int\) \(search.SearchResponse, error\)](<#Store.Search>)
 - [type TagList](<#TagList>)
 - [type TaggedNodes](<#TaggedNodes>)
 - [type WireSectionOp](<#WireSectionOp>)
@@ -161,7 +161,7 @@ InitCluster builds a Postgres cluster at dataDir without exposing a partial one.
 ## func NewHandler
 
 ```go
-func NewHandler(b Backend) http.Handler
+func NewHandler(backend Backend) http.Handler
 ```
 
 NewHandler is the sidecar's HTTP face: GET /health, POST /body, CORS preflights and nothing else. Every answer is JSON.
@@ -788,7 +788,7 @@ Scan is the boot catch\-up: it ingests every served file that drifted from the e
 ### func \(\*Store\) Search
 
 ```go
-func (s *Store) Search(ctx context.Context, query, scope string, k int) (search.SearchResponse, error)
+func (s *Store) Search(ctx context.Context, query, scope string, key int) (search.SearchResponse, error)
 ```
 
 Search is a full\-text search of the working tree's bodies. The semantic arm is always dark here, the full\-text arm dark when no index is wired or the query fails. scope narrows by path prefix; k zero is the default depth.
