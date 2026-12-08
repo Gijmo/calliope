@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
@@ -19,7 +21,7 @@ func prop(predicate string, values ...PropertyValue) Property {
 
 func setProps(t *testing.T, d chaosdial.Dial, store TagStore, in SetPropertiesInput) SetPropertiesResult {
 	t.Helper()
-	r, err := SetProperties(bg, d, scope, store, in)
+	r, err := SetProperties(bg(), d, scope, store, in)
 	if err != nil {
 		t.Fatalf("SetProperties: %v", err)
 	}
@@ -65,12 +67,12 @@ func TestSetPropertiesAssertsEdgesFrontmatterAndTags(t *testing.T) {
 	if len(fixture.Admits)-before != 2 || fixture.Admits[before].Scope != scope {
 		t.Fatalf("admits = %d from %d, scope %q", len(fixture.Admits), before, fixture.Admits[before].Scope)
 	}
-	edges, _ := fixture.Edges(bg, ident)
+	edges, _ := fixture.Edges(bg(), ident)
 	i := slices.IndexFunc(edges, func(e chaosdial.NodeEdge) bool { return e.Predicate == testChildof })
 	if !edges[i].IsNode || edges[i].Value != target {
 		t.Fatalf("childOf edge = %+v", edges[i])
 	}
-	rows, _ := store.ByNode(bg, ident)
+	rows, _ := store.ByNode(bg(), ident)
 	same(t, rows, []TagRow{{testInterestHealth, SourceExplicit}})
 }
 
@@ -135,7 +137,7 @@ func TestSetPropertiesALiteralNeverEqualsANodeEdge(t *testing.T) {
 	)
 	same(t, setPropertiesResult.Added, []string{"up=" + target})
 	same(t, setPropertiesResult.Removed, []string{"up=" + target})
-	edges, _ := fixture.Edges(bg, ident)
+	edges, _ := fixture.Edges(bg(), ident)
 	isNode := []bool{}
 	for _, e := range edges {
 		if e.Predicate == "up" {
@@ -179,7 +181,7 @@ func TestSetPropertiesRemovesADroppedNodeEdge(t *testing.T) {
 		SetPropertiesInput{ContainerID: ident, Properties: []Property{prop(testChildof, lit("[[A]]"))}},
 	)
 	same(t, setPropertiesResult.Removed, []string{"childOf=" + arg})
-	edges, _ := fixture.Edges(bg, ident)
+	edges, _ := fixture.Edges(bg(), ident)
 	left := []chaosdial.NodeEdge{}
 	for _, e := range edges {
 		if e.Predicate == testChildof {
@@ -211,7 +213,7 @@ func TestSetPropertiesFrontmatterReplacesTheStandingYAML(t *testing.T) {
 	setProps(t, d, nil, SetPropertiesInput{ContainerID: id, Frontmatter: new("a: 1")})
 	r := setProps(t, d, nil, SetPropertiesInput{ContainerID: id, Frontmatter: new("a: 2")})
 	same(t, r.Removed, []string{"frontmatter=a: 1"})
-	edges, _ := d.Edges(bg, id)
+	edges, _ := d.Edges(bg(), id)
 	got, ok := FrontmatterOf(edges)
 	if !ok || got != "a: 2" {
 		t.Fatalf("frontmatter = %q, %v", got, ok)
@@ -281,7 +283,7 @@ func TestSetPropertiesRetractRemovesExactlyTheNamedValuesAndExplicitTags(t *test
 	same(t, valuesOf(t, fixture, ident, testChildof), []string{})
 	same(t, valuesOf(t, fixture, ident, "keep"), []string{"me"})
 	same(t, valuesOf(t, fixture, ident, testHastag), []string{"#b"})
-	rows, _ := store.ByNode(bg, ident)
+	rows, _ := store.ByNode(bg(), ident)
 	same(t, rows, []TagRow{{"#b", SourceExplicit}})
 }
 
@@ -290,14 +292,14 @@ func TestSetPropertiesRetractNeverTakesAnInlineTag(t *testing.T) {
 	fixture := chaosdial.NewFixture()
 	store := NewFixtureTagStore()
 	ident := mintNote(t, fixture, "N", store)
-	_ = store.Upsert(bg, ident, testInline2, SourceInline)
+	_ = store.Upsert(bg(), ident, testInline2, SourceInline)
 	before := len(fixture.Admits)
 	r := setProps(t, fixture, store, SetPropertiesInput{ContainerID: ident, Tags: []string{testInline}, Retract: true})
 	same(t, r.TagsRemoved, []string{})
 	if len(fixture.Admits) != before {
 		t.Fatal("nothing to retract, nothing admitted")
 	}
-	rows, _ := store.ByNode(bg, ident)
+	rows, _ := store.ByNode(bg(), ident)
 	same(t, rows, []TagRow{{testInline2, SourceInline}})
 }
 
@@ -308,7 +310,7 @@ func TestSetPropertiesARefusedTagRetractionIsReturned(t *testing.T) {
 	id := mintNote(t, d, "N", store)
 	setProps(t, d, store, SetPropertiesInput{ContainerID: id, Tags: []string{"a"}})
 	d.RefuseAll([]any{map[string]any{testReason: "no"}})
-	_, err := SetProperties(bg, d, scope, store, SetPropertiesInput{ContainerID: id, Tags: []string{"a"}, Retract: true})
+	_, err := SetProperties(bg(), d, scope, store, SetPropertiesInput{ContainerID: id, Tags: []string{"a"}, Retract: true})
 	var ce *chaosdial.Error
 	if !errors.As(err, &ce) || ce.Code != chaosdial.CodeAdmitRefused ||
 		!strings.Contains(ce.Msg, "refused the tag retraction") {
@@ -351,7 +353,7 @@ func TestSetPropertiesRefusesANodeThatIsNotANote(t *testing.T) {
 	t.Parallel()
 	fixture := chaosdial.NewFixture()
 	_, err := SetProperties(
-		bg,
+		bg(),
 		fixture,
 		scope,
 		nil,
@@ -373,10 +375,8 @@ func TestSetPropertiesAcceptsAGovernanceTypedNote(t *testing.T) {
 	t.Parallel()
 	fixture := chaosdial.NewFixture()
 	store := NewFixtureTagStore()
-	made, err := CreateNote(bg, fixture, scope, CreateNoteInput{Title: "Law/Rule", Type: new(testGovernance)}, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	made, err := CreateNote(bg(), fixture, scope, CreateNoteInput{Title: "Law/Rule", Type: new(testGovernance)}, nil, nil)
+	asserts.NoErr(t, err)
 	setPropertiesResult := setProps(t, fixture, store, SetPropertiesInput{
 		ContainerID: made.NodeID,
 		Properties:  []Property{prop("status", lit("law"))},
@@ -389,7 +389,7 @@ func TestSetPropertiesAcceptsAGovernanceTypedNote(t *testing.T) {
 	same(t, setPropertiesResult.TagsAdded, []string{})
 	same(t, setPropertiesResult.TagsSkipped, []string{"#governance/core"})
 	same(t, valuesOf(t, fixture, made.NodeID, testHastag), []string{})
-	rows, _ := store.ByNode(bg, made.NodeID)
+	rows, _ := store.ByNode(bg(), made.NodeID)
 	same(t, rows, []TagRow{})
 }
 
@@ -398,14 +398,12 @@ func TestSetPropertiesANoteWithoutAHasNameIsStillANote(t *testing.T) {
 	fixture := chaosdial.NewFixture()
 	ident := mintNote(t, fixture, "Drifted", nil)
 	_, err := fixture.Admit(
-		bg,
+		bg(),
 		[]chaosdial.Op{chaosdial.OpRemove(ident, hasname, chaosdial.Literal("Drifted"), "")},
 		scope,
 		nil,
 	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	r := setProps(t, fixture, nil, SetPropertiesInput{ContainerID: ident, Properties: []Property{prop("p", lit("v"))}})
 	same(t, r.Added, []string{"p=v"})
 }
@@ -425,14 +423,13 @@ func TestSetPropertiesStillRefusesANonNoteWhateverItsHasType(t *testing.T) {
 	t.Parallel()
 	fixture := chaosdial.NewFixture()
 	ident := hex64("e")
-	if _, err := fixture.Admit(bg, []chaosdial.Op{
+	_, err := fixture.Admit(bg(), []chaosdial.Op{
 		chaosdial.OpAdd(ident, hasname, chaosdial.Literal("Law/Imposter")),
 		chaosdial.OpAdd(ident, hastype, chaosdial.Literal(testGovernance)),
-	}, scope, nil); err != nil {
-		t.Fatal(err)
-	}
-	_, err := SetProperties(
-		bg,
+	}, scope, nil)
+	asserts.NoErr(t, err)
+	_, err = SetProperties(
+		bg(),
 		fixture,
 		scope,
 		nil,
@@ -448,18 +445,19 @@ func TestSetPropertiesRefusesBadArgumentsBeforeAnyRead(t *testing.T) {
 	fixture := chaosdial.NewFixture()
 	for _, predicate := range []string{hasname, "frontmatter", title, "", " p", "p "} {
 		_, err := SetProperties(
-			bg,
+			bg(),
 			fixture,
 			scope,
 			nil,
 			SetPropertiesInput{ContainerID: hex64("c"), Properties: []Property{prop(predicate, lit("v"))}},
 		)
-		if miss := asPropsMiss(t, err); miss.Code != badArgs {
+		miss := asPropsMiss(t, err)
+		if miss.Code != badArgs {
 			t.Errorf("%q: code = %s", predicate, miss.Code)
 		}
 	}
 	_, err := SetProperties(
-		bg,
+		bg(),
 		fixture,
 		scope,
 		nil,
@@ -469,7 +467,7 @@ func TestSetPropertiesRefusesBadArgumentsBeforeAnyRead(t *testing.T) {
 		t.Errorf("detail = %q", got)
 	}
 	_, err = SetProperties(
-		bg,
+		bg(),
 		fixture,
 		scope,
 		nil,
@@ -479,11 +477,11 @@ func TestSetPropertiesRefusesBadArgumentsBeforeAnyRead(t *testing.T) {
 		t.Errorf("detail = %q", got)
 	}
 	for _, name := range []string{Frontmatter, HasTag} {
-		if _, reserved := ReservedPredicates[name]; !reserved {
+		if _, reserved := ReservedPredicates()[name]; !reserved {
 			t.Errorf("%s is reserved", name)
 		}
 	}
-	if _, reserved := ReservedPredicates["status"]; reserved {
+	if _, reserved := ReservedPredicates()["status"]; reserved {
 		t.Error("status is free")
 	}
 	if len(fixture.Admits) != 0 {
@@ -497,24 +495,26 @@ func TestSetPropertiesRefusesAnEmptyLiteralAndAMalformedNode(t *testing.T) {
 	ident := mintNote(t, fixture, "N", nil)
 	for name, propertyValue := range map[string]PropertyValue{"empty": lit(""), "unset": {}} {
 		_, err := SetProperties(
-			bg,
+			bg(),
 			fixture,
 			scope,
 			nil,
 			SetPropertiesInput{ContainerID: ident, Properties: []Property{prop("p", propertyValue)}},
 		)
-		if miss := asPropsMiss(t, err); miss.Code != badArgs || miss.Detail != "p: empty literal" {
+		miss := asPropsMiss(t, err)
+		if miss.Code != badArgs || miss.Detail != "p: empty literal" {
 			t.Errorf("%s: %+v", name, miss)
 		}
 	}
 	_, err := SetProperties(
-		bg,
+		bg(),
 		fixture,
 		scope,
 		nil,
 		SetPropertiesInput{ContainerID: ident, Properties: []Property{prop("p", node("nothex"))}},
 	)
-	if miss := asPropsMiss(t, err); miss.Code != badArgs || miss.Detail != "p: nothex is not a 64-hex node token" {
+	miss := asPropsMiss(t, err)
+	if miss.Code != badArgs || miss.Detail != "p: nothex is not a 64-hex node token" {
 		t.Errorf("malformed: %+v", miss)
 	}
 }
@@ -525,7 +525,7 @@ func TestSetPropertiesRefusesANodeTargetMissingFromTheDictionary(t *testing.T) {
 	ident := mintNote(t, fixture, "N", nil)
 	before := len(fixture.Admits)
 	_, err := SetProperties(
-		bg,
+		bg(),
 		fixture,
 		scope,
 		nil,
@@ -543,7 +543,7 @@ func TestSetPropertiesSurfacesARefusedBatchAsAdmitRefused(t *testing.T) {
 	ident := mintNote(t, d, "N", nil)
 	d.RefuseAll([]any{map[string]any{testReason: testShape}})
 	_, err := SetProperties(
-		bg,
+		bg(),
 		d,
 		scope,
 		nil,
@@ -566,7 +566,7 @@ func TestSetPropertiesDialFaults(t *testing.T) {
 		return f
 	}
 	sweepFaults(t, build, func(d *faultDial) error {
-		_, err := SetProperties(bg, d, scope, NewFixtureTagStore(), SetPropertiesInput{
+		_, err := SetProperties(bg(), d, scope, NewFixtureTagStore(), SetPropertiesInput{
 			ContainerID: ident,
 			Properties:  []Property{prop("status", lit("seed")), prop(testChildof, node(target))},
 			Tags:        []string{"x"},
@@ -595,7 +595,7 @@ func TestSetPropertiesRetractDialFaults(t *testing.T) {
 		return fixture
 	}
 	sweepFaults(t, build, func(d *faultDial) error {
-		_, err := SetProperties(bg, d, scope, store, SetPropertiesInput{
+		_, err := SetProperties(bg(), d, scope, store, SetPropertiesInput{
 			ContainerID: ident, Properties: []Property{prop(testChildof, node(target))}, Tags: []string{"a"}, Retract: true,
 		})
 
@@ -615,7 +615,7 @@ func TestSetPropertiesTagStoreFaults(t *testing.T) {
 		return store
 	}
 	sweepTagFaults(t, setup, func(ts TagStore) error {
-		_, err := SetProperties(bg, fixture, scope, ts, SetPropertiesInput{ContainerID: ident, Tags: []string{"a"}})
+		_, err := SetProperties(bg(), fixture, scope, ts, SetPropertiesInput{ContainerID: ident, Tags: []string{"a"}})
 
 		return err
 	})
@@ -627,7 +627,7 @@ func TestSetPropertiesTagStoreFaults(t *testing.T) {
 	}
 	sweepTagFaults(t, retractSetup, func(ts TagStore) error {
 		_, err := SetProperties(
-			bg,
+			bg(),
 			fixture,
 			scope,
 			ts,

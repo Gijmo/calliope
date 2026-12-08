@@ -6,9 +6,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
 )
 
 func TestAsDateTime(t *testing.T) {
+	t.Parallel()
 	for _, ok := range []string{"2026-10-17T12:00:00Z", "2026-05-27T10:39:48.080Z", "2026-10-17T08:00:00.250000-04:00"} {
 		got, valid := AsDateTime(ok)
 		if !valid || got != ok || !IsDateTime(ok) {
@@ -246,9 +249,7 @@ func TestRenderEastern(t *testing.T) {
 	}
 	for _, entries := range []int64{0, 1, -1, 1792260705188001, 1783000000999999} {
 		text, err := RenderEastern(entries)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 		if back, ok := ParseMicros(text); !ok || back != entries {
 			t.Errorf("round trip of %d through %q = %d, %v", entries, text, back, ok)
 		}
@@ -415,6 +416,7 @@ func TestOffsets(t *testing.T) {
 }
 
 func TestAsDateTimeMonthLengths(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]bool{
 		"2024-02-29T00:00:00Z": true,
 		"2023-02-29T00:00:00Z": false,

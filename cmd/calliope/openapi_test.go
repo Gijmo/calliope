@@ -22,14 +22,10 @@ func servedOpenAPI(t *testing.T) any {
 		Focus: &bus.FocusRegister{}, Telemetry: &bus.MemoryProducer{},
 	})
 	raw, err := rest.OpenAPI(context.Background(), server, doorOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	var doc any
 	err = json.Unmarshal(raw, &doc)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return doc
 }
@@ -37,14 +33,10 @@ func servedOpenAPI(t *testing.T) any {
 func committedDocument(t *testing.T) any {
 	t.Helper()
 	raw, err := os.ReadFile(committedOpenAPI)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	var doc any
 	err = json.Unmarshal(raw, &doc)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return doc
 }
@@ -54,11 +46,12 @@ func committedDocument(t *testing.T) any {
 // semantics, set apart only by the named allow-list, every entry of which must
 // still rewrite something.
 func TestOpenAPI(t *testing.T) {
+	t.Parallel()
 	fired := map[string]int{}
 	if issues := openapiDiff(committedDocument(t), servedOpenAPI(t), fired); len(issues) > 0 {
 		t.Fatalf("the served document differs from the committed one:\n  %s", strings.Join(issues, "\n  "))
 	}
-	for _, a := range openapiAllowances {
+	for _, a := range openapiAllowances() {
 		if fired[a.name] == 0 {
 			t.Errorf("allowance %s forgave nothing: remove it (%s)", a.name, a.reason)
 		}
@@ -66,6 +59,7 @@ func TestOpenAPI(t *testing.T) {
 }
 
 func TestOpenAPIDiffReportsASemanticDifference(t *testing.T) {
+	t.Parallel()
 	committed, served := committedDocument(t), servedOpenAPI(t)
 	tools := asserts.As[map[string]any](t, asserts.As[map[string]any](t, served)["x-mcp-tools"])
 	asserts.As[map[string]any](t, tools["unpin"])["description"] = "changed"
@@ -93,7 +87,7 @@ func TestAllowancesLeaveWhatDiffers(t *testing.T) {
 		}},
 	}
 	before, _ := json.Marshal(doc)
-	for _, a := range openapiAllowances {
+	for _, a := range openapiAllowances() {
 		if n := a.apply(doc); n != 0 {
 			t.Errorf("allowance %s rewrote %d places it must leave alone", a.name, n)
 		}

@@ -83,13 +83,13 @@ const (
 	CodeStoreError        = "store_error"
 )
 
-// Refusal is a structured refusal; its text is the code, a colon and the
+// RefusalError is a structured refusal; its text is the code, a colon and the
 // detail.
-type Refusal struct {
+type RefusalError struct {
 	Code   string
 	Detail string
 }
 
-func (r *Refusal) Error() string { return r.Code + ": " + r.Detail }
+func (r *RefusalError) Error() string { return r.Code + ": " + r.Detail }
 
-func refuse(code, detail string) error { return &Refusal{Code: code, Detail: detail} }
+func refuse(code, detail string) error { return &RefusalError{Code: code, Detail: detail} }

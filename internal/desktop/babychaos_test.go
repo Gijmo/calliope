@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/fsnotify/fsnotify"
 	"github.com/jackc/pgx/v5"
 
@@ -93,24 +95,18 @@ func runHelper(args []string) int {
 
 // payloadOf lays out a payload whose executables are the test binary, the
 // chaosstore playing mode.
-func payloadOf(t *testing.T, mode string) (base string, payload Payload) {
+func payloadOf(t *testing.T, mode string) (string, Payload) {
 	t.Helper()
 	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	base = t.TempDir()
+	asserts.NoErr(t, err)
+	base := t.TempDir()
 	bin := filepath.Join(base, "pg", "bin")
 	err = os.MkdirAll(bin, 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	script := func(path, as string) {
 		body := "#!/bin/sh\n" + helperEnv + "=" + as + " exec '" + self + "' \"$@\"\n"
 		err := os.WriteFile(path, []byte(body), 0o755)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 	}
 	script(filepath.Join(bin, "initdb"), "1")
 	script(filepath.Join(bin, "postgres"), "1")
@@ -143,9 +139,7 @@ func TestResolvePayloadFindsTheLayoutBesideTheExecutableOrWhereTheEnvironmentSay
 	}
 	exeDir := t.TempDir()
 	err := os.Rename(base, filepath.Join(exeDir, "babychaos"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	if got := ResolvePayload(lookupOf(nil), exeDir); got == nil || !strings.HasPrefix(got.PGBin, exeDir) {
 		t.Fatalf("beside-exe payload = %+v", got)
 	}
@@ -165,9 +159,7 @@ func TestResolvePayloadIsNilWithoutTheLayout(t *testing.T) {
 	}
 	base, _ := payloadOf(t, "1")
 	err := os.Remove(filepath.Join(base, "chaosstore"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	if ResolvePayload(lookupOf(map[string]string{EnvPayloadDir: base}), "") != nil {
 		t.Fatal("a payload with no chaosstore resolved")
 	}
@@ -179,9 +171,7 @@ func fakeInitdb(t *testing.T, dir, body string) string {
 	path := filepath.Join(dir, "initdb")
 	script := "#!/bin/sh\nmkdir -p \"$2\"\necho 17 > \"$2/PG_VERSION\"\n" + body + "\n"
 	err := os.WriteFile(path, []byte(script), 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return path
 }
@@ -193,19 +183,18 @@ func exists(path string) bool {
 }
 
 func TestInitClusterShowsNoPGVersionAtTheRealPathUntilInitdbFinishes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	dataDir := filepath.Join(dir, "pgdata")
 	initdb := fakeInitdb(t, dir, "sleep 0.4")
 	done := make(chan error, 1)
-	go func() { done <- InitCluster(bg, initdb, dataDir) }()
+	go func() { done <- InitCluster(bg(), initdb, dataDir) }()
 	time.Sleep(200 * time.Millisecond)
 	if exists(filepath.Join(dataDir, "PG_VERSION")) {
 		t.Fatal("PG_VERSION showed at the real path mid-build")
 	}
 	err := <-done
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	if !exists(filepath.Join(dataDir, "PG_VERSION")) || exists(dataDir+".init") {
 		t.Fatal("the build was not renamed into place")
 	}
@@ -215,7 +204,7 @@ func TestInitClusterLeavesNothingARetryWouldReadAsFinishedWhenInitdbFails(t *tes
 	t.Parallel()
 	dir := t.TempDir()
 	dataDir := filepath.Join(dir, "pgdata")
-	err := InitCluster(bg, fakeInitdb(t, dir, "exit 3"), dataDir)
+	err := InitCluster(bg(), fakeInitdb(t, dir, "exit 3"), dataDir)
 	if err == nil || !strings.Contains(err.Error(), "initdb failed (3)") {
 		t.Fatalf("err = %v", err)
 	}
@@ -229,17 +218,11 @@ func TestInitClusterClearsABuildAKilledRunLeftBehind(t *testing.T) {
 	dir := t.TempDir()
 	dataDir := filepath.Join(dir, "pgdata")
 	err := os.MkdirAll(dataDir+".init", 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	err = os.WriteFile(filepath.Join(dataDir+".init", "stale"), []byte("x"), 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = InitCluster(bg, fakeInitdb(t, dir, ":"), dataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
+	err = InitCluster(bg(), fakeInitdb(t, dir, ":"), dataDir)
+	asserts.NoErr(t, err)
 	if exists(filepath.Join(dataDir, "stale")) || !exists(filepath.Join(dataDir, "PG_VERSION")) {
 		t.Fatal("the stale build survived")
 	}
@@ -247,20 +230,19 @@ func TestInitClusterClearsABuildAKilledRunLeftBehind(t *testing.T) {
 
 func TestInitClusterNamesAnInitdbThatCannotRun(t *testing.T) {
 	t.Parallel()
-	err := InitCluster(bg, filepath.Join(t.TempDir(), "no-such-initdb"), filepath.Join(t.TempDir(), "pgdata"))
+	err := InitCluster(bg(), filepath.Join(t.TempDir(), "no-such-initdb"), filepath.Join(t.TempDir(), "pgdata"))
 	if err == nil || !strings.Contains(err.Error(), "babychaos: initdb: ") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestStartBootsTheEngineAndStopsItInReverseOrder(t *testing.T) {
+	t.Parallel()
 	_, payload := payloadOf(t, "1")
 	root := t.TempDir()
 	pool := &fakePool{fail: map[string]error{testPgDatabase: pgx.ErrNoRows}}
-	engine, err := fastBoot(pool).Start(bg, payload, root, func(what string) { t.Errorf("%s died unexpectedly", what) })
-	if err != nil {
-		t.Fatal(err)
-	}
+	engine, err := fastBoot(pool).Start(bg(), payload, root, func(what string) { t.Errorf("%s died unexpectedly", what) })
+	asserts.NoErr(t, err)
 	if !exists(filepath.Join(root, ".grace", "babychaos", "pgdata", "PG_VERSION")) {
 		t.Fatal("initdb did not run on a first boot")
 	}
@@ -285,16 +267,12 @@ func TestASecondBootReusesTheDataDirectoryAndCreatesNoDatabase(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, ".grace", "babychaos", "pgdata")
 	err := os.MkdirAll(home, 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	err = os.WriteFile(filepath.Join(home, "PG_VERSION"), []byte("17"), 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	pool := &fakePool{}
 	t.Setenv("DESKTOP_TEST_INITDB_EXIT", "9")
-	engine, err := fastBoot(pool).Start(bg, payload, root, func(string) {})
+	engine, err := fastBoot(pool).Start(bg(), payload, root, func(string) {})
 	if err != nil {
 		t.Fatalf("a second boot ran initdb: %v", err)
 	}
@@ -305,37 +283,36 @@ func TestASecondBootReusesTheDataDirectoryAndCreatesNoDatabase(t *testing.T) {
 }
 
 func TestAChaosstoreThatNeverServesFailsTheBootAndStopsEverything(t *testing.T) {
+	t.Parallel()
 	_, payload := payloadOf(t, "idle")
 	boot := Boot{Attempts: 5, Interval: time.Millisecond, Connect: fakeConnect(&fakePool{})}
-	_, err := boot.Start(bg, payload, t.TempDir(), func(string) { t.Error("a child died unexpectedly") })
+	_, err := boot.Start(bg(), payload, t.TempDir(), func(string) { t.Error("a child died unexpectedly") })
 	if err == nil || err.Error() != "babychaos: chaosstore never became ready" {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestAPostgresThatNeverAnswersFailsTheBoot(t *testing.T) {
+	t.Parallel()
 	_, payload := payloadOf(t, "1")
 	refuse := func(context.Context, string) (pgdb.DB, func(), error) { return nil, nil, errRefused }
 	boot := Boot{Attempts: 3, Interval: time.Millisecond, Connect: refuse}
-	_, err := boot.Start(bg, payload, t.TempDir(), func(string) {})
+	_, err := boot.Start(bg(), payload, t.TempDir(), func(string) {})
 	if err == nil || err.Error() != "babychaos: postgres never became ready" {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestACancelledBootFails(t *testing.T) {
+	t.Parallel()
 	_, payload := payloadOf(t, "1")
 	root := t.TempDir()
 	cluster := filepath.Join(root, ".grace", "babychaos", "pgdata")
 	err := os.MkdirAll(cluster, 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	err = os.WriteFile(filepath.Join(cluster, "PG_VERSION"), []byte("17"), 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(bg)
+	asserts.NoErr(t, err)
+	ctx, cancel := context.WithCancel(bg())
 	cancel()
 	_, err = Boot{Attempts: 3, Interval: time.Millisecond, Connect: fakeConnect(&fakePool{})}.Start(
 		ctx,
@@ -351,44 +328,46 @@ func TestACancelledBootFails(t *testing.T) {
 func TestABootFailsNamingWhatCouldNotStart(t *testing.T) {
 	_, payload := payloadOf(t, "1")
 	payload.Chaosstore = filepath.Join(t.TempDir(), "gone")
-	_, err := fastBoot(&fakePool{}).Start(bg, payload, t.TempDir(), func(string) {})
+	_, err := fastBoot(&fakePool{}).Start(bg(), payload, t.TempDir(), func(string) {})
 	if err == nil || !strings.Contains(err.Error(), "babychaos: start chaosstore") {
 		t.Fatalf("err = %v", err)
 	}
 	_, payload = payloadOf(t, "1")
 	payload.PGBin = filepath.Join(t.TempDir(), "nobin")
-	_, err = fastBoot(&fakePool{}).Start(bg, payload, t.TempDir(), func(string) {})
+	_, err = fastBoot(&fakePool{}).Start(bg(), payload, t.TempDir(), func(string) {})
 	if err == nil {
 		t.Fatal("a payload with no initdb booted")
 	}
 	t.Setenv("DESKTOP_TEST_INITDB_EXIT", "3")
 	_, payload = payloadOf(t, "1")
-	if _, err = fastBoot(&fakePool{}).Start(bg, payload, t.TempDir(), func(string) {}); err == nil ||
-		!strings.Contains(err.Error(), "initdb failed (3)") {
+	_, err = fastBoot(&fakePool{}).Start(bg(), payload, t.TempDir(), func(string) {})
+	if err == nil || !strings.Contains(err.Error(), "initdb failed (3)") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestADatabaseThatCannotBeEnsuredFailsTheBoot(t *testing.T) {
+	t.Parallel()
 	boot := fastBoot(nil)
 	for name, pool := range map[string]*fakePool{
 		"lookup": {fail: map[string]error{testPgDatabase: errLookupRefused}},
 		"create": {fail: map[string]error{testPgDatabase: pgx.ErrNoRows, "CREATE DATABASE": errCreateRefused}},
 	} {
 		boot.Connect = fakeConnect(pool)
-		err := boot.ensureDatabases(bg, "postgresql://x", "calliope")
+		err := boot.ensureDatabases(bg(), "postgresql://x", "calliope")
 		if err == nil {
 			t.Errorf("%s: a database that could not be ensured passed", name)
 		}
 	}
 	boot.Connect = func(context.Context, string) (pgdb.DB, func(), error) { return nil, nil, errDown }
-	err := boot.ensureDatabases(bg, "postgresql://x", "calliope")
+	err := boot.ensureDatabases(bg(), "postgresql://x", "calliope")
 	if err == nil {
 		t.Error("an unreachable admin connection passed")
 	}
 }
 
 func TestBootDefaultsToTheDocumentedPollBudget(t *testing.T) {
+	t.Parallel()
 	b := Boot{}
 	if b.attempts() != pollAttempts || b.interval() != pollInterval {
 		t.Fatalf("defaults = %d, %v", b.attempts(), b.interval())
@@ -404,22 +383,20 @@ func TestTheChaosProbeNeedsAnOKOpenAPIDocument(t *testing.T) {
 		defer lock.Unlock()
 		w.WriteHeader(status)
 	})
-	err := probeChaos(srv)(bg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	err := probeChaos(srv)(bg())
+	asserts.NoErr(t, err)
 	lock.Lock()
 	status = http.StatusServiceUnavailable
 	lock.Unlock()
-	err = probeChaos(srv)(bg)
+	err = probeChaos(srv)(bg())
 	if err == nil {
 		t.Fatal("a 503 passed the probe")
 	}
-	err = probeChaos("http://127.0.0.1:1")(bg)
+	err = probeChaos("http://127.0.0.1:1")(bg())
 	if err == nil {
 		t.Fatal("a closed port passed the probe")
 	}
-	err = probeChaos("http://[::bad")(bg)
+	err = probeChaos("http://[::bad")(bg())
 	if err == nil {
 		t.Fatal("a malformed URL passed the probe")
 	}
@@ -427,32 +404,37 @@ func TestTheChaosProbeNeedsAnOKOpenAPIDocument(t *testing.T) {
 
 func TestAChildThatIgnoresTermIsKilledAfterTheGrace(t *testing.T) {
 	t.Setenv("DESKTOP_TEST_IGNORE_TERM", "1")
-	saved := stopGrace
-	stopGrace = 300 * time.Millisecond
-	defer func() { stopGrace = saved }()
 	_, payload := payloadOf(t, "1")
-	engine, err := fastBoot(&fakePool{}).Start(bg, payload, t.TempDir(), func(string) {})
-	if err != nil {
-		t.Fatal(err)
-	}
+	boot := fastBoot(&fakePool{})
+	boot.StopGrace = 300 * time.Millisecond
+	engine, err := boot.Start(bg(), payload, t.TempDir(), func(string) {})
+	asserts.NoErr(t, err)
 	engine.Stop()
 }
 
+func TestTheDefaultListenerNamesTheAddressItCouldNotTake(t *testing.T) {
+	t.Parallel()
+	_, err := listenLoopback("tcp", "256.0.0.1:0")
+	if err == nil || !strings.Contains(err.Error(), "256.0.0.1:0") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestAFreePortThatCannotBeAskedForFailsTheBootAtEachAsk(t *testing.T) {
-	saved := listen
-	defer func() { listen = saved }()
+	t.Parallel()
 	_, payload := payloadOf(t, "1")
 	for failAt := 1; failAt <= 2; failAt++ {
 		calls := 0
-		listen = func(network, address string) (net.Listener, error) {
+		boot := fastBoot(&fakePool{})
+		boot.Listen = func(network, address string) (net.Listener, error) {
 			calls++
 			if calls == failAt {
 				return nil, errNoPorts
 			}
 
-			return saved(network, address)
+			return listenLoopback(network, address)
 		}
-		_, err := fastBoot(&fakePool{}).Start(bg, payload, t.TempDir(), func(string) {})
+		_, err := boot.Start(bg(), payload, t.TempDir(), func(string) {})
 		if err == nil || err.Error() != "no ports" {
 			t.Fatalf("ask %d: err = %v", failAt, err)
 		}
@@ -460,27 +442,35 @@ func TestAFreePortThatCannotBeAskedForFailsTheBootAtEachAsk(t *testing.T) {
 }
 
 func TestAPayloadWithNoPostgresFailsTheBootNamingIt(t *testing.T) {
+	t.Parallel()
 	_, payload := payloadOf(t, "1")
 	err := os.Remove(filepath.Join(payload.PGBin, "postgres"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = fastBoot(&fakePool{}).Start(bg, payload, t.TempDir(), func(string) {})
+	asserts.NoErr(t, err)
+	_, err = fastBoot(&fakePool{}).Start(bg(), payload, t.TempDir(), func(string) {})
 	if err == nil || !strings.Contains(err.Error(), "babychaos: start postgres") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestAWatcherThatCannotBeMadeLeavesTheTreeUnwatched(t *testing.T) {
-	saved := newWatcher
-	defer func() { newWatcher = saved }()
-	newWatcher = func() (*fsnotify.Watcher, error) { return nil, errNoInotify }
-	if w := startWatch(t.TempDir(), func(string) {}); w != nil {
+	t.Parallel()
+	noWatcher := func() (*fsnotify.Watcher, error) { return nil, errNoInotify }
+	if w := startWatch(t.TempDir(), noWatcher, func(string) {}); w != nil {
+		t.Fatal("a watcher started")
+	}
+}
+
+func TestAStoreWhoseWatcherCannotBeMadeServesTheTreeUnwatched(t *testing.T) {
+	t.Parallel()
+	noWatcher := func() (*fsnotify.Watcher, error) { return nil, errNoInotify }
+	r := newRig(t, Options{Files: Files{NewWatcher: noWatcher}})
+	if r.store.watcher != nil {
 		t.Fatal("a watcher started")
 	}
 }
 
 func TestAddTreeOverAMissingDirectoryReportsNothing(t *testing.T) {
+	t.Parallel()
 	r := watched(t)
 	addTree(r.store.watcher, r.root, filepath.Join(r.root, "missing"), func(string) { t.Error("a file was reported") })
 }
@@ -489,9 +479,7 @@ func TestAddTreeOverAMissingDirectoryReportsNothing(t *testing.T) {
 func pgStub(t *testing.T) string {
 	t.Helper()
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
 	frame := func(kind byte, body ...byte) []byte {
 		out := append(make([]byte, 0, 5+len(body)), kind, 0, 0, 0, 0)
@@ -543,12 +531,10 @@ func pgStub(t *testing.T) string {
 func TestTheDefaultConnectionAndPoolOpenAgainstAPostgres(t *testing.T) {
 	t.Parallel()
 	dsn := pgStub(t)
-	_, closeConn, err := Boot{}.connect(bg, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, closeConn, err := Boot{}.connect(bg(), dsn)
+	asserts.NoErr(t, err)
 	closeConn()
-	pool, closePool, err := openPool(bg, dsn)
+	pool, closePool, err := openPool(bg(), dsn)
 	if err != nil || pool == nil {
 		t.Fatalf("pool = %v, %v", pool, err)
 	}
@@ -557,26 +543,26 @@ func TestTheDefaultConnectionAndPoolOpenAgainstAPostgres(t *testing.T) {
 
 func TestADefaultConnectionToAClosedPortFails(t *testing.T) {
 	t.Parallel()
-	_, _, err := (Boot{}).connect(bg, "postgresql://grace@127.0.0.1:1/postgres?sslmode=disable&connect_timeout=1")
+	_, _, err := (Boot{}).connect(bg(), "postgresql://grace@127.0.0.1:1/postgres?sslmode=disable&connect_timeout=1")
 	if err == nil {
 		t.Fatal("connected to nothing")
 	}
 }
 
 func TestARootThatCannotHoldTheEngineHomeFailsTheBoot(t *testing.T) {
+	t.Parallel()
 	_, payload := payloadOf(t, "1")
 	file := filepath.Join(t.TempDir(), "file")
 	err := os.WriteFile(file, []byte("x"), 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = fastBoot(&fakePool{}).Start(bg, payload, file, func(string) {})
+	asserts.NoErr(t, err)
+	_, err = fastBoot(&fakePool{}).Start(bg(), payload, file, func(string) {})
 	if err == nil {
 		t.Fatal("a boot under a file succeeded")
 	}
 }
 
 func TestAnAdminConnectionThatFailsAfterTheProbeFailsTheBoot(t *testing.T) {
+	t.Parallel()
 	_, payload := payloadOf(t, "1")
 	calls := 0
 	boot := Boot{Attempts: 50, Interval: time.Millisecond, Connect: func(
@@ -590,7 +576,7 @@ func TestAnAdminConnectionThatFailsAfterTheProbeFailsTheBoot(t *testing.T) {
 
 		return &fakePool{}, func() {}, nil
 	}}
-	_, err := boot.Start(bg, payload, t.TempDir(), func(string) {})
+	_, err := boot.Start(bg(), payload, t.TempDir(), func(string) {})
 	if err == nil || err.Error() != "admin refused" {
 		t.Fatalf("err = %v", err)
 	}
@@ -617,14 +603,10 @@ func TestInitClusterNamesAPublishThatCannotRename(t *testing.T) {
 	dir := t.TempDir()
 	dataDir := filepath.Join(dir, "pgdata")
 	err := os.MkdirAll(dataDir, 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	err = os.WriteFile(filepath.Join(dataDir, "occupied"), []byte("x"), 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = InitCluster(bg, fakeInitdb(t, dir, "true"), dataDir)
+	asserts.NoErr(t, err)
+	err = InitCluster(bg(), fakeInitdb(t, dir, "true"), dataDir)
 	if err == nil || !strings.Contains(err.Error(), "publish data dir") {
 		t.Fatalf("err = %v", err)
 	}

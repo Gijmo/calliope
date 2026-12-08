@@ -38,6 +38,48 @@ type Options struct {
 	// Debounce is how long a changed file settles before it is ingested; zero is
 	// 300ms.
 	Debounce time.Duration
+	// Files is the store's reach to the file system.
+	Files Files
+}
+
+// Files is the store's reach to the file system; a nil member is the os one.
+type Files struct {
+	MkdirAll   func(string, os.FileMode) error
+	WriteFile  func(string, []byte, os.FileMode) error
+	Rename     func(string, string) error
+	NewWatcher func() (*fsnotify.Watcher, error)
+}
+
+func (f Files) mkdirAll() func(string, os.FileMode) error {
+	if f.MkdirAll != nil {
+		return f.MkdirAll
+	}
+
+	return os.MkdirAll
+}
+
+func (f Files) writeFile() func(string, []byte, os.FileMode) error {
+	if f.WriteFile != nil {
+		return f.WriteFile
+	}
+
+	return os.WriteFile
+}
+
+func (f Files) rename() func(string, string) error {
+	if f.Rename != nil {
+		return f.Rename
+	}
+
+	return os.Rename
+}
+
+func (f Files) newWatcher() func() (*fsnotify.Watcher, error) {
+	if f.NewWatcher != nil {
+		return f.NewWatcher
+	}
+
+	return fsnotify.NewWatcher
 }
 
 // Store is the desktop BodyClient over the local engine. A node's identity is
@@ -50,6 +92,7 @@ type Store struct {
 	facet    *tree.Facet
 	pool     pgdb.DB
 	debounce time.Duration
+	files    Files
 	ctx      context.Context
 	cancel   context.CancelFunc
 
@@ -72,7 +115,7 @@ func New(root string, facet *tree.Facet, opts Options) *Store {
 	abs, _ := filepath.Abs(root)
 	ctx, cancel := context.WithCancel(context.Background())
 	store := &Store{
-		root: abs, facet: facet, pool: opts.Pool, debounce: opts.Debounce,
+		root: abs, facet: facet, pool: opts.Pool, debounce: opts.Debounce, files: opts.Files,
 		ctx: ctx, cancel: cancel,
 		containers: map[string]string{}, projected: map[string]string{},
 		locks:    map[string]*sync.Mutex{},
@@ -82,7 +125,7 @@ func New(root string, facet *tree.Facet, opts Options) *Store {
 		store.debounce = defaultDebounce
 	}
 	if !opts.NoWatch {
-		store.watcher = startWatch(abs, store.noteChanged)
+		store.watcher = startWatch(abs, opts.Files.newWatcher(), store.noteChanged)
 	}
 
 	return store
@@ -306,12 +349,6 @@ func (s *Store) HasBody(ctx context.Context, nodeIDs []string) (map[string]int, 
 	return out, nil
 }
 
-var (
-	mkdirAll  = os.MkdirAll
-	writeFile = os.WriteFile
-	rename    = os.Rename
-)
-
 // lock serialises the work on one path and returns its release.
 func (s *Store) lock(abs string) func() {
 	s.mu.Lock()
@@ -326,7 +363,10 @@ func (s *Store) lock(abs string) func() {
 	return mutex.Unlock
 }
 
-var newlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+// lineFeeds spells every line ending as a line feed.
+func lineFeeds(text string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+}
 
 func removals(blocks []tree.Block) []tree.Op {
 	var ops []tree.Op
@@ -435,16 +475,16 @@ func (s *Store) remember(nodeID, text string) {
 // project writes text over the file atomically and records it as projected.
 func (s *Store) project(ctx context.Context, nodeID, abs, text string) error {
 	dir := filepath.Dir(abs)
-	err := mkdirAll(dir, dirMode)
+	err := s.files.mkdirAll()(dir, dirMode)
 	if err != nil {
 		return err
 	}
 	tmp := filepath.Join(dir, ".calliope-tmp-"+strconv.Itoa(os.Getpid())+"-"+rand.Text())
-	err = writeFile(tmp, []byte(text), fileMode)
+	err = s.files.writeFile()(tmp, []byte(text), fileMode)
 	if err != nil {
 		return err
 	}
-	err = rename(tmp, abs)
+	err = s.files.rename()(tmp, abs)
 	if err != nil {
 		_ = os.Remove(tmp)
 
@@ -466,7 +506,7 @@ func (s *Store) ingest(ctx context.Context, nodeID, abs string) ([]tree.Block, e
 	if err != nil && !missing {
 		return nil, fmt.Errorf("os.ReadFile: %w", err)
 	}
-	fileText := newlines.Replace(strings.ToValidUTF8(string(raw), "�"))
+	fileText := lineFeeds(strings.ToValidUTF8(string(raw), "�"))
 	blocks, err := s.blocks(ctx, nodeID)
 	if err != nil {
 		return nil, err

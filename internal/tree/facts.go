@@ -14,38 +14,45 @@ import (
 
 // SlotFactPredicates is the closed predicate allow-list of a slot's metadata,
 // in the order a read answers them.
-var SlotFactPredicates = []string{
-	authoredby,
-	"writtenIn",
-	"fromCheckpoint",
-	quotes,
-	links,
-	writtenat,
-	authorkind,
-	contenthash,
-	"signedAs",
-	"inSeat",
-	authored,
-	"legacyId",
-	spanfrom,
-	spanto,
-	turnsdigest,
+func SlotFactPredicates() []string {
+	return []string{
+		authoredby,
+		"writtenIn",
+		"fromCheckpoint",
+		quotes,
+		links,
+		writtenat,
+		authorkind,
+		contenthash,
+		"signedAs",
+		"inSeat",
+		authored,
+		"legacyId",
+		spanfrom,
+		spanto,
+		turnsdigest,
+	}
 }
 
-var (
-	// nodeValued predicates take a node object, or its literal placeholder.
-	nodeValued = []string{authoredby, "writtenIn", "fromCheckpoint", quotes, links, authored}
-	// repeatable predicates may appear more than once on a slot.
-	repeatable = []string{quotes, links, authored}
-	// updatable is what an update may carry: a rewrite replaces the hash and may
-	// add to the repeatable edges, and birth-only identity (who, where, when) is
-	// never rewritten by an edit. A segment's turn window may be added by an
-	// update, to backfill blocks written before one was stored.
-	updatable = []string{contenthash, quotes, links, authored, spanfrom, spanto, turnsdigest}
-	// spanPredicates is a segment's turn window: one value each, replaced as a
-	// whole.
-	spanPredicates = []string{spanfrom, spanto, turnsdigest}
-)
+// nodeValued predicates take a node object, or its literal placeholder.
+func nodeValued() []string {
+	return []string{authoredby, "writtenIn", "fromCheckpoint", quotes, links, authored}
+}
+
+// repeatable predicates may appear more than once on a slot.
+func repeatable() []string { return []string{quotes, links, authored} }
+
+// updatable is what an update may carry: a rewrite replaces the hash and may
+// add to the repeatable edges, and birth-only identity (who, where, when) is
+// never rewritten by an edit. A segment's turn window may be added by an
+// update, to backfill blocks written before one was stored.
+func updatable() []string {
+	return []string{contenthash, quotes, links, authored, spanfrom, spanto, turnsdigest}
+}
+
+// spanPredicates is a segment's turn window: one value each, replaced as a
+// whole.
+func spanPredicates() []string { return []string{spanfrom, spanto, turnsdigest} }
 
 var (
 	hex64Re   = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -100,18 +107,18 @@ func ValidateSlotFacts(facts []SlotFact, text, mode string) ([]SlotFact, error) 
 	out := make([]SlotFact, 0, len(facts))
 	for _, slotFact := range facts {
 		pool := slotFact.Predicate
-		if !slices.Contains(SlotFactPredicates, pool) {
+		if !slices.Contains(SlotFactPredicates(), pool) {
 			return nil, factErr(
 				"facts: predicate %s is not allowed (allowed: %s)",
 				jsString(pool),
-				strings.Join(SlotFactPredicates, ", "),
+				strings.Join(SlotFactPredicates(), ", "),
 			)
 		}
-		if mode == KindUpdate && !slices.Contains(updatable, pool) {
+		if mode == KindUpdate && !slices.Contains(updatable(), pool) {
 			return nil, factErr(
 				"facts: %s is set when the block is added; an update may carry only %s",
 				pool,
-				strings.Join(updatable, ", "),
+				strings.Join(updatable(), ", "),
 			)
 		}
 		computed := pool == contenthash && slotFact.Node == nil
@@ -119,7 +126,7 @@ func ValidateSlotFacts(facts []SlotFact, text, mode string) ([]SlotFact, error) 
 			return nil, factErr("facts: %s needs exactly one of node or literal", pool)
 		}
 		if slotFact.Node != nil {
-			if !slices.Contains(nodeValued, pool) {
+			if !slices.Contains(nodeValued(), pool) {
 				return nil, factErr("facts: %s takes a literal, not a node", pool)
 			}
 			if !hex64Re.MatchString(*slotFact.Node) {
@@ -137,7 +144,7 @@ func ValidateSlotFacts(facts []SlotFact, text, mode string) ([]SlotFact, error) 
 				return nil, factErr("facts: writtenAt dtype must be instant or wallclock")
 			}
 		}
-		if !slices.Contains(repeatable, pool) {
+		if !slices.Contains(repeatable(), pool) {
 			if slices.Contains(seen, pool) {
 				return nil, factErr("facts: %s appears more than once", pool)
 			}
@@ -277,7 +284,7 @@ func RetractSpanOps(slot string, edges []chaosdial.NodeEdge, facts []SlotFact) [
 	replaced := []string{turnsdigest}
 	carried := map[string]bool{}
 	for _, f := range facts {
-		if slices.Contains(spanPredicates, f.Predicate) {
+		if slices.Contains(spanPredicates(), f.Predicate) {
 			replaced = append(replaced, f.Predicate)
 			carried[spanKey(f.Predicate, literalOf(f))] = true
 		}
@@ -298,13 +305,13 @@ func RetractSpanOps(slot string, edges []chaosdial.NodeEdge, facts []SlotFact) [
 func HeldSpanFacts(edges []chaosdial.NodeEdge, facts []SlotFact) []SlotFact {
 	held := map[string]bool{}
 	for _, e := range edges {
-		if slices.Contains(spanPredicates, e.Predicate) && e.Domain == chaosdial.DomainScalar {
+		if slices.Contains(spanPredicates(), e.Predicate) && e.Domain == chaosdial.DomainScalar {
 			held[spanKey(e.Predicate, e.Value)] = true
 		}
 	}
 	out := []SlotFact{}
 	for _, f := range facts {
-		if slices.Contains(spanPredicates, f.Predicate) && held[spanKey(f.Predicate, literalOf(f))] {
+		if slices.Contains(spanPredicates(), f.Predicate) && held[spanKey(f.Predicate, literalOf(f))] {
 			out = append(out, f)
 		}
 	}
@@ -314,7 +321,7 @@ func HeldSpanFacts(edges []chaosdial.NodeEdge, facts []SlotFact) []SlotFact {
 
 func sortFacts(facts []BlockFact) []BlockFact {
 	slices.SortStableFunc(facts, func(a, b BlockFact) int {
-		if c := slices.Index(SlotFactPredicates, a.Predicate) - slices.Index(SlotFactPredicates, b.Predicate); c != 0 {
+		if c := slices.Index(SlotFactPredicates(), a.Predicate) - slices.Index(SlotFactPredicates(), b.Predicate); c != 0 {
 			return c
 		}
 
@@ -331,7 +338,7 @@ func sortFacts(facts []BlockFact) []BlockFact {
 func FactsFromEdges(edges []chaosdial.NodeEdge) []BlockFact {
 	out := []BlockFact{}
 	for _, nodeEdge := range edges {
-		if !slices.Contains(SlotFactPredicates, nodeEdge.Predicate) || nodeEdge.Domain == chaosdial.DomainBlob {
+		if !slices.Contains(SlotFactPredicates(), nodeEdge.Predicate) || nodeEdge.Domain == chaosdial.DomainBlob {
 			continue
 		}
 		form := literal2
@@ -348,8 +355,8 @@ func FactsFromEdges(edges []chaosdial.NodeEdge) []BlockFact {
 // object is its content hash and resolves through values; an object that does
 // not resolve is a node token.
 func FactsFromQuads(rows []chaosdial.QuadRow, values map[string]string) map[string][]BlockFact {
-	byHash := make(map[string]string, len(SlotFactPredicates))
-	for _, p := range SlotFactPredicates {
+	byHash := make(map[string]string, len(SlotFactPredicates()))
+	for _, p := range SlotFactPredicates() {
 		byHash[chaosdial.ScopeHash(p)] = p
 	}
 	out := map[string][]BlockFact{}
@@ -374,8 +381,8 @@ func FactsFromQuads(rows []chaosdial.QuadRow, values map[string]string) map[stri
 // FactScalarHashes is the scalar hashes of the fact objects among rows, to
 // resolve in one call.
 func FactScalarHashes(rows []chaosdial.QuadRow) []string {
-	preds := make(map[string]bool, len(SlotFactPredicates))
-	for _, p := range SlotFactPredicates {
+	preds := make(map[string]bool, len(SlotFactPredicates()))
+	for _, p := range SlotFactPredicates() {
 		preds[chaosdial.ScopeHash(p)] = true
 	}
 	out := []string{}

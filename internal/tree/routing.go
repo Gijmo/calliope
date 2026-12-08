@@ -111,7 +111,8 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 					return nil, err
 				}
 				err = facet.policy()(PlacementRequest{
-					Action: ActionWriteThrough, FromTenant: tenant, ToTenant: dest, Origin: target, Placement: operation.Slot, Container: container,
+					Action: ActionWriteThrough, FromTenant: tenant, ToTenant: dest, Origin: target,
+					Placement: operation.Slot, Container: container,
 				})
 				if err != nil {
 					return nil, err

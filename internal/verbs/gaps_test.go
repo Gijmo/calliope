@@ -73,6 +73,7 @@ func (w *world) firstBlock(t *testing.T, node string) map[string]any {
 }
 
 func TestAnEditRepublishesTheContainersThatPlaceIt(t *testing.T) {
+	t.Parallel()
 	world := newWorld()
 	origin, placer := world.mint(t, "Alpha"), world.mint(t, "Beta")
 	block := world.firstBlock(t, origin)
@@ -86,6 +87,7 @@ func TestAnEditRepublishesTheContainersThatPlaceIt(t *testing.T) {
 }
 
 func TestPublishingWithoutAPublisherOrTagsDoesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	bare := &registry{}
 	bare.publishNote(ctx, "n", "")
@@ -99,6 +101,7 @@ func TestPublishingWithoutAPublisherOrTagsDoesNothing(t *testing.T) {
 }
 
 func TestASuppressedNoteIsRetractedNotProjected(t *testing.T) {
+	t.Parallel()
 	world := newWorld()
 	node := world.mint(t, "Alpha")
 	world.add(t, node, map[string]any{"op": testAdd, testText: "words", testPosition: "a1"})
@@ -129,6 +132,7 @@ func (d stampedDial) History(context.Context, []string, []string, string) ([]cha
 }
 
 func TestProjectNoteTakesTheArchiveFlagAndStampsFromEdgesAndHistory(t *testing.T) {
+	t.Parallel()
 	world := newWorld()
 	node := world.mint(t, "Alpha")
 	world.add(t, node, map[string]any{"op": testAdd, testText: "words", testPosition: "a1"})
@@ -156,6 +160,7 @@ func TestTrimmedDropsTrailingSpace(t *testing.T) {
 }
 
 func TestDateTimeDropsWhatIsNoDate(t *testing.T) {
+	t.Parallel()
 	bad := "garbage"
 	if dateTime(&bad) != nil {
 		t.Error("a string that is no date answers none")
@@ -187,6 +192,7 @@ func emptyList(t *testing.T, m map[string]any, key string) {
 }
 
 func TestAnEmptyStoreAnswerAnEmptyListNotNull(t *testing.T) {
+	t.Parallel()
 	world := newWorld()
 	world.deps.Tags = nilTags{world.deps.Tags}
 	emptyList(t, world.call(t, "list_tags", map[string]any{}), "tags")
@@ -205,6 +211,7 @@ func TestAnEmptyStoreAnswerAnEmptyListNotNull(t *testing.T) {
 }
 
 func TestStyxAddressesResolveToTheirContainers(t *testing.T) {
+	t.Parallel()
 	world := newWorld()
 	node := world.mint(t, "Alpha")
 	world.fixture.AssignStyx(node, "able-frost-casual")
@@ -218,6 +225,7 @@ func TestStyxAddressesResolveToTheirContainers(t *testing.T) {
 }
 
 func TestSuppressingANoteHidesItsPins(t *testing.T) {
+	t.Parallel()
 	world := newWorld()
 	node := world.mint(t, "Alpha")
 	saved := world.add(t, node, map[string]any{"op": testAdd, testText: "stable text", testPosition: "a1"})
@@ -235,9 +243,7 @@ func TestSuppressingANoteHidesItsPins(t *testing.T) {
 			"ts":         stamp,
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	bus.HandleTelemetryMessage(world.deps.Focus, message, nil)
 	if pins := asserts.As[[]any](t, world.call(t, "look", map[string]any{})["pins"]); len(pins) != 1 {
 		t.Fatalf("a live note shows its pin, got %d", len(pins))
@@ -247,6 +253,7 @@ func TestSuppressingANoteHidesItsPins(t *testing.T) {
 }
 
 func TestAnExportCarriesTheNotesFrontmatter(t *testing.T) {
+	t.Parallel()
 	world := newWorld()
 	node := world.mint(t, "Alpha")
 	world.call(t, "set_properties", map[string]any{
@@ -261,40 +268,32 @@ func TestAnExportCarriesTheNotesFrontmatter(t *testing.T) {
 }
 
 func TestACallWithNoArgumentsRunsAsAnEmptyObject(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b := mcp.NewInMemoryTransports()
-	if _, err := NewServer("test", Deps{}).Connect(ctx, a, nil); err != nil {
-		t.Fatal(err)
-	}
+	_, err := NewServer("test", Deps{}).Connect(ctx, a, nil)
+	asserts.NoErr(t, err)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "1"}, nil).Connect(ctx, b, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	defer func() { _ = cs.Close() }()
 	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: search2})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	if !res.IsError || textOf(t, res) != "bad_args: required: query" {
 		t.Errorf("no arguments = %q", textOf(t, res))
 	}
 }
 
 func TestACallWhoseNumberDoesNotDecodeIsRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b := mcp.NewInMemoryTransports()
-	if _, err := NewServer("test", Deps{}).Connect(ctx, a, nil); err != nil {
-		t.Fatal(err)
-	}
+	_, err := NewServer("test", Deps{}).Connect(ctx, a, nil)
+	asserts.NoErr(t, err)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "1"}, nil).Connect(ctx, b, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	defer func() { _ = cs.Close() }()
 	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: search2, Arguments: json.RawMessage(`{"query":"q","k":5.0}`)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	if !res.IsError || !strings.HasPrefix(textOf(t, res), "bad_args: decoding arguments: ") {
 		t.Errorf("a number that is whole and spelled fractional = %q", textOf(t, res))
 	}
@@ -308,6 +307,7 @@ func TestMustParsePanicsOnASchemaItCannotRead(t *testing.T) {
 }
 
 func TestSchemaCornersFallThrough(t *testing.T) {
+	t.Parallel()
 	s, err := parseSchema(json.RawMessage(`{"anyOf":5}`))
 	if err != nil || len(s.branches) != 0 {
 		t.Errorf("a union that is no list has no branches: %v %v", s, err)

@@ -17,13 +17,15 @@ const Frontmatter = "frontmatter"
 // ReservedPredicates are the predicates another writer owns: identity and
 // structure (create_note, the tree), the tag path, the dissolve sink's
 // provenance attributes and the migration plumbing.
-var ReservedPredicates = map[string]struct{}{
-	hasname: {}, hastype: {}, parent2: {}, "kind": {}, HasTag: {}, Frontmatter: {},
-	treeMember: {}, "tree_position": {}, "tree_content": {}, "anchorsRole": {},
-	sourcePath: {}, rawHash: {}, sourceKind: {}, mtime: {}, ctime: {},
-	title: {}, schemaType: {}, "file_path": {}, "dissolved_at": {}, documentID: {},
-	"sections_migrated": {}, "migration_provenance": {}, "migrated_from_section": {},
-	"migrated_container_id": {}, "comments_on": {}, IsArchived: {}, ownedby: {}, SuppressedPredicate: {},
+func ReservedPredicates() map[string]struct{} {
+	return map[string]struct{}{
+		hasname: {}, hastype: {}, parent2: {}, "kind": {}, HasTag: {}, Frontmatter: {},
+		treeMember: {}, "tree_position": {}, "tree_content": {}, "anchorsRole": {},
+		sourcePath: {}, rawHash: {}, sourceKind: {}, mtime: {}, ctime: {},
+		title: {}, schemaType: {}, "file_path": {}, "dissolved_at": {}, documentID: {},
+		"sections_migrated": {}, "migration_provenance": {}, "migrated_from_section": {},
+		"migrated_container_id": {}, "comments_on": {}, IsArchived: {}, ownedby: {}, SuppressedPredicate: {},
+	}
 }
 
 // PropertyValue is one value: a literal string or a node token (a resolved
@@ -117,7 +119,7 @@ func validateProperties(input SetPropertiesInput) *SetPropertiesError {
 				chaosdial.JSONText(property.Predicate),
 			)}
 		}
-		if _, reserved := ReservedPredicates[name]; reserved {
+		if _, reserved := ReservedPredicates()[name]; reserved {
 			return &SetPropertiesError{Code: badArgs, Detail: name + " is reserved — another writer owns it"}
 		}
 		for _, propertyValue := range property.Values {
@@ -194,8 +196,8 @@ func edgeOps(
 	current []chaosdial.NodeEdge,
 	desired []desire,
 	retract bool,
-) (ops []chaosdial.Op, added, removed []string) {
-	ops, added, removed = []chaosdial.Op{}, []string{}, []string{}
+) ([]chaosdial.Op, []string, []string) {
+	ops, added, removed := []chaosdial.Op{}, []string{}, []string{}
 	for _, desire := range desired {
 		have := newKeyed[chaosdial.NodeEdge]()
 		for _, e := range current {
@@ -314,7 +316,8 @@ func SetProperties(
 	tags TagStore,
 	input SetPropertiesInput,
 ) (SetPropertiesResult, error) {
-	if invalid := validateProperties(input); invalid != nil {
+	invalid := validateProperties(input)
+	if invalid != nil {
 		return SetPropertiesResult{}, invalid
 	}
 	nodeID := input.ContainerID
@@ -354,9 +357,9 @@ func SetProperties(
 		}
 	}
 	if len(targets) > 0 && !input.Retract {
-		known, err := dial.ResolveNodes(ctx, targets)
-		if err != nil {
-			return SetPropertiesResult{}, fmt.Errorf("chaosdial.Dial.ResolveNodes: %w", err)
+		known, resolveErr := dial.ResolveNodes(ctx, targets)
+		if resolveErr != nil {
+			return SetPropertiesResult{}, fmt.Errorf("chaosdial.Dial.ResolveNodes: %w", resolveErr)
 		}
 		for _, t := range targets {
 			if _, ok := known[t]; !ok {
@@ -368,9 +371,9 @@ func SetProperties(
 	ops, added, removed := edgeOps(nodeID, current, desiredOf(input), input.Retract)
 	var txn *int64
 	if len(ops) > 0 {
-		res, err := dial.Admit(ctx, ops, scope, nil)
-		if err != nil {
-			return SetPropertiesResult{}, fmt.Errorf("%w", err)
+		res, admitErr := dial.Admit(ctx, ops, scope, nil)
+		if admitErr != nil {
+			return SetPropertiesResult{}, fmt.Errorf("%w", admitErr)
 		}
 		if !res.Admitted {
 			return SetPropertiesResult{}, &SetPropertiesError{

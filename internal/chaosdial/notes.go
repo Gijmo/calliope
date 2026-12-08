@@ -21,16 +21,20 @@ const (
 // tenant split; the others are registered idempotently at first use. threads is
 // the seventh: each signed thread segment is a Block slot under the Thread's
 // node, its metadata facts on the slot, scoped to graph:threads.
-var Tenants = []string{notes, "documents", "comments", "governance", issues2, "threads"}
+func Tenants() []string {
+	return []string{notes, "documents", "comments", "governance", issues2, "threads"}
+}
 
 // tenantEnv is the environment knob that overrides each tenant's scope.
-var tenantEnv = map[string]string{
-	notes:        "CALLIOPE_NOTES_SCOPE",
-	"documents":  "CALLIOPE_DOCUMENTS_SCOPE",
-	"comments":   "CALLIOPE_COMMENTS_SCOPE",
-	"governance": "CALLIOPE_GOVERNANCE_SCOPE",
-	issues2:      "CALLIOPE_ISSUES_SCOPE",
-	"threads":    "CALLIOPE_THREADS_SCOPE",
+func tenantEnv() map[string]string {
+	return map[string]string{
+		notes:        "CALLIOPE_NOTES_SCOPE",
+		"documents":  "CALLIOPE_DOCUMENTS_SCOPE",
+		"comments":   "CALLIOPE_COMMENTS_SCOPE",
+		"governance": "CALLIOPE_GOVERNANCE_SCOPE",
+		issues2:      "CALLIOPE_ISSUES_SCOPE",
+		"threads":    "CALLIOPE_THREADS_SCOPE",
+	}
 }
 
 // TenantScope is the bare-scope convention (the chaos guard registers graphs
@@ -40,7 +44,7 @@ func TenantScope(tenant string, lookup func(string) (string, bool)) string {
 	if lookup == nil {
 		lookup = os.LookupEnv
 	}
-	if name, ok := tenantEnv[tenant]; ok {
+	if name, ok := tenantEnv()[tenant]; ok {
 		if v, set := lookup(name); set {
 			return v
 		}

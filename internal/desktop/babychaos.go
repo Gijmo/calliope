@@ -34,8 +34,8 @@ const (
 	databaseChaos    = "chaos"
 )
 
-// stopGrace is how long a child gets to end on its own before it is killed.
-var stopGrace = 5 * time.Second
+// defaultStopGrace is how long a child gets to end on its own before it is killed.
+const defaultStopGrace = 5 * time.Second
 
 // Payload is the engine layout beside the sidecar binary.
 type Payload struct {
@@ -72,20 +72,6 @@ func ResolvePayload(lookup func(string) (string, bool), exeDir string) *Payload 
 	return &Payload{PGBin: pgBin, Chaosstore: chaosstore}
 }
 
-// listen is how a free port is asked for.
-var listen = net.Listen
-
-// freePort is a loopback port the OS offered.
-func freePort() (int, error) {
-	listener, err := listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = listener.Close() }()
-
-	return int(netip.MustParseAddrPort(listener.Addr().String()).Port()), nil
-}
-
 // Engine is a running local engine: Postgres with the calliope and chaos
 // databases, and a chaosstore over the chaos one.
 type Engine struct {
@@ -111,6 +97,11 @@ type Boot struct {
 	// Connect opens one Postgres connection; nil is pgx.Connect. The returned
 	// func closes it.
 	Connect func(ctx context.Context, url string) (pgdb.DB, func(), error)
+	// Listen asks for a free port; nil is net.Listen.
+	Listen func(network, address string) (net.Listener, error)
+	// StopGrace is how long a child gets to end on its own before it is
+	// killed; zero is 5s.
+	StopGrace time.Duration
 }
 
 // Start boots the engine under root: initdb on first run, Postgres, the
@@ -126,12 +117,12 @@ func (b Boot) Start(ctx context.Context, payload Payload, root string, onExit fu
 	}
 	_, err = os.Stat(filepath.Join(dataDir, "PG_VERSION"))
 	if err != nil {
-		err := InitCluster(ctx, filepath.Join(payload.PGBin, exeName("initdb")), dataDir)
-		if err != nil {
-			return nil, err
+		initErr := InitCluster(ctx, filepath.Join(payload.PGBin, exeName("initdb")), dataDir)
+		if initErr != nil {
+			return nil, initErr
 		}
 	}
-	kids := &children{onExit: onExit}
+	kids := &children{onExit: onExit, grace: b.StopGrace}
 	engine, err := b.launch(ctx, kids, payload, dataDir)
 	if err != nil {
 		kids.stopAll()
@@ -141,6 +132,31 @@ func (b Boot) Start(ctx context.Context, payload Payload, root string, onExit fu
 	engine.stop = kids.stopAll
 
 	return engine, nil
+}
+
+// freePort is a loopback port the OS offered.
+func (b Boot) freePort() (int, error) {
+	listen := b.Listen
+	if listen == nil {
+		listen = listenLoopback
+	}
+	listener, err := listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = listener.Close() }()
+
+	return int(netip.MustParseAddrPort(listener.Addr().String()).Port()), nil
+}
+
+// listenLoopback is the production way a free port is asked for.
+func listenLoopback(network, address string) (net.Listener, error) {
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), network, address)
+	if err != nil {
+		return nil, fmt.Errorf("listening on %s: %w", address, err)
+	}
+
+	return listener, nil
 }
 
 func (b Boot) attempts() int {
@@ -246,6 +262,7 @@ type children struct {
 	procs    []*child
 	stopping bool
 	onExit   func(string)
+	grace    time.Duration
 }
 
 type child struct {
@@ -288,7 +305,11 @@ func (c *children) stopAll() {
 	}
 	c.stopping = true
 	procs := append([]*child(nil), c.procs...)
+	grace := c.grace
 	c.mu.Unlock()
+	if grace <= 0 {
+		grace = defaultStopGrace
+	}
 	for _, child := range slices.Backward(procs) {
 		select {
 		case <-child.done:
@@ -298,7 +319,7 @@ func (c *children) stopAll() {
 		_ = terminate(child.cmd.Process)
 		select {
 		case <-child.done:
-		case <-time.After(stopGrace):
+		case <-time.After(grace):
 			_ = child.cmd.Process.Kill()
 			<-child.done
 		}
@@ -319,7 +340,7 @@ func (b Boot) probePG(url string) func(context.Context) error {
 }
 
 func (b Boot) launch(ctx context.Context, kids *children, payload Payload, dataDir string) (*Engine, error) {
-	pgPort, err := freePort()
+	pgPort, err := b.freePort()
 	if err != nil {
 		return nil, err
 	}
@@ -327,10 +348,11 @@ func (b Boot) launch(ctx context.Context, kids *children, payload Payload, dataD
 	if runtime.GOOS != "windows" {
 		pgArgs = append(pgArgs, "-k", "")
 	}
-	if err := kids.start(
+	err = kids.start(
 		"postgres",
 		exec.CommandContext(context.WithoutCancel(ctx), filepath.Join(payload.PGBin, exeName("postgres")), pgArgs...),
-	); err != nil {
+	)
+	if err != nil {
 		return nil, err
 	}
 	base := "postgresql://" + pgUser + "@127.0.0.1:" + strconv.Itoa(pgPort) + "/"
@@ -342,7 +364,7 @@ func (b Boot) launch(ctx context.Context, kids *children, payload Payload, dataD
 	if err != nil {
 		return nil, err
 	}
-	chaosPort, err := freePort()
+	chaosPort, err := b.freePort()
 	if err != nil {
 		return nil, err
 	}

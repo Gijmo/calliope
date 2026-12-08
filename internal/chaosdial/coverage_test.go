@@ -7,6 +7,8 @@ import (
 	"math"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/stellar-core-go/mcpclient"
 )
 
@@ -53,11 +55,11 @@ func TestFixturePlacedAndQuadReadsDropRetractedFacts(t *testing.T) {
 	fixture := NewFixture()
 	mustAdmit(t, fixture, []Op{lit("s", "p", "a"), lit("s", "q", "b"), OpAdd("s", "n", Node("N"))})
 	mustAdmit(t, fixture, []Op{OpRemove("s", "p", Literal("a"), ""), OpRemove("s", "n", Node("N"), "")})
-	placed, _ := fixture.PlacedEdges(bg, "s")
+	placed, _ := fixture.PlacedEdges(bg(), "s")
 	if len(placed) != 1 || placed[0].Predicate != "q" {
 		t.Errorf("placed = %+v", placed)
 	}
-	quads, _ := fixture.QuadsFrom(bg, []string{"s"}, nil, nil, "")
+	quads, _ := fixture.QuadsFrom(bg(), []string{"s"}, nil, nil, "")
 	if len(quads) != 1 || quads[0].P != ScopeHash("q") {
 		t.Errorf("quads = %+v", quads)
 	}
@@ -67,14 +69,14 @@ func TestFixturePlacedAndQuadReadsDropRetractedFacts(t *testing.T) {
 func TestFixtureRefusesATypedInstantItCannotRender(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"99999999999999999999", "-62135596800000000"} {
-		_, err := NewFixture().Admit(bg, []Op{OpAdd("s", "p", TypedLiteral(text, testInstant))}, scope, nil)
+		_, err := NewFixture().Admit(bg(), []Op{OpAdd("s", "p", TypedLiteral(text, testInstant))}, scope, nil)
 		wantErr(t, err, CodeBadResult, `fixture: "`+text+`" is not a valid instant literal`)
 	}
 }
 
 func TestFixtureRefusesATypedRetractThatIsNoLiteral(t *testing.T) {
 	t.Parallel()
-	_, err := NewFixture().Admit(bg, []Op{OpRemove("s", "p", TypedLiteral(testNope, testInstant), "")}, scope, nil)
+	_, err := NewFixture().Admit(bg(), []Op{OpRemove("s", "p", TypedLiteral(testNope, testInstant), "")}, scope, nil)
 	wantErr(t, err, CodeBadResult, `fixture: "nope" is not a valid instant literal`)
 }
 
@@ -83,7 +85,7 @@ func TestFixtureRetractLeavesOtherPredicatesAlone(t *testing.T) {
 	f := NewFixture()
 	mustAdmit(t, f, []Op{lit("s", "p", "a"), lit("s", "q", "a")})
 	mustAdmit(t, f, []Op{OpRemove("s", "p", Literal("a"), "")})
-	edges, _ := f.Edges(bg, "s")
+	edges, _ := f.Edges(bg(), "s")
 	if len(edges) != 1 || edges[0].Predicate != "q" {
 		t.Errorf("edges = %+v", edges)
 	}
@@ -93,7 +95,7 @@ func TestFixtureHeldBlobsOrderEqualLengthIdsByDigits(t *testing.T) {
 	t.Parallel()
 	f := NewFixture()
 	mustAdmit(t, f, []Op{OpAdd("s", "b", Blob("21")), OpAdd("s", "b", Blob("11")), OpAdd("s", "b", Blob("9"))})
-	got, _ := f.HeldBlobs(bg, "")
+	got, _ := f.HeldBlobs(bg(), "")
 	same(t, held, got, []string{"9", "11", "21"})
 }
 
@@ -101,7 +103,7 @@ func TestFixtureHistoryCountsATransactionOnce(t *testing.T) {
 	t.Parallel()
 	f := NewFixture()
 	mustAdmit(t, f, []Op{lit("s", "p", "a"), lit("s", "q", "b")})
-	got, _ := f.History(bg, []string{"s"}, nil, "")
+	got, _ := f.History(bg(), []string{"s"}, nil, "")
 	if len(got) != 1 || got[0].Tx != 1 {
 		t.Errorf("history = %+v", got)
 	}
@@ -112,7 +114,7 @@ func TestFixtureFindByValueNamesASubjectOnce(t *testing.T) {
 	f := NewFixture()
 	mustAdmit(t, f, []Op{lit("s", "p", "v"), lit("s", "p", "v")})
 	mustAdmit(t, f, []Op{lit("s", "q", "v"), lit("t", "p", "v")})
-	got, _ := f.FindByValue(bg, scope, "p", "v")
+	got, _ := f.FindByValue(bg(), scope, "p", "v")
 	same(t, subjects2, got, []string{"s", "t"})
 }
 
@@ -141,63 +143,63 @@ func everyRead(live *Live) map[string]func() error {
 
 	return map[string]func() error{
 		"FindByName": func() error {
-			_, err := live.FindByName(bg, "k", "l")
+			_, err := live.FindByName(bg(), "k", "l")
 
 			return err
 		},
 		"ResolveNodes": func() error {
-			_, err := live.ResolveNodes(bg, []string{token})
+			_, err := live.ResolveNodes(bg(), []string{token})
 
 			return err
 		},
 		"ResolveNodeRefs": func() error {
-			_, err := live.ResolveNodeRefs(bg, []string{token})
+			_, err := live.ResolveNodeRefs(bg(), []string{token})
 
 			return err
 		},
 		"ResolveRefsEcho": func() error {
-			_, err := live.ResolveRefsEcho(bg, []string{token})
+			_, err := live.ResolveRefsEcho(bg(), []string{token})
 
 			return err
 		},
 		"FindByValue": func() error {
-			_, err := live.FindByValue(bg, "g", "p", "v")
+			_, err := live.FindByValue(bg(), "g", "p", "v")
 
 			return err
 		},
 		"Edges": func() error {
-			_, err := live.Edges(bg, token)
+			_, err := live.Edges(bg(), token)
 
 			return err
 		},
 		"PlacedEdges": func() error {
-			_, err := live.PlacedEdges(bg, token)
+			_, err := live.PlacedEdges(bg(), token)
 
 			return err
 		},
 		"Referrers": func() error {
-			_, err := live.Referrers(bg, token)
+			_, err := live.Referrers(bg(), token)
 
 			return err
 		},
-		"RegisterGraph": func() error { return live.RegisterGraph(bg, "g") },
+		"RegisterGraph": func() error { return live.RegisterGraph(bg(), "g") },
 		"QuadsFrom": func() error {
-			_, err := live.QuadsFrom(bg, []string{token}, nil, nil, "")
+			_, err := live.QuadsFrom(bg(), []string{token}, nil, nil, "")
 
 			return err
 		},
 		"ResolveScalars": func() error {
-			_, err := live.ResolveScalars(bg, []string{token})
+			_, err := live.ResolveScalars(bg(), []string{token})
 
 			return err
 		},
 		"History": func() error {
-			_, err := live.History(bg, []string{token}, nil, "")
+			_, err := live.History(bg(), []string{token}, nil, "")
 
 			return err
 		},
 		"HeldBlobs": func() error {
-			_, err := live.HeldBlobs(bg, "")
+			_, err := live.HeldBlobs(bg(), "")
 
 			return err
 		},
@@ -205,6 +207,7 @@ func everyRead(live *Live) map[string]func() error {
 }
 
 func TestLiveReadsReturnATransportFailure(t *testing.T) {
+	t.Parallel()
 	down := errDown
 	for name, read := range everyRead(liveOn(t, errDoor(t, down), nil, false)) {
 		err := read()
@@ -215,6 +218,7 @@ func TestLiveReadsReturnATransportFailure(t *testing.T) {
 }
 
 func TestLiveReadsRefuseAnAnswerThatIsNoJSON(t *testing.T) {
+	t.Parallel()
 	for _, reply := range []mcpclient.Reply{
 		{Structured: []byte("{")},
 		{Texts: []string{"{"}},
@@ -235,11 +239,11 @@ func TestLiveAdmitRefusesAnAnswerThatIsNoJSON(t *testing.T) {
 		{Structured: []byte("{")},
 		{Structured: []byte("null"), Texts: []string{"{"}},
 	} {
-		_, err := liveOn(t, nil, rawDoor(t, reply), false).Admit(bg, ops1, "s", nil)
+		_, err := liveOn(t, nil, rawDoor(t, reply), false).Admit(bg(), ops1(), "s", nil)
 		if err == nil {
 			t.Errorf("themis admit accepted %+v", reply)
 		}
-		_, err = liveOn(t, rawDoor(t, reply), nil, true).Admit(bg, ops1, "s", nil)
+		_, err = liveOn(t, rawDoor(t, reply), nil, true).Admit(bg(), ops1(), "s", nil)
 		if err == nil {
 			t.Errorf("direct capture accepted %+v", reply)
 		}
@@ -250,13 +254,13 @@ func TestLiveTxFromAFloatSpelling(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]int64{"5.0": 5, "7": 7} {
 		themis := rawDoor(t, mcpclient.Reply{Structured: []byte(`{"admitted":true,"tx":` + text + `}`)})
-		res, err := liveOn(t, nil, themis, false).Admit(bg, ops1, "s", nil)
+		res, err := liveOn(t, nil, themis, false).Admit(bg(), ops1(), "s", nil)
 		if err != nil || res.Tx == nil || *res.Tx != want {
 			t.Errorf("tx %s = %+v, %v", text, res, err)
 		}
 	}
 	themis := rawDoor(t, mcpclient.Reply{Structured: []byte(`{"admitted":true,"tx":1e999}`)})
-	res, err := liveOn(t, nil, themis, false).Admit(bg, ops1, "s", nil)
+	res, err := liveOn(t, nil, themis, false).Admit(bg(), ops1(), "s", nil)
 	if err != nil || res.Tx != nil {
 		t.Errorf("an unreadable tx = %+v, %v", res, err)
 	}
@@ -267,17 +271,15 @@ func TestLiveNodeRefRowsCarryLocationAndOwner(t *testing.T) {
 	d, _ := chaosAnswering(t, map[string]any{
 		"t1": map[string]any{label2: "L", kind2: "K", ref: "r", "location": "loc", "owner": "me"},
 	})
-	got, _ := d.ResolveNodeRefs(bg, []string{"t1"})
+	got, _ := d.ResolveNodeRefs(bg(), []string{"t1"})
 	same(t, "rows", got, map[string]NodeRefRow{"t1": {Ref: "r", Label: "L", Kind: "K", Location: "loc", Owner: "me"}})
 }
 
 func TestLiveRefsEchoReportsMissing(t *testing.T) {
 	t.Parallel()
 	d, _ := chaosAnswering(t, map[string]any{refs2: []any{}, missing: []any{testABC, 7}})
-	got, err := d.ResolveRefsEcho(bg, []string{testABC})
-	if err != nil {
-		t.Fatal(err)
-	}
+	got, err := d.ResolveRefsEcho(bg(), []string{testABC})
+	asserts.NoErr(t, err)
 	same(t, "echo", got, RefsEcho{Refs: []NodeRefRow{}, Missing: []string{testABC, "7"}})
 }
 
@@ -342,7 +344,7 @@ func TestEnsureNotesRootStopsAtEachFailingCall(t *testing.T) {
 		"the edge batch":    {Dial: NewFixture(), admit: 2},
 		"the settling find": {Dial: NewFixture(), find: 2},
 	} {
-		_, err := EnsureNotesRoot(bg, data, scope, silent)
+		_, err := EnsureNotesRoot(bg(), data, scope, silent)
 		if err == nil {
 			t.Errorf("%s: no error", name)
 		}
@@ -352,7 +354,7 @@ func TestEnsureNotesRootStopsAtEachFailingCall(t *testing.T) {
 func TestEnsureNotesRootLogsToStderrByDefault(t *testing.T) {
 	t.Parallel()
 	d := &scripted{finds: [][]string{{"bb", "aa"}}}
-	got, err := EnsureNotesRoot(bg, d, scope, nil)
+	got, err := EnsureNotesRoot(bg(), d, scope, nil)
 	if err != nil || got != "aa" {
 		t.Errorf("got %q, %v", got, err)
 	}
@@ -369,7 +371,7 @@ func TestResolveStyxStopsAtEachFailingCall(t *testing.T) {
 		token := mustAdmit(t, c, []Op{OpCreate(testNote, "n")}).Minted[0]
 		c.AssignStyx(token, testAlphaBravoCharli)
 		data.Dial = c
-		_, err := ResolveStyx(bg, preEchoOf{data}, []string{testAlphaBravoCharli})
+		_, err := ResolveStyx(bg(), preEchoOf{data}, []string{testAlphaBravoCharli})
 		if err == nil {
 			t.Errorf("%s: no error", name)
 		}
@@ -396,10 +398,8 @@ func TestResolveStyxReportsARefTheDictionaryEchoedButCannotResolve(t *testing.T)
 	token := mustAdmit(t, c, []Op{OpCreate(testNote, "n")}).Minted[0]
 	c.AssignStyx(token, testAlphaBravoCharli)
 	d := &faulty{Dial: c, noRows: true}
-	resolved, err := ResolveStyx(bg, d, []string{testAlphaBravoCharli})
-	if err != nil {
-		t.Fatal(err)
-	}
+	resolved, err := ResolveStyx(bg(), d, []string{testAlphaBravoCharli})
+	asserts.NoErr(t, err)
 	same(t, missing, resolved.Missing, []string{testAlphaBravoCharli})
 	if len(resolved.Tokens) != 0 {
 		t.Errorf("tokens = %v", resolved.Tokens)

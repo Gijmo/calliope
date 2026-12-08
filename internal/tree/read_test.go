@@ -12,7 +12,9 @@ import (
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
-var basePredicates = []string{PredPosition, PredContent, PredRef}
+func basePredicates() []string {
+	return []string{PredPosition, PredContent, PredRef}
+}
 
 func sha(v any) string {
 	raw, _ := json.Marshal(v)
@@ -109,7 +111,7 @@ func TestListsNTransactionsForNEditsRemovedMembersIncluded(t *testing.T) {
 	edited := rig.write(doc, []Op{update(tree[1].Slot, blobOf(t, tree[1]), "b2")})
 	rig.write(doc, []Op{remove(tree[1].Slot, "a1", edited.BlobIDs[0])})
 	rig.write(doc, []Op{update(tree[0].Slot, blobOf(t, tree[0]), "a2")})
-	hist, err := ContainerHistory(bg, rig.facet, doc)
+	hist, err := ContainerHistory(bg(), rig.facet, doc)
 	noErr(t, err)
 	if len(hist) != 4 {
 		t.Fatalf("history = %+v", hist)
@@ -138,7 +140,7 @@ func TestAsOfOrdersByThePositionFactsResolvingExactlyThePositionHashes(t *testin
 	if read.Blocks[0].Facts != nil {
 		t.Fatal("a read without facts carried them")
 	}
-	eq(t, predsOf(rig.dial.quads), [][]string{{PredMember}, basePredicates}, "quad predicates")
+	eq(t, predsOf(rig.dial.quads), [][]string{{PredMember}, basePredicates()}, "quad predicates")
 	eq(t, len(rig.dial.scalars), 1, "scalar resolutions")
 	eq(
 		t,
@@ -157,7 +159,7 @@ func TestAsOfWithFactsAsksForTheFactPredicatesAndResolvesTheirValuesToo(t *testi
 	rig.dial.reset()
 	read := rig.read(c, ReadOpts{AsOfTx: &tx, Facts: true})
 	eq(t, read.Blocks[0].Facts, []BlockFact{{Predicate: authorkind, Form: literal2, Value: "ai"}}, "facts")
-	eq(t, rig.dial.quads[1].preds, append(slices.Clone(basePredicates), SlotFactPredicates...), "predicates")
+	eq(t, rig.dial.quads[1].preds, append(slices.Clone(basePredicates()), SlotFactPredicates()...), "predicates")
 	eq(
 		t,
 		sorted(rig.dial.scalars[0]),
@@ -184,12 +186,12 @@ func TestAsOfDoesNotTakeABlobValuedMembershipForASlot(t *testing.T) {
 	client := rig.note("c")
 	rig.write(client, []Op{add(testOne, "a")})
 	admit(t, rig.dial, []chaosdial.Op{chaosdial.OpAdd(client, PredMember, chaosdial.Blob("777"))}, testNotes)
-	real := []string{rig.tree(client)[0].Slot}
+	slotName := []string{rig.tree(client)[0].Slot}
 	tx := rig.dial.lastTx()
 	rig.dial.reset()
 	read := rig.read(client, ReadOpts{AsOfTx: &tx})
-	eq(t, read.Blocks[0].Slot, real[0], "slot")
-	eq(t, rig.dial.quads[1].subjects, real, "subjects asked")
+	eq(t, read.Blocks[0].Slot, slotName[0], "slot")
+	eq(t, rig.dial.quads[1].subjects, slotName, "subjects asked")
 }
 
 func TestAnAsOfSlotWithNoPositionSortsLastUnderTheFallbackKey(t *testing.T) {
@@ -274,7 +276,7 @@ func TestAPlacementGivesOnlyTheOriginSlotWhenNoContainerHoldsIt(t *testing.T) {
 	rig.place(b, origin, "z")
 	admit(t, rig.dial, []chaosdial.Op{chaosdial.OpRemove(a, PredMember, chaosdial.Node(origin), "")}, testNotes)
 	eq(t, rig.read(b, ReadOpts{}).Blocks[0].Ref, &BlockRef{Slot: origin}, "single read")
-	batch, err := ReadContainers(bg, rig.facet, []string{b}, BatchOpts{Texts: true})
+	batch, err := ReadContainers(bg(), rig.facet, []string{b}, BatchOpts{Texts: true})
 	noErr(t, err)
 	eq(t, batch.Containers[0].Blocks[0].Ref, &BlockRef{Slot: origin}, "batch read")
 }
@@ -287,15 +289,15 @@ func TestAssemblyFetchesOnlyTheBlobIDsThatExistAndNeverInventsAText(t *testing.T
 	client := rig.note("c")
 	rig.write(client, []Op{add("real", "a")})
 	bare := odd(t, rig, client, "bare", chaosdial.OpAdd("bare", PredPosition, chaosdial.Literal("b")))
-	var real Slot
+	var slot Slot
 	for _, s := range rig.tree(client) {
 		if s.Slot != bare {
-			real = s
+			slot = s
 		}
 	}
 	store.fetched = nil
 	read := rig.read(client, ReadOpts{})
-	eq(t, store.fetched, [][]string{{blobOf(t, real)}}, "fetched")
+	eq(t, store.fetched, [][]string{{blobOf(t, slot)}}, "fetched")
 	eq(t, []string{texts(read.Blocks)[0], texts(read.Blocks)[1]}, []string{"x", "<nil>"}, "texts")
 	eq(t, []bool{read.Blocks[0].Dangling, read.Blocks[1].Dangling}, []bool{false, true}, "dangling")
 }
@@ -322,7 +324,7 @@ func newBatch(t *testing.T) batchSetup {
 
 func readBatch(t *testing.T, s batchSetup, ids []string, opts BatchOpts) ReadContainersResult {
 	t.Helper()
-	res, err := ReadContainers(bg, s.facet, ids, opts)
+	res, err := ReadContainers(bg(), s.facet, ids, opts)
 	noErr(t, err)
 
 	return res
@@ -460,7 +462,7 @@ func TestTheBatchCostsTheSameWhateverN(t *testing.T) {
 		}
 		rig.dial.reset()
 		store.fetches = 0
-		out, err := ReadContainers(bg, rig.facet, ids, BatchOpts{Texts: true})
+		out, err := ReadContainers(bg(), rig.facet, ids, BatchOpts{Texts: true})
 		noErr(t, err)
 		eq(t, len(out.Containers), count, "containers")
 
@@ -480,7 +482,7 @@ func TestTheBatchAnswersAFrontmatterOnlyContainerEmptyAndNotMissing(t *testing.T
 	admit(t, rig.dial, []chaosdial.Op{chaosdial.OpAdd(file, "frontmatter", chaosdial.Literal("title: t"))}, testNotes)
 	for _, facts := range []bool{false, true} {
 		rig.dial.reset()
-		out, err := ReadContainers(bg, rig.facet, []string{file}, BatchOpts{Texts: true, Facts: facts})
+		out, err := ReadContainers(bg(), rig.facet, []string{file}, BatchOpts{Texts: true, Facts: facts})
 		noErr(t, err)
 		eq(t, out.Missing, []string{}, "missing")
 		eq(
@@ -501,17 +503,17 @@ func TestTheBatchAsksForExactlyTheTreePredicatesTheFactsOnlyOnRequest(t *testing
 	client := rig.note("c")
 	rig.write(client, []Op{addFacts("t", "a", lit(authorkind, "ai"))})
 	rig.dial.reset()
-	plain, err := ReadContainers(bg, rig.facet, []string{client}, BatchOpts{Texts: true})
+	plain, err := ReadContainers(bg(), rig.facet, []string{client}, BatchOpts{Texts: true})
 	noErr(t, err)
-	eq(t, predsOf(rig.dial.quads), [][]string{{PredMember, PredFrontmatter}, basePredicates}, "predicates")
+	eq(t, predsOf(rig.dial.quads), [][]string{{PredMember, PredFrontmatter}, basePredicates()}, "predicates")
 	eq(t, rig.dial.scalars, [][]string{{chaosdial.ScopeHash("a")}}, "scalars")
 	if plain.Containers[0].Blocks[0].Facts != nil {
 		t.Fatal("a plain batch carried facts")
 	}
 	rig.dial.reset()
-	withFacts, err := ReadContainers(bg, rig.facet, []string{client}, BatchOpts{Texts: true, Facts: true})
+	withFacts, err := ReadContainers(bg(), rig.facet, []string{client}, BatchOpts{Texts: true, Facts: true})
 	noErr(t, err)
-	eq(t, rig.dial.quads[1].preds, append(slices.Clone(basePredicates), SlotFactPredicates...), "fact predicates")
+	eq(t, rig.dial.quads[1].preds, append(slices.Clone(basePredicates()), SlotFactPredicates()...), "fact predicates")
 	eq(t, sorted(rig.dial.scalars[0]), sorted([]string{chaosdial.ScopeHash("a"), chaosdial.ScopeHash("ai")}), "scalars")
 	eq(
 		t,
@@ -527,12 +529,12 @@ func TestTheBatchDoesNotTakeABlobValuedMembershipForASlot(t *testing.T) {
 	c := rig.note("c")
 	rig.write(c, []Op{add(testOne, "a")})
 	admit(t, rig.dial, []chaosdial.Op{chaosdial.OpAdd(c, PredMember, chaosdial.Blob("777"))}, testNotes)
-	real := rig.tree(c)[0].Slot
+	slot := rig.tree(c)[0].Slot
 	rig.dial.reset()
-	out, err := ReadContainers(bg, rig.facet, []string{c}, BatchOpts{Texts: true})
+	out, err := ReadContainers(bg(), rig.facet, []string{c}, BatchOpts{Texts: true})
 	noErr(t, err)
-	eq(t, out.Containers[0].Blocks[0].Slot, real, "slot")
-	eq(t, rig.dial.quads[1].subjects, []string{real}, "subjects")
+	eq(t, out.Containers[0].Blocks[0].Slot, slot, "slot")
+	eq(t, rig.dial.quads[1].subjects, []string{slot}, "subjects")
 }
 
 func TestTheBatchShapesASlotWithoutContentPositionOrWellFormedFacts(t *testing.T) {
@@ -545,7 +547,7 @@ func TestTheBatchShapesASlotWithoutContentPositionOrWellFormedFacts(t *testing.T
 		chaosdial.OpAdd("weird", PredContent, chaosdial.Literal("zzz")),
 		chaosdial.OpAdd("weird", PredRef, chaosdial.Blob("9")))
 	rig.dial.reset()
-	out, err := ReadContainers(bg, rig.facet, []string{client}, BatchOpts{Texts: true})
+	out, err := ReadContainers(bg(), rig.facet, []string{client}, BatchOpts{Texts: true})
 	noErr(t, err)
 	slots := sorted([]string{bare, weird})
 	want := make([]Block, 0, len(slots))
@@ -565,7 +567,7 @@ func TestTheBatchFallsBackToTheSlotTokenWhenPositionsCannotBeResolved(t *testing
 	c := r.note("c")
 	r.write(c, []Op{add("p", "b"), add("q", "a")})
 	r.dial.unresolved = true
-	out, err := ReadContainers(bg, r.facet, []string{c}, BatchOpts{Texts: true})
+	out, err := ReadContainers(bg(), r.facet, []string{c}, BatchOpts{Texts: true})
 	noErr(t, err)
 	blocks := out.Containers[0].Blocks
 	slots := []string{blocks[0].Slot, blocks[1].Slot}
@@ -581,20 +583,20 @@ func TestTheBatchPinsTheRevisionToItsDigestAndCountsOnlyWhatHasContent(t *testin
 	client := rig.note("c")
 	rig.write(client, []Op{add("real", "a")})
 	bare := odd(t, rig, client, "bare", chaosdial.OpAdd("bare", PredPosition, chaosdial.Literal("b")))
-	var real Slot
+	var slot Slot
 	for _, s := range rig.tree(client) {
 		if s.Slot != bare {
-			real = s
+			slot = s
 		}
 	}
 	store.fetched = nil
-	with, err := ReadContainers(bg, rig.facet, []string{client}, BatchOpts{Texts: true})
+	with, err := ReadContainers(bg(), rig.facet, []string{client}, BatchOpts{Texts: true})
 	noErr(t, err)
-	eq(t, store.fetched, [][]string{{blobOf(t, real)}}, "fetched")
+	eq(t, store.fetched, [][]string{{blobOf(t, slot)}}, "fetched")
 	eq(
 		t,
 		with.Containers[0].Revision,
-		sha([]any{[]string{real.Slot + ":" + blobOf(t, real), bare + ":"}, nil}),
+		sha([]any{[]string{slot.Slot + ":" + blobOf(t, slot), bare + ":"}, nil}),
 		"revision",
 	)
 	eq(
@@ -604,7 +606,7 @@ func TestTheBatchPinsTheRevisionToItsDigestAndCountsOnlyWhatHasContent(t *testin
 		"dangling",
 	)
 	store.fetched = nil
-	without, err := ReadContainers(bg, rig.facet, []string{client}, BatchOpts{Texts: false})
+	without, err := ReadContainers(bg(), rig.facet, []string{client}, BatchOpts{Texts: false})
 	noErr(t, err)
 	eq(t, len(store.fetched), 0, "fetches")
 	eq(
@@ -626,9 +628,9 @@ func TestABlockWithABlobTheStoreLacksIsDanglingOnlyWhenTextsWereAsked(t *testing
 		chaosdial.OpAdd("g", PredPosition, chaosdial.Literal("a")),
 		chaosdial.OpAdd("g", PredContent, chaosdial.Blob("999999")),
 	}, testNotes)
-	asked, err := ReadContainers(bg, rig.facet, []string{client}, BatchOpts{Texts: true})
+	asked, err := ReadContainers(bg(), rig.facet, []string{client}, BatchOpts{Texts: true})
 	noErr(t, err)
-	skipped, err := ReadContainers(bg, rig.facet, []string{client}, BatchOpts{Texts: false})
+	skipped, err := ReadContainers(bg(), rig.facet, []string{client}, BatchOpts{Texts: false})
 	noErr(t, err)
 	if asked.Containers[0].Blocks[0].Text != nil || !asked.Containers[0].Blocks[0].Dangling ||
 		skipped.Containers[0].Blocks[0].Text != nil || skipped.Containers[0].Blocks[0].Dangling {
@@ -658,7 +660,7 @@ func TestHistoryAsksNothingMoreOfAContainerThatHoldsNothing(t *testing.T) {
 	rig := newRig(t)
 	c := rig.note("c")
 	rig.dial.reset()
-	_, err := ContainerHistory(bg, rig.facet, c)
+	_, err := ContainerHistory(bg(), rig.facet, c)
 	noErr(t, err)
 	if len(rig.dial.quads) != 1 || len(rig.dial.histories) != 1 {
 		t.Fatalf("quads %d histories %d", len(rig.dial.quads), len(rig.dial.histories))
@@ -671,7 +673,7 @@ func TestHistoryHoldsABlobValuedMembershipToBeNoMember(t *testing.T) {
 	c := rig.note("c")
 	admit(t, rig.dial, []chaosdial.Op{chaosdial.OpAdd(c, PredMember, chaosdial.Blob("777"))}, testNotes)
 	rig.dial.reset()
-	_, err := ContainerHistory(bg, rig.facet, c)
+	_, err := ContainerHistory(bg(), rig.facet, c)
 	noErr(t, err)
 	eq(t, len(rig.dial.quads), 1, "quad reads")
 }
@@ -680,7 +682,7 @@ func TestHistoryStopsAfterItsOwnLogWhenNoMemberIsAPlacement(t *testing.T) {
 	t.Parallel()
 	h := newPlacedHistory(t)
 	h.dial.reset()
-	_, err := ContainerHistory(bg, h.facet, h.a)
+	_, err := ContainerHistory(bg(), h.facet, h.a)
 	noErr(t, err)
 	eq(t, len(h.dial.histories), 1, "history reads")
 }
@@ -692,7 +694,7 @@ func TestHistoryAddsTheOriginsTransactionsAskingForExactlyTheWellFormedOrigins(t
 	placedHistory.write(placedHistory.a, []Op{update(placedHistory.origin, blobOf(t, slot), "v2")})
 	editTx := placedHistory.dial.lastTx()
 	placedHistory.dial.reset()
-	hist, err := ContainerHistory(bg, placedHistory.facet, placedHistory.b)
+	hist, err := ContainerHistory(bg(), placedHistory.facet, placedHistory.b)
 	noErr(t, err)
 	txs := make([]int64, 0, len(hist))
 	for _, e := range hist {
@@ -732,7 +734,7 @@ func TestHistoryKeepsItsOwnEntryForATransactionBothLogsShare(t *testing.T) {
 
 		return []chaosdial.HistoryEntry{entry(1, "origin"), entry(2, "origin")}
 	}
-	hist, err := ContainerHistory(bg, placedHistory.facet, placedHistory.b)
+	hist, err := ContainerHistory(bg(), placedHistory.facet, placedHistory.b)
 	noErr(t, err)
 	eq(t, hist, []chaosdial.HistoryEntry{entry(1, "own"), entry(2, "origin")}, "history")
 }
@@ -757,14 +759,16 @@ func TestABlockMarshalsToTheWireShape(t *testing.T) {
 			`{"slot":"s","position":"p","blobId":null,"text":null,"dangling":false,"facts":[]}`,
 		},
 		{Block{Slot: "s", Position: "p", Placements: []Placement{}, Ref: &BlockRef{Slot: "o", Container: "c"}},
-			`{"slot":"s","position":"p","blobId":null,"text":null,"dangling":false,"ref":{"slot":"o","container":"c"},"placements":[]}`},
+			`{"slot":"s","position":"p","blobId":null,"text":null,"dangling":false,` +
+				`"ref":{"slot":"o","container":"c"},"placements":[]}`},
 		{Block{
 			Slot:       "s",
 			Position:   "p",
 			Facts:      []BlockFact{{Predicate: links, Form: literal2, Value: "x"}},
 			Placements: []Placement{{Slot: "q"}},
 		},
-			`{"slot":"s","position":"p","blobId":null,"text":null,"dangling":false,"facts":[{"predicate":"links","form":"literal","value":"x"}],"placements":[{"slot":"q"}]}`},
+			`{"slot":"s","position":"p","blobId":null,"text":null,"dangling":false,` +
+				`"facts":[{"predicate":"links","form":"literal","value":"x"}],"placements":[{"slot":"q"}]}`},
 	}
 	for _, c := range cases {
 		raw, err := json.Marshal(c.block)

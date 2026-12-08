@@ -99,12 +99,12 @@ func TestBodiesReadAndWriteOneContainerThroughTheFacet(t *testing.T) {
 	rig := newRig(t)
 	bodies := NewBodies(rig.facet, "")
 	token := rig.note("c")
-	noErr(t, bodies.SaveBody(bg, token, secs(testOne, "two")))
-	got, err := bodies.ReadBody(bg, token)
+	noErr(t, bodies.SaveBody(bg(), token, secs(testOne, "two")))
+	got, err := bodies.ReadBody(bg(), token)
 	noErr(t, err)
 	eq(t, []string{got[0].Text, got[1].Text}, []string{testOne, "two"}, "body")
-	noErr(t, bodies.SaveBody(bg, token, secs(testOne)))
-	got, err = bodies.ReadBody(bg, token)
+	noErr(t, bodies.SaveBody(bg(), token, secs(testOne)))
+	got, err = bodies.ReadBody(bg(), token)
 	noErr(t, err)
 	eq(t, len(got), 1, "body after shrinking")
 	eq(t, rig.dial.lastScope(t), testNotes, "scope")
@@ -114,9 +114,9 @@ func TestSaveContainerBodyWritesAtTheNotesTenantByDefaultAndTheNamedTenantWhenGi
 	t.Parallel()
 	r := newRig(t)
 	doc := r.note("doc", "documents")
-	noErr(t, SaveContainerBody(bg, r.facet, doc, secs(testOne), ""))
+	noErr(t, SaveContainerBody(bg(), r.facet, doc, secs(testOne), ""))
 	eq(t, r.dial.lastScope(t), testNotes, "default")
-	noErr(t, SaveContainerBody(bg, r.facet, doc, secs(testOne, "two"), "documents"))
+	noErr(t, SaveContainerBody(bg(), r.facet, doc, secs(testOne, "two"), "documents"))
 	eq(t, r.dial.lastScope(t), "documents", "named")
 }
 
@@ -124,9 +124,9 @@ func TestASaveThatDiffsToNothingOpensNoTransaction(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	doc := r.note("doc")
-	noErr(t, SaveContainerBody(bg, r.facet, doc, secs(testOne), ""))
+	noErr(t, SaveContainerBody(bg(), r.facet, doc, secs(testOne), ""))
 	n := len(r.dial.Admits)
-	noErr(t, SaveContainerBody(bg, r.facet, doc, secs(testOne), ""))
+	noErr(t, SaveContainerBody(bg(), r.facet, doc, secs(testOne), ""))
 	eq(t, len(r.dial.Admits), n, "admits")
 }
 
@@ -135,10 +135,10 @@ func TestASaveThatRewritesABodyKeepsSlotIdentity(t *testing.T) {
 	r := newRig(t)
 	doc := r.note("doc")
 	b := NewBodies(r.facet, "")
-	noErr(t, b.SaveBody(bg, doc, secs("a", "b")))
-	before, _ := b.ReadBody(bg, doc)
-	noErr(t, b.SaveBody(bg, doc, secs("a", "B", "c")))
-	after, _ := b.ReadBody(bg, doc)
+	noErr(t, b.SaveBody(bg(), doc, secs("a", "b")))
+	before, _ := b.ReadBody(bg(), doc)
+	noErr(t, b.SaveBody(bg(), doc, secs("a", "B", "c")))
+	after, _ := b.ReadBody(bg(), doc)
 	eq(t, []string{after[0].Text, after[1].Text, after[2].Text}, []string{"a", "B", "c"}, "texts")
 	eq(t, []string{after[0].ID, after[1].ID}, []string{before[0].ID, before[1].ID}, "ids")
 }
@@ -153,11 +153,11 @@ func TestAppendThroughTheWritePathKeepsKeyLengthBoundedAndOrderPreservedOver50Ap
 	longest := 0
 	for i := range 50 {
 		want = append(want, "block "+string(rune('A'+i%26))+string(rune('a'+i/26)))
-		in := []SectionInput{}
+		in := make([]SectionInput, 0, len(want))
 		for _, w := range want {
 			in = append(in, SectionInput{Text: w})
 		}
-		noErr(t, bodies.SaveBody(bg, bodyContainer, in))
+		noErr(t, bodies.SaveBody(bg(), bodyContainer, in))
 		blocks := rig.read(bodyContainer, ReadOpts{}).Blocks
 		eq(t, texts(blocks), want, "texts")
 		keys := positions(blocks)
@@ -189,7 +189,7 @@ func TestMoveBlocksToTheEndOfADestinationKeepsKeysBoundedOver30SingleBlockMoves(
 	rig.write(from, ops)
 	order := rig.read(from, ReadOpts{}).Blocks
 	for _, b := range order {
-		_, err := MoveBlocks(bg, rig.facet, MoveArgs{From: from, To: dest, Slots: []string{b.Slot}}, "")
+		_, err := MoveBlocks(bg(), rig.facet, MoveArgs{From: from, To: dest, Slots: []string{b.Slot}}, "")
 		noErr(t, err)
 		keys := positions(rig.read(dest, ReadOpts{}).Blocks)
 		for i, k := range keys {

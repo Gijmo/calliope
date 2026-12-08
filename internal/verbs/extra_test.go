@@ -53,11 +53,14 @@ func TestFailureNamesTheMissAndKeepsTheFaultsApart(t *testing.T) {
 	}
 }
 
-func panics(f func()) (did bool) {
-	defer func() { did = recover() != nil }()
-	f()
+func panics(f func()) bool {
+	panicked := false
+	func() {
+		defer func() { panicked = recover() != nil }()
+		f()
+	}()
 
-	return false
+	return panicked
 }
 
 func TestWithExtrasPanicsOnWhatIsNotAnObject(t *testing.T) {
@@ -78,6 +81,7 @@ func TestWithExtrasPanicsOnWhatIsNotAnObject(t *testing.T) {
 }
 
 func TestRegistrationRefusesAVerbItDoesNotDefine(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if recover() == nil {
 			t.Error("registering an undefined verb must panic at boot")
@@ -116,6 +120,7 @@ func (f fixedSearch) Search(context.Context, string, string, int) (search.Search
 }
 
 func TestSearchFiltersTheHiddenAndSurfacesAFailure(t *testing.T) {
+	t.Parallel()
 	dial := chaosdial.NewFixture()
 	facet := &chaosdial.Facet{Dial: dial, Scope: testNotes}
 	deps := Deps{Chaos: facet, Search: fixedSearch{res: search.SearchResponse{Hits: []search.SearchHit{{ID: "a"}}}}}
@@ -139,18 +144,13 @@ func callOn(t *testing.T, d Deps, verb string, args map[string]any) *mcp.CallToo
 	ctx := context.Background()
 	server := NewServer("test", d)
 	a, b := mcp.NewInMemoryTransports()
-	if _, err := server.Connect(ctx, a, nil); err != nil {
-		t.Fatal(err)
-	}
+	_, err := server.Connect(ctx, a, nil)
+	asserts.NoErr(t, err)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "1"}, nil).Connect(ctx, b, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	defer func() { _ = cs.Close() }()
 	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: verb, Arguments: args})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return res
 }
@@ -178,14 +178,13 @@ func TestUTF16SliceIsJavaScriptsSlice(t *testing.T) {
 func parse(t *testing.T, doc string) *schema {
 	t.Helper()
 	s, err := parseSchema(json.RawMessage(doc))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return s
 }
 
 func TestShapeRulesSpellTheirFirstBreak(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, doc, value, want string
 	}{
@@ -227,9 +226,7 @@ func TestShapeRulesSpellTheirFirstBreak(t *testing.T) {
 	for _, client := range cases {
 		var v any
 		err := json.Unmarshal([]byte(client.value), &v)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 		if got := shapeIssue("x", parse(t, client.doc), v, true); got != client.want {
 			t.Errorf("%s = %q, want %q", client.name, got, client.want)
 		}
@@ -322,9 +319,7 @@ func TestDoorCheckReadsThroughUnionsAndArrays(t *testing.T) {
 	} {
 		var call map[string]any
 		err := json.Unmarshal([]byte(doc), &call)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 		if got := doorCheck(schema, call); got != want {
 			t.Errorf("doorCheck(%s) = %q, want %q", doc, got, want)
 		}

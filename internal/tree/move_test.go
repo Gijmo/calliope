@@ -7,20 +7,22 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
-type world struct {
+type moveWorld struct {
 	*rig
 
 	from, to string
 	src, dst []Slot
 }
 
-func newWorld(t *testing.T, srcPositions, dstPositions []string) world {
+func newWorld(t *testing.T, srcPositions, dstPositions []string) moveWorld {
 	t.Helper()
 	r := newRig(t)
-	w := world{rig: r, from: r.note("src"), to: r.note("dst")}
+	w := moveWorld{rig: r, from: r.note("src"), to: r.note("dst")}
 	r.seed(w.from, "s", srcPositions...)
 	r.seed(w.to, "d", dstPositions...)
 	w.src, w.dst = r.tree(w.from), r.tree(w.to)
@@ -28,9 +30,9 @@ func newWorld(t *testing.T, srcPositions, dstPositions []string) world {
 	return w
 }
 
-func (w world) slots(xs []Slot) []string { return slotTokens(xs) }
+func (w moveWorld) slots(xs []Slot) []string { return slotTokens(xs) }
 
-func (w world) dump(c string) []string {
+func (w moveWorld) dump(c string) []string {
 	blocks := w.read(c, ReadOpts{}).Blocks
 	out := make([]string, 0, len(blocks))
 	for _, b := range blocks {
@@ -40,14 +42,14 @@ func (w world) dump(c string) []string {
 	return out
 }
 
-func (w world) move(args MoveArgs, tenant ...string) (MoveResult, error) {
-	tn := ""
+func (w moveWorld) move(args MoveArgs, tenant ...string) (MoveResult, error) {
+	tenantName := ""
 	if len(tenant) > 0 {
-		tn = tenant[0]
+		tenantName = tenant[0]
 	}
 	args.From, args.To = w.from, w.to
 
-	return MoveBlocks(bg, w.facet, args, tn)
+	return MoveBlocks(bg(), w.facet, args, tenantName)
 }
 
 func moveRefusal(t *testing.T, err error, code, msg string) {
@@ -67,7 +69,7 @@ func TestMoveBlocksRefusalsSayExactlyWhatIsWrong(t *testing.T) {
 	moveRefusal(t, err, CodeBadArgs, "move_blocks: slots is empty")
 	_, err = world.move(MoveArgs{Slots: []string{arg, arg}})
 	moveRefusal(t, err, CodeBadArgs, "move_blocks: slots repeats a slot")
-	_, err = MoveBlocks(bg, world.facet, MoveArgs{From: world.from, To: world.from, Slots: []string{arg}}, "")
+	_, err = MoveBlocks(bg(), world.facet, MoveArgs{From: world.from, To: world.from, Slots: []string{arg}}, "")
 	moveRefusal(t, err, CodeBadArgs, "move_blocks: from and to are the same container (use reorder)")
 	_, err = world.move(MoveArgs{Slots: []string{arg}, Position: "middle"})
 	moveRefusal(t, err, CodeBadArgs, `move_blocks: position is "end", "start" or a 64-hex slot to land after`)
@@ -256,28 +258,28 @@ func TestWhenNoKeyFitsTheDestinationIsRelaidInTheSameAdmit(t *testing.T) {
 	cases := []struct {
 		name     string
 		dst      []string
-		position func(w world) string
+		position func(w moveWorld) string
 		moved    string
 		dump     []string
 	}{
 		{
 			"at the end",
 			[]string{"9998", "9999"},
-			func(world) string { return "" },
+			func(moveWorld) string { return "" },
 			"03",
 			[]string{testD001, testD102, testS003},
 		},
 		{
 			"at the start",
 			[]string{"0", "1"},
-			func(world) string { return MoveStart },
+			func(moveWorld) string { return MoveStart },
 			"01",
 			[]string{"s0@01", "d0@02", "d1@03"},
 		},
 		{
 			"after an anchor in the middle",
 			[]string{"5555", "5556", "5557"},
-			func(w world) string { return w.slots(w.dst)[1] },
+			func(w moveWorld) string { return w.slots(w.dst)[1] },
 			"03",
 			[]string{testD001, testD102, testS003, "d2@04"},
 		},
@@ -299,7 +301,7 @@ func TestARelaidMemberThatAlreadyHoldsItsNewKeyIsLeftOutOfTheBatch(t *testing.T)
 	d := world.slots(world.dst)
 	touched := map[string]int{}
 	for _, o := range world.dial.lastOps() {
-		touched[o["from_id"].(string)]++
+		touched[asserts.As[string](t, o["from_id"])]++
 	}
 	if touched[d[0]] != 0 || touched[d[1]] != 2 {
 		t.Fatalf("ops per slot = %v", touched)
@@ -321,7 +323,7 @@ func TestTheMoveBatchIsExactlyTheReHomeAndReKeyOpsGuardedByWhatWasRead(t *testin
 			Predicate: PredMember,
 			Held:      []chaosdial.Held{chaosdial.HeldNode(text[0]), chaosdial.HeldNode(text[1])},
 		},
-		heldLiteralExpect(text[0], PredPosition, "01"),
+		heldLiteralExpect(text[0], "01"),
 		{S: world.to, Predicate: PredMember, Held: []chaosdial.Held{chaosdial.HeldNode(world.slots(world.dst)[0])}},
 	}, "guard")
 }
@@ -383,8 +385,8 @@ func TestARebalanceGuardsEachMemberItReKeysByTheKeyItHeld(t *testing.T) {
 	_, err := w.move(MoveArgs{Slots: w.slots(w.src)})
 	noErr(t, err)
 	eq(t, w.dial.lastExpects()[:2], []chaosdial.Expect{
-		heldLiteralExpect(d[0], PredPosition, "9998"),
-		heldLiteralExpect(d[1], PredPosition, "9999"),
+		heldLiteralExpect(d[0], "9998"),
+		heldLiteralExpect(d[1], "9999"),
 	}, "guard")
 }
 
@@ -450,7 +452,7 @@ func TestMoveBlocksKeepsSlotTokenBlobAndFacts(t *testing.T) {
 	from, dest := rig.note("from", "threads"), rig.note("to", "threads")
 	rig.write(from, []Op{addFacts("f0", "01", lit(authorkind, "ai"))}, "threads")
 	slot := rig.tree(from)[0]
-	_, err := MoveBlocks(bg, rig.facet, MoveArgs{From: from, To: dest, Slots: []string{slot.Slot}}, "threads")
+	_, err := MoveBlocks(bg(), rig.facet, MoveArgs{From: from, To: dest, Slots: []string{slot.Slot}}, "threads")
 	noErr(t, err)
 	var moved Block
 	for _, b := range rig.read(dest, ReadOpts{Facts: true}).Blocks {
@@ -470,7 +472,7 @@ func TestMoveBlocksMovesSlotsContiguousInOriginalRelativeOrderToTheEnd(t *testin
 	rig.write(target, []Op{add("t0", "03"), add("t1", "06")}, "threads")
 	src := rig.tree(from)
 	_, err := MoveBlocks(
-		bg,
+		bg(),
 		rig.facet,
 		MoveArgs{From: from, To: target, Slots: []string{src[2].Slot, src[0].Slot}},
 		"threads",
@@ -488,14 +490,14 @@ func TestMoveBlocksMovesToTheStartAndAfterANamedSlot(t *testing.T) {
 	rig.write(dest, []Op{add("t0", "03"), add("t1", "06")}, "threads")
 	src, dst := rig.tree(from), rig.tree(dest)
 	_, err := MoveBlocks(
-		bg,
+		bg(),
 		rig.facet,
 		MoveArgs{From: from, To: dest, Slots: []string{src[1].Slot}, Position: MoveStart},
 		"threads",
 	)
 	noErr(t, err)
 	_, err = MoveBlocks(
-		bg,
+		bg(),
 		rig.facet,
 		MoveArgs{From: from, To: dest, Slots: []string{src[0].Slot, src[3].Slot}, Position: dst[0].Slot},
 		"threads",
@@ -512,11 +514,11 @@ func TestHistoryReachesAMovedSlotFromBothContainers(t *testing.T) {
 	rig.write(from, []Op{add("f0", "01"), add("f1", "02")}, "threads")
 	rig.write(dest, []Op{add("t0", "03")}, "threads")
 	a := rig.tree(from)[0]
-	moved, err := MoveBlocks(bg, rig.facet, MoveArgs{From: from, To: dest, Slots: []string{a.Slot}}, "threads")
+	moved, err := MoveBlocks(bg(), rig.facet, MoveArgs{From: from, To: dest, Slots: []string{a.Slot}}, "threads")
 	noErr(t, err)
 	rig.write(dest, []Op{update(a.Slot, blobOf(t, a), "f0 revised")}, "threads")
 	txs := func(c string) []int64 {
-		h, err := ContainerHistory(bg, rig.facet, c)
+		h, err := ContainerHistory(bg(), rig.facet, c)
 		noErr(t, err)
 		out := make([]int64, 0, len(h))
 		for _, e := range h {
@@ -527,9 +529,7 @@ func TestHistoryReachesAMovedSlotFromBothContainers(t *testing.T) {
 	}
 	inFrom, inTo := txs(from), txs(dest)
 	edit := inTo[len(inTo)-1]
-	has := func(xs []int64, x int64) bool {
-		return slices.Contains(xs, x)
-	}
+	has := slices.Contains[[]int64]
 	if inFrom[0] >= *moved.Tx || !has(inFrom, *moved.Tx) || !has(inTo, *moved.Tx) || !has(inFrom, edit) {
 		t.Fatalf("from %v to %v moved %d edit %d", inFrom, inTo, *moved.Tx, edit)
 	}

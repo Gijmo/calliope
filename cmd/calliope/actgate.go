@@ -34,7 +34,7 @@ type actGate struct {
 	trustDomain string
 }
 
-func refusal(w http.ResponseWriter, e *notes.ActRefusal) {
+func refusal(w http.ResponseWriter, e *notes.ActRefusalError) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Star", Star)
 	w.WriteHeader(e.Status)
@@ -42,8 +42,8 @@ func refusal(w http.ResponseWriter, e *notes.ActRefusal) {
 	_, _ = w.Write(body)
 }
 
-func invalid(detail string) *notes.ActRefusal {
-	return &notes.ActRefusal{Status: http.StatusUnauthorized, Code: notes.CodeActInvalid, Detail: detail}
+func invalid(detail string) *notes.ActRefusalError {
+	return &notes.ActRefusalError{Status: http.StatusUnauthorized, Code: notes.CodeActInvalid, Detail: detail}
 }
 
 // verbOf is write_container of /v1/write_container, delete_note of
@@ -56,7 +56,7 @@ func verbOf(path string) string {
 }
 
 func isWrite(r *http.Request) bool {
-	return (r.Method == http.MethodPost || r.Method == http.MethodDelete) && notes.WriteVerbPaths.Has(r.URL.Path)
+	return (r.Method == http.MethodPost || r.Method == http.MethodDelete) && notes.WriteVerbPaths().Has(r.URL.Path)
 }
 
 // assembled is the arguments the adapter will assemble for path from body: the
@@ -170,7 +170,7 @@ func (g actGate) asserted(writer http.ResponseWriter, req *http.Request, client 
 	if !isWrite(req) {
 		refusal(
 			writer,
-			&notes.ActRefusal{
+			&notes.ActRefusalError{
 				Status: http.StatusForbidden,
 				Code:   notes.CodeActForbidden,
 				Detail: "an act assertion rides only the note write verbs",
@@ -183,7 +183,9 @@ func (g actGate) asserted(writer http.ResponseWriter, req *http.Request, client 
 	if err != nil || len(body) > maxBody {
 		refusal(
 			writer,
-			&notes.ActRefusal{Status: http.StatusRequestEntityTooLarge, Code: notes.CodeActInvalid, Detail: "unreadable body"},
+			&notes.ActRefusalError{
+				Status: http.StatusRequestEntityTooLarge, Code: notes.CodeActInvalid, Detail: "unreadable body",
+			},
 		)
 
 		return
@@ -193,7 +195,7 @@ func (g actGate) asserted(writer http.ResponseWriter, req *http.Request, client 
 	if assertion.Act != tool {
 		refusal(
 			writer,
-			&notes.ActRefusal{
+			&notes.ActRefusalError{
 				Status: http.StatusForbidden,
 				Code:   notes.CodeActForbidden,
 				Detail: "the assertion names another act",
@@ -224,7 +226,7 @@ func (g actGate) asserted(writer http.ResponseWriter, req *http.Request, client 
 	if err != nil {
 		refusal(
 			writer,
-			&notes.ActRefusal{
+			&notes.ActRefusalError{
 				Status: http.StatusServiceUnavailable,
 				Code:   notes.CodeActUnavailable,
 				Detail: "single use could not be recorded",
@@ -236,7 +238,7 @@ func (g actGate) asserted(writer http.ResponseWriter, req *http.Request, client 
 	if !fresh {
 		refusal(
 			writer,
-			&notes.ActRefusal{Status: http.StatusUnauthorized, Code: notes.CodeActReplayed, Detail: "already used"},
+			&notes.ActRefusalError{Status: http.StatusUnauthorized, Code: notes.CodeActReplayed, Detail: "already used"},
 		)
 
 		return

@@ -58,9 +58,6 @@ func fixtureBackend(getenv func(string) string) *backend {
 	}
 }
 
-// connect opens the database; a test replaces it.
-var connect = openPool
-
 func openPool(ctx context.Context, dsn string, src dbauth.SVIDSource) (pgdb.DB, func(), error) {
 	pool, err := pgdb.Open(ctx, dsn, src)
 	if err != nil {
@@ -71,7 +68,7 @@ func openPool(ctx context.Context, dsn string, src dbauth.SVIDSource) (pgdb.DB, 
 }
 
 func pgBackend(ctx context.Context, cfg Config, src dbauth.SVIDSource) (*backend, error) {
-	db, closer, err := connect(ctx, cfg.DatabaseURL, src)
+	db, closer, err := cfg.Seams.connect()(ctx, cfg.DatabaseURL, src)
 	if err != nil {
 		return nil, err
 	}

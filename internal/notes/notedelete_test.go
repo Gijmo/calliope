@@ -6,12 +6,14 @@ import (
 	"slices"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/tree"
 )
 
 func bPurge(r *bRig, ids ...string) (DeleteNotesResult, error) {
-	return DeleteNotes(bg, r.fx, scope, r.tags, DeleteNotesInput{IDs: ids, DryRun: new(false)})
+	return DeleteNotes(bg(), r.fx, scope, r.tags, DeleteNotesInput{IDs: ids, DryRun: new(false)})
 }
 
 func bMustPurge(t *testing.T, r *bRig, ids ...string) DeleteNotesResult {
@@ -61,17 +63,17 @@ func TestDeleteNotesRemovesEveryEdgeKind(t *testing.T) {
 			t.Errorf("%s still has edges", id)
 		}
 	}
-	referrers, _ := bRig.fx.Referrers(bg, bRich.a)
+	referrers, _ := bRig.fx.Referrers(bg(), bRich.a)
 	bEq(t, "referrers", len(referrers), 0)
-	related, _ := bRig.fx.Edges(bg, bRich.referrer)
+	related, _ := bRig.fx.Edges(bg(), bRich.referrer)
 	if slices.ContainsFunc(related, func(e chaosdial.NodeEdge) bool { return e.Predicate == testRelated }) {
 		t.Error("referrer keeps its related edge")
 	}
-	targetEdges, _ := bRig.fx.Edges(bg, bRich.target)
+	targetEdges, _ := bRig.fx.Edges(bg(), bRich.target)
 	if !slices.ContainsFunc(targetEdges, func(e chaosdial.NodeEdge) bool { return e.Predicate == hastype }) {
 		t.Error("target lost its hasType")
 	}
-	rows, _ := bRig.tags.ByNode(bg, bRich.a)
+	rows, _ := bRig.tags.ByNode(bg(), bRich.a)
 	bEq(t, "mirror", rows, []TagRow{})
 
 	last := bRig.fx.Admits[len(bRig.fx.Admits)-1]
@@ -100,13 +102,11 @@ func TestDeleteNotesDryRunIsTheDefaultAndWritesNothing(t *testing.T) {
 	bRig := newBRig(t)
 	bRich := bRig.rich(false)
 	admits := len(bRig.fx.Admits)
-	before, _ := bRig.fx.Edges(bg, bRich.a)
-	rows, _ := bRig.tags.ByNode(bg, bRich.a)
+	before, _ := bRig.fx.Edges(bg(), bRich.a)
+	rows, _ := bRig.tags.ByNode(bg(), bRich.a)
 
-	res, err := DeleteNotes(bg, bRig.fx, scope, bRig.tags, DeleteNotesInput{IDs: []string{bRich.a}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	res, err := DeleteNotes(bg(), bRig.fx, scope, bRig.tags, DeleteNotesInput{IDs: []string{bRich.a}})
+	asserts.NoErr(t, err)
 	n := res.Notes[0]
 	if !res.DryRun || n.Status != "would_delete" || n.Tx != nil {
 		t.Errorf("dry = %v status = %q tx = %v", res.DryRun, n.Status, n.Tx)
@@ -114,9 +114,9 @@ func TestDeleteNotesDryRunIsTheDefaultAndWritesNothing(t *testing.T) {
 	bEq(t, "edges_in", n.EdgesIn, map[string]int{testRelated: 1, "hasMember": 1})
 	bEq(t, "tags", n.Tags, []string{"#explicit/one", testInline2})
 	bEq(t, "admits", len(bRig.fx.Admits), admits)
-	after, _ := bRig.fx.Edges(bg, bRich.a)
+	after, _ := bRig.fx.Edges(bg(), bRich.a)
 	bEq(t, "edges", after, before)
-	rowsAfter, _ := bRig.tags.ByNode(bg, bRich.a)
+	rowsAfter, _ := bRig.tags.ByNode(bg(), bRich.a)
 	bEq(t, "mirror", rowsAfter, rows)
 }
 
@@ -124,11 +124,9 @@ func TestDeleteNotesDryReportIsWhatTheRealRunRemoves(t *testing.T) {
 	t.Parallel()
 	bRig := newBRig(t)
 	x := bRig.rich(false)
-	dry, err := DeleteNotes(bg, bRig.fx, scope, bRig.tags, DeleteNotesInput{IDs: []string{x.a}, DryRun: new(true)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	real := bMustPurge(t, bRig, x.a)
+	dry, err := DeleteNotes(bg(), bRig.fx, scope, bRig.tags, DeleteNotesInput{IDs: []string{x.a}, DryRun: new(true)})
+	asserts.NoErr(t, err)
+	purged := bMustPurge(t, bRig, x.a)
 	strip := func(ns []NoteDeletion) []NoteDeletion {
 		out := slices.Clone(ns)
 		for i := range out {
@@ -137,8 +135,8 @@ func TestDeleteNotesDryReportIsWhatTheRealRunRemoves(t *testing.T) {
 
 		return out
 	}
-	bEq(t, testNotes, strip(real.Notes), strip(dry.Notes))
-	bEq(t, "totals", real.Totals, dry.Totals)
+	bEq(t, testNotes, strip(purged.Notes), strip(dry.Notes))
+	bEq(t, "totals", purged.Totals, dry.Totals)
 }
 
 func TestDeleteNotesTagMirrorFollows(t *testing.T) {
@@ -147,9 +145,9 @@ func TestDeleteNotesTagMirrorFollows(t *testing.T) {
 	a := bRig.note("A", []string{"shared", "only-a"}, nil)
 	bRig.note("B", []string{"shared"}, nil)
 	bMustPurge(t, bRig, a)
-	rows, _ := bRig.tags.ByNode(bg, a)
+	rows, _ := bRig.tags.ByNode(bg(), a)
 	bEq(t, "mirror", rows, []TagRow{})
-	counts, _ := bRig.tags.Distinct(bg, nil)
+	counts, _ := bRig.tags.Distinct(bg(), nil)
 	bEq(t, "distinct", counts, []TagCount{{Tag: "#shared", Count: 1}})
 }
 
@@ -164,7 +162,7 @@ func TestDeleteNotesSharedBlobSurvives(t *testing.T) {
 	res := bMustPurge(t, bRig, a)
 	bEq(t, "blobs_deleted", res.Totals.BlobsDeleted, 0)
 	bEq(t, "blobs", res.Notes[0].Blobs, []string{blobA})
-	edges, _ := bRig.fx.PlacedEdges(bg, slotB)
+	edges, _ := bRig.fx.PlacedEdges(bg(), slotB)
 	if !slices.ContainsFunc(edges, func(e chaosdial.PlacedEdge) bool {
 		return e.Predicate == tree.PredContent && e.Value == blobB
 	}) {
@@ -186,7 +184,7 @@ func TestDeleteNotesSharedSlotKeepsItsFacts(t *testing.T) {
 	if !bRig.live(slot) {
 		t.Error("the shared slot lost its facts")
 	}
-	referrers, _ := bRig.fx.Referrers(bg, slot)
+	referrers, _ := bRig.fx.Referrers(bg(), slot)
 	if len(referrers) != 1 || referrers[0].Subject != buf {
 		t.Errorf("slot referrers = %+v, want only the other note's membership", referrers)
 	}
@@ -259,10 +257,8 @@ func TestDeleteNotesReDeleteIsNotFoundAndAdmitsNothing(t *testing.T) {
 	arg := bRig.note("A", nil, nil)
 	bMustPurge(t, bRig, arg)
 	admits := len(bRig.fx.Admits)
-	err := bRig.tags.Upsert(bg, arg, "#stale", SourceInline)
-	if err != nil {
-		t.Fatal(err)
-	}
+	err := bRig.tags.Upsert(bg(), arg, "#stale", SourceInline)
+	asserts.NoErr(t, err)
 	res := bMustPurge(t, bRig, arg)
 	bEq(t, testNotes, res.Notes, []NoteDeletion{{
 		NodeID: arg, Status: notFound, EdgesOut: map[string]int{}, EdgesIn: map[string]int{},
@@ -331,7 +327,7 @@ func TestDeleteNotesProtection(t *testing.T) {
 	if _, ok := res.Notes[0].EdgesOut[ownedby]; ok {
 		t.Error("the system edge was counted")
 	}
-	edges, _ := bRig.fx.Edges(bg, mine)
+	edges, _ := bRig.fx.Edges(bg(), mine)
 	if len(edges) != 1 || edges[0].Predicate != ownedby {
 		t.Errorf("edges = %+v, want only the owner edge", edges)
 	}
@@ -350,10 +346,8 @@ func TestDeleteNotesAsksTheDictionaryOnlyForNodeOwners(t *testing.T) {
 	arg := bRig.note("A", nil, nil)
 	data := &scriptedDial{Fixture: bRig.fx}
 	run := func() {
-		_, err := DeleteNotes(bg, data, scope, nil, DeleteNotesInput{IDs: []string{arg}})
-		if err != nil {
-			t.Fatal(err)
-		}
+		_, err := DeleteNotes(bg(), data, scope, nil, DeleteNotesInput{IDs: []string{arg}})
+		asserts.NoErr(t, err)
 	}
 	run()
 	bEq(t, "plain", data.resolves, 0)
@@ -369,7 +363,7 @@ func TestDeleteNotesArgumentValidation(t *testing.T) {
 	t.Parallel()
 	r := newBRig(t)
 	call := func(ids []string) (DeleteNotesResult, error) {
-		return DeleteNotes(bg, r.fx, scope, nil, DeleteNotesInput{IDs: ids, DryRun: new(false)})
+		return DeleteNotes(bg(), r.fx, scope, nil, DeleteNotesInput{IDs: ids, DryRun: new(false)})
 	}
 	ident := hex64("a")
 	many := make([]string, 0, DeleteNoteMax+1)
@@ -391,9 +385,7 @@ func TestDeleteNotesArgumentValidation(t *testing.T) {
 		bEq(t, "detail", miss.Detail, client.detail)
 	}
 	res, err := call(many[:DeleteNoteMax])
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	bEq(t, "at the cap", [2]int{res.Totals.Deleted, res.Totals.NotFound}, [2]int{0, DeleteNoteMax})
 	bEq(t, "error text", (&DeleteNotesError{Code: badArgs, Detail: "ids is empty"}).Error(), "bad_args: ids is empty")
 }
@@ -401,7 +393,8 @@ func TestDeleteNotesArgumentValidation(t *testing.T) {
 func TestDeleteNotesDialWithoutPlacedReadsRefuses(t *testing.T) {
 	t.Parallel()
 	r := newBRig(t)
-	_, err := DeleteNotes(bg, bareDial{r.fx}, scope, nil, DeleteNotesInput{IDs: []string{hex64("a")}, DryRun: new(false)})
+	input := DeleteNotesInput{IDs: []string{hex64("a")}, DryRun: new(false)}
+	_, err := DeleteNotes(bg(), bareDial{r.fx}, scope, nil, input)
 	miss := asMiss[*DeleteNotesError](t, err)
 	bEq(
 		t,
@@ -416,7 +409,7 @@ func TestDeleteNotesGateRefusalReportsWhatLanded(t *testing.T) {
 	bRig := newBRig(t)
 	arg, buf := bRig.note("A", nil, nil), bRig.note("B", nil, nil)
 	d := &scriptedDial{Fixture: bRig.fx, refuseFrom: 2, violations: []any{map[string]any{testRule: testNope}}}
-	_, err := DeleteNotes(bg, d, scope, bRig.tags, DeleteNotesInput{IDs: []string{arg, buf}, DryRun: new(false)})
+	_, err := DeleteNotes(bg(), d, scope, bRig.tags, DeleteNotesInput{IDs: []string{arg, buf}, DryRun: new(false)})
 	miss := asMiss[*DeleteNotesError](t, err)
 	bEq(t, "code", miss.Code, admitRefused)
 	bEq(t, "detail", miss.Detail, "the gate refused the retraction of "+buf)
@@ -433,15 +426,13 @@ func TestDeleteNotesWithoutATagStoreReportsNoTagRows(t *testing.T) {
 	t.Parallel()
 	bRig := newBRig(t)
 	arg := bRig.note("A", []string{"t"}, nil)
-	res, err := DeleteNotes(bg, bRig.fx, scope, nil, DeleteNotesInput{IDs: []string{arg}, DryRun: new(false)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	res, err := DeleteNotes(bg(), bRig.fx, scope, nil, DeleteNotesInput{IDs: []string{arg}, DryRun: new(false)})
+	asserts.NoErr(t, err)
 	bEq(t, "tags", res.Notes[0].Tags, []string{})
 	if bRig.live(arg) {
 		t.Error("the note kept its edges")
 	}
-	rows, _ := bRig.tags.ByNode(bg, arg)
+	rows, _ := bRig.tags.ByNode(bg(), arg)
 	bEq(t, "mirror", rows, []TagRow{{Tag: "#t", Source: SourceExplicit}})
 }
 
@@ -450,10 +441,8 @@ func TestDeleteNotesGateWithoutATransactionLeavesTxOff(t *testing.T) {
 	r := newBRig(t)
 	a := r.note("A", nil, nil)
 	d := &scriptedDial{Fixture: r.fx, noTx: true}
-	res, err := DeleteNotes(bg, d, scope, nil, DeleteNotesInput{IDs: []string{a}, DryRun: new(false)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	res, err := DeleteNotes(bg(), d, scope, nil, DeleteNotesInput{IDs: []string{a}, DryRun: new(false)})
+	asserts.NoErr(t, err)
 	if res.Notes[0].Status != deleted || res.Notes[0].Tx != nil {
 		t.Errorf("note = %+v", res.Notes[0])
 	}
@@ -467,10 +456,8 @@ func TestDeleteNotesBlobIdsInNumericOrder(t *testing.T) {
 	a := bRig.note("A", nil, nil)
 	bRig.block(a, "ten")
 	bRig.block(a, "nine")
-	res, err := DeleteNotes(bg, bRig.fx, scope, nil, DeleteNotesInput{IDs: []string{a}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	res, err := DeleteNotes(bg(), bRig.fx, scope, nil, DeleteNotesInput{IDs: []string{a}})
+	asserts.NoErr(t, err)
 	bEq(t, "blobs", res.Notes[0].Blobs, []string{"9", "10"})
 }
 
@@ -551,24 +538,21 @@ func TestDeleteNotesPlacements(t *testing.T) {
 	}})
 
 	want := []tree.OrphanedPlacement{{Slot: bPlaced.placement, Container: bPlaced.b, Origin: bPlaced.origin}}
-	dry, err := DeleteNotes(bg, bRig.fx, scope, bRig.tags, DeleteNotesInput{IDs: []string{bPlaced.a}, Placements: orphan})
-	if err != nil {
-		t.Fatal(err)
-	}
+	input := DeleteNotesInput{IDs: []string{bPlaced.a}, Placements: orphan}
+	dry, err := DeleteNotes(bg(), bRig.fx, scope, bRig.tags, input)
+	asserts.NoErr(t, err)
 	bEq(t, "dry orphaned", dry.Notes[0].Orphaned, want)
 
 	res, err := DeleteNotes(
-		bg,
+		bg(),
 		bRig.fx,
 		scope,
 		bRig.tags,
 		DeleteNotesInput{IDs: []string{bPlaced.a}, DryRun: new(false), Placements: orphan},
 	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	bEq(t, "real orphaned", res.Notes[0].Orphaned, want)
-	edges, _ := bRig.fx.PlacedEdges(bg, bPlaced.placement)
+	edges, _ := bRig.fx.PlacedEdges(bg(), bPlaced.placement)
 	if !slices.ContainsFunc(edges, func(e chaosdial.PlacedEdge) bool {
 		return e.Predicate == tree.PredRef &&
 			e.Value == bPlaced.origin
@@ -597,7 +581,7 @@ func TestDeleteNotesPlacementsInsideTheCallAreNotOrphans(t *testing.T) {
 
 func TestDeleteNotesFaultsAtEveryDialCall(t *testing.T) {
 	t.Parallel()
-	var value bRich
+	var value bRichNote
 	var tags TagStore
 	build := func() *chaosdial.Fixture {
 		r := newBRig(t)
@@ -610,7 +594,7 @@ func TestDeleteNotesFaultsAtEveryDialCall(t *testing.T) {
 	for _, dry := range []bool{true, false} {
 		sweepFaults(t, build, func(d *faultDial) error {
 			_, err := DeleteNotes(
-				bg,
+				bg(),
 				d,
 				scope,
 				tags,
@@ -629,7 +613,7 @@ func TestDeleteNotesFaultsInTheTagMirror(t *testing.T) {
 			r := newBRig(t)
 			x := r.rich(false)
 			ft := &faultTags{TagStore: r.tags, failAt: key}
-			_, err := DeleteNotes(bg, r.fx, scope, ft, DeleteNotesInput{IDs: []string{x.a}, DryRun: new(dry)})
+			_, err := DeleteNotes(bg(), r.fx, scope, ft, DeleteNotesInput{IDs: []string{x.a}, DryRun: new(dry)})
 			if ft.calls < key {
 				break
 			}
@@ -644,10 +628,8 @@ func TestDeleteNotesPurgeNeverWidensTheTypes(t *testing.T) {
 	t.Parallel()
 	bRig := newBRig(t)
 	gov := testGovernance
-	g, err := CreateNote(bg, bRig.fx, scope, CreateNoteInput{Title: "Rule", Type: &gov}, bRig.tags, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	g, err := CreateNote(bg(), bRig.fx, scope, CreateNoteInput{Title: "Rule", Type: &gov}, bRig.tags, nil)
+	asserts.NoErr(t, err)
 	_, err = bPurge(bRig, g.NodeID)
 	bEq(t, "purge", bRefusals(t, err).Refused[0].Detail, g.NodeID+" carries no hasType=Note edge")
 }

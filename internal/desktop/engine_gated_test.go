@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/blobs"
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/pgdb"
@@ -29,18 +31,14 @@ const (
 
 func withDatabase(t *testing.T, admin, name string) string {
 	t.Helper()
-	conn, closeConn, err := Boot{}.connect(bg, admin)
-	if err != nil {
-		t.Fatal(err)
-	}
+	conn, closeConn, err := Boot{}.connect(bg(), admin)
+	asserts.NoErr(t, err)
 	defer closeConn()
-	if _, err := conn.Exec(bg, "CREATE DATABASE "+name); err != nil {
+	if _, err := conn.Exec(bg(), "CREATE DATABASE "+name); err != nil {
 		t.Fatal(err)
 	}
 	u, err := url.Parse(admin)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	u.Path = "/" + name
 	return u.String()
 }
@@ -65,10 +63,8 @@ func engineFacet(t *testing.T) (*tree.Facet, *LocalDial, pgdb.DB) {
 	}
 	calliopeURL := withDatabase(t, admin, "calliope_t"+suffix())
 	chaosURL := withDatabase(t, admin, "chaos_t"+suffix())
-	port, err := freePort()
-	if err != nil {
-		t.Fatal(err)
-	}
+	port, err := Boot{}.freePort()
+	asserts.NoErr(t, err)
 	store := exec.Command(chaosBin)
 	store.Env = append(os.Environ(),
 		"CHAOS_BIGINT_DATABASE_URL="+chaosURL,
@@ -80,20 +76,18 @@ func engineFacet(t *testing.T) (*tree.Facet, *LocalDial, pgdb.DB) {
 	}
 	t.Cleanup(func() { _ = store.Process.Kill(); _ = store.Wait() })
 	base := "http://127.0.0.1:" + strconv.Itoa(port)
-	if err := (Boot{Attempts: 120, Interval: 500 * time.Millisecond}).await(bg, "chaosstore", probeChaos(base)); err != nil {
+	if err := (Boot{Attempts: 120, Interval: 500 * time.Millisecond}).await(bg(), "chaosstore", probeChaos(base)); err != nil {
 		t.Fatal(err)
 	}
-	pool, err := pgdb.Open(bg, calliopeURL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	pool, err := pgdb.Open(bg(), calliopeURL, nil)
+	asserts.NoErr(t, err)
 	t.Cleanup(pool.Close)
 	prose := blobs.NewStore(pool)
-	if err := prose.EnsureSchema(bg); err != nil {
+	if err := prose.EnsureSchema(bg()); err != nil {
 		t.Fatal(err)
 	}
 	dial := NewLocalDial(base)
-	if err := dial.RegisterGraph(bg, "notes"); err != nil {
+	if err := dial.RegisterGraph(bg(), "notes"); err != nil {
 		t.Fatal(err)
 	}
 	return &tree.Facet{Blobs: prose, Dial: dial}, dial, pool
@@ -101,36 +95,32 @@ func engineFacet(t *testing.T) (*tree.Facet, *LocalDial, pgdb.DB) {
 
 func TestTheLocalEngineWritesReadsAndServesAsOfHistoryEndToEnd(t *testing.T) {
 	facet, dial, _ := engineFacet(t)
-	res, err := dial.Admit(bg, []chaosdial.Op{chaosdial.OpCreate("Note", "local doc")}, "notes", nil)
+	res, err := dial.Admit(bg(), []chaosdial.Op{chaosdial.OpCreate("Note", "local doc")}, "notes", nil)
 	if err != nil || len(res.Minted) != 1 {
 		t.Fatalf("admit = %+v, %v", res, err)
 	}
 	doc := res.Minted[0]
-	if _, err := tree.WriteContainer(bg, facet, doc, []tree.Op{
+	if _, err := tree.WriteContainer(bg(), facet, doc, []tree.Op{
 		{Kind: tree.KindAdd, Text: "the desktop's first block", Position: "a0"},
 		{Kind: tree.KindAdd, Text: "and its second", Position: "a1"},
 	}, "notes"); err != nil {
 		t.Fatal(err)
 	}
-	head, err := tree.ReadContainer(bg, facet, doc, tree.ReadOpts{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	head, err := tree.ReadContainer(bg(), facet, doc, tree.ReadOpts{})
+	asserts.NoErr(t, err)
 	wantTexts(t, tree.SectionsOf(head.Blocks), "the desktop's first block", "and its second")
 
-	history, err := tree.ContainerHistory(bg, facet, doc)
+	history, err := tree.ContainerHistory(bg(), facet, doc)
 	if err != nil || len(history) == 0 {
 		t.Fatalf("history = %+v, %v", history, err)
 	}
 	v1 := history[len(history)-1].Tx
 	slot := head.Blocks[0]
-	if _, err := tree.WriteContainer(bg, facet, doc, []tree.Op{{Kind: tree.KindUpdate, Slot: slot.Slot, OldBlobID: *slot.BlobID, Text: "v2"}}, "notes"); err != nil {
+	if _, err := tree.WriteContainer(bg(), facet, doc, []tree.Op{{Kind: tree.KindUpdate, Slot: slot.Slot, OldBlobID: *slot.BlobID, Text: "v2"}}, "notes"); err != nil {
 		t.Fatal(err)
 	}
-	then, err := tree.ReadContainer(bg, facet, doc, tree.ReadOpts{AsOfTx: &v1})
-	if err != nil {
-		t.Fatal(err)
-	}
+	then, err := tree.ReadContainer(bg(), facet, doc, tree.ReadOpts{AsOfTx: &v1})
+	asserts.NoErr(t, err)
 	if got := textsOf(tree.SectionsOf(then.Blocks)); len(got) != 2 || got[0] != "the desktop's first block" {
 		t.Fatalf("as of %d = %q", v1, got)
 	}
@@ -139,14 +129,10 @@ func TestTheLocalEngineWritesReadsAndServesAsOfHistoryEndToEnd(t *testing.T) {
 func TestTheLocalEngineDedupesProseAcrossContainers(t *testing.T) {
 	facet, dial, _ := engineFacet(t)
 	write := func(label string) tree.WriteResult {
-		res, err := dial.Admit(bg, []chaosdial.Op{chaosdial.OpCreate("Note", label)}, "notes", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out, err := tree.WriteContainer(bg, facet, res.Minted[0], []tree.Op{{Kind: tree.KindAdd, Text: "shared paragraph", Position: "a0"}}, "notes")
-		if err != nil {
-			t.Fatal(err)
-		}
+		res, err := dial.Admit(bg(), []chaosdial.Op{chaosdial.OpCreate("Note", label)}, "notes", nil)
+		asserts.NoErr(t, err)
+		out, err := tree.WriteContainer(bg(), facet, res.Minted[0], []tree.Op{{Kind: tree.KindAdd, Text: "shared paragraph", Position: "a0"}}, "notes")
+		asserts.NoErr(t, err)
 		return out
 	}
 	if a, b := write("dedupe a"), write("dedupe b"); a.BlobIDs[0] != b.BlobIDs[0] {
@@ -161,10 +147,8 @@ func TestLocalSearchRanksPostgresFullTextHitsAndResolvesMentions(t *testing.T) {
 	r.save(t, "Ideas/trees.md", "A tree of slots orders blocks; see [[blobs]] for the store.")
 	r.save(t, "Journal/monday.md", "Nothing about storage here, only breakfast.")
 
-	res, err := r.store.Search(bg, "blob store", "", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res, err := r.store.Search(bg(), "blob store", "", 0)
+	asserts.NoErr(t, err)
 	if len(res.ArmsQueried) != 1 || string(res.ArmsQueried[0]) != "fts" || len(res.ArmsDark) != 1 || string(res.ArmsDark[0]) != "semantic" {
 		t.Fatalf("arms = %v dark %v", res.ArmsQueried, res.ArmsDark)
 	}
@@ -176,24 +160,24 @@ func TestLocalSearchRanksPostgresFullTextHitsAndResolvesMentions(t *testing.T) {
 			t.Fatal("an unrelated note ranked")
 		}
 	}
-	scoped, err := r.store.Search(bg, "storage OR store", "Journal/", 0)
+	scoped, err := r.store.Search(bg(), "storage OR store", "Journal/", 0)
 	if err != nil || len(scoped.Hits) != 1 || scoped.Hits[0].ID != "Journal/monday.md" {
 		t.Fatalf("scoped = %+v, %v", scoped, err)
 	}
-	mentions, err := r.store.Mentions(bg, "Ideas/blobs.md")
+	mentions, err := r.store.Mentions(bg(), "Ideas/blobs.md")
 	if err != nil || len(mentions.Linked) != 1 || mentions.Linked[0].ID != "Ideas/trees.md" {
 		t.Fatalf("mentions = %+v, %v", mentions, err)
 	}
 	r.write(t, "Journal/monday.md", "surprise: a rogue blob appears")
 	r.body(t, "Journal/monday.md")
-	if rogue, _ := r.store.Search(bg, "rogue blob", "", 0); len(rogue.Hits) == 0 {
+	if rogue, _ := r.store.Search(bg(), "rogue blob", "", 0); len(rogue.Hits) == 0 {
 		t.Fatal("an external edit did not re-index")
 	}
 	if err := os.Remove(r.path("Journal/monday.md")); err != nil {
 		t.Fatal(err)
 	}
 	r.body(t, "Journal/monday.md")
-	if gone, _ := r.store.Search(bg, "rogue blob", "", 0); len(gone.Hits) != 0 {
+	if gone, _ := r.store.Search(bg(), "rogue blob", "", 0); len(gone.Hits) != 0 {
 		t.Fatal("a deleted note stayed in the index")
 	}
 }
@@ -205,7 +189,7 @@ func TestTheSidecarBootsTheBundledEngineAndServesBodies(t *testing.T) {
 	}
 	root := t.TempDir()
 	stdout, stderr := &syncBuffer{}, &syncBuffer{}
-	ctx, cancel := context.WithCancel(bg)
+	ctx, cancel := context.WithCancel(bg())
 	exited := make(chan int, 1)
 	go func() {
 		exited <- Run(ctx, Config{Args: []string{"--root", root}, Stdout: stdout, Stderr: stderr})

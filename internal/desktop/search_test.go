@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -226,9 +228,7 @@ func TestADeletedNoteLeavesTheIndex(t *testing.T) {
 	rig := indexed(t, pool)
 	rig.save(t, testAMd, "one")
 	err := removeFile(rig, testAMd)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	rig.body(t, testAMd)
 	if n := len(pool.statements("DELETE FROM local_search")); n != 1 {
 		t.Fatalf("unindexed %d times", n)
@@ -237,26 +237,22 @@ func TestADeletedNoteLeavesTheIndex(t *testing.T) {
 	second := indexed(t, failing)
 	second.save(t, testAMd, "one")
 	err = removeFile(second, testAMd)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	second.body(t, testAMd)
 }
 
 func TestSearchWithNoIndexNamesBothArmsDark(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t, quiet())
-	got, err := rig.store.Search(bg, "anything", "", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got, err := rig.store.Search(bg(), "anything", "", 0)
+	asserts.NoErr(t, err)
 	if len(got.Hits) != 0 || got.Hits == nil || got.ArmsQueried == nil || len(got.ArmsQueried) != 0 {
 		t.Fatalf("answer = %+v", got)
 	}
 	if !reflect.DeepEqual(got.ArmsDark, []search.SearchArm{search.ArmFTS, search.ArmSemantic}) {
 		t.Fatalf("dark = %v", got.ArmsDark)
 	}
-	_, err = rig.store.Search(bg, "  ", "", 0)
+	_, err = rig.store.Search(bg(), "  ", "", 0)
 	wantRefusal(t, err, CodeBadRequest, "empty query")
 }
 
@@ -267,10 +263,8 @@ func TestSearchAnswersRankedHitsWithTheSemanticArmDark(t *testing.T) {
 		{testIdeasTreesMd, 0.4, strings.Repeat("x", 300)},
 	}}}
 	rig := indexed(t, pool)
-	got, err := rig.store.Search(bg, " blob store ", "Ideas/", 500)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got, err := rig.store.Search(bg(), " blob store ", "Ideas/", 500)
+	asserts.NoErr(t, err)
 	want := []search.SearchHit{
 		{ID: testIdeasBlobsMd, Snippet: "the <b>blob</b> store", Score: 0.9, Arms: []search.SearchArm{search.ArmFTS}},
 		{ID: testIdeasTreesMd, Snippet: clip(strings.Repeat("x", 300)), Score: 0.4, Arms: []search.SearchArm{search.ArmFTS}},
@@ -286,10 +280,8 @@ func TestSearchAnswersRankedHitsWithTheSemanticArmDark(t *testing.T) {
 	if len(query) != 1 || !reflect.DeepEqual(query[0].args, []any{"blob store", "Ideas/", 128}) {
 		t.Fatalf("query = %+v", query)
 	}
-	_, err = rig.store.Search(bg, "x", "", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err = rig.store.Search(bg(), "x", "", 0)
+	asserts.NoErr(t, err)
 	last := pool.statements(testTSRank)[1]
 	if !reflect.DeepEqual(last.args, []any{"x", nil, defaultK}) {
 		t.Fatalf("defaults = %+v", last.args)
@@ -303,7 +295,7 @@ func TestASearchThatFailsNamesTheFullTextArmDark(t *testing.T) {
 		{"CREATE TABLE": errDown},
 	} {
 		r := indexed(t, &fakePool{fail: fail})
-		got, err := r.store.Search(bg, "q", "", 0)
+		got, err := r.store.Search(bg(), "q", "", 0)
 		if err != nil || len(got.Hits) != 0 ||
 			!reflect.DeepEqual(got.ArmsDark, []search.SearchArm{search.ArmFTS, search.ArmSemantic}) {
 			t.Fatalf("answer = %+v, %v", got, err)
@@ -331,10 +323,8 @@ func TestMentionsSplitsLinkedFromTextMatches(t *testing.T) {
 		},
 	}}
 	r := indexed(t, pool)
-	got, err := r.store.Mentions(bg, testIdeasBlobsMd)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got, err := r.store.Mentions(bg(), testIdeasBlobsMd)
+	asserts.NoErr(t, err)
 	if !reflect.DeepEqual(
 		got.Linked,
 		[]search.Mention{{ID: testIdeasTreesMd, Snippet: "A tree of slots; see [[blobs]]."}},
@@ -359,7 +349,7 @@ func TestMentionsOfAStoreWithoutAnIndexOrWithAFailingOneAreEmpty(t *testing.T) {
 		newRig(t, quiet()),
 		indexed(t, &fakePool{fail: map[string]error{testFromLocalLinks: errDown}}),
 	} {
-		got, err := store.store.Mentions(bg, testAMd)
+		got, err := store.store.Mentions(bg(), testAMd)
 		if err != nil || got.Linked == nil || got.Unlinked == nil || len(got.Linked)+len(got.Unlinked) != 0 {
 			t.Fatalf("mentions = %+v, %v", got, err)
 		}
@@ -372,7 +362,7 @@ func TestMentionsKeepsTheLinkedWhenTheTextSearchFails(t *testing.T) {
 		fail: map[string]error{testTSRank: errDown},
 		rows: map[string][][]any{testFromLocalLinks: {{"b.md", "[[a]]"}}},
 	}
-	got, err := indexed(t, pool).store.Mentions(bg, testAMd)
+	got, err := indexed(t, pool).store.Mentions(bg(), testAMd)
 	if err != nil || len(got.Linked) != 1 || len(got.Unlinked) != 0 {
 		t.Fatalf("mentions = %+v, %v", got, err)
 	}
@@ -381,7 +371,7 @@ func TestMentionsKeepsTheLinkedWhenTheTextSearchFails(t *testing.T) {
 func TestLinkedMentionsOfAnIndexWithNoRowsAreAnEmptyList(t *testing.T) {
 	t.Parallel()
 	r := indexed(t, &fakePool{})
-	got, err := r.store.linkedMentions(bg, testAMd, "a")
+	got, err := r.store.linkedMentions(bg(), testAMd, "a")
 	if err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("linked = %v, %v", got, err)
 	}
@@ -391,7 +381,7 @@ func TestLinkedMentionsReportAFailedScanOrCursor(t *testing.T) {
 	t.Parallel()
 	for _, rows := range []*fakeRows{{scanErr: errScan}, {endErr: errEnd}} {
 		r := indexed(t, &rowPool{fakePool: &fakePool{}, rows: rows, row: []any{testAMd, "s"}})
-		_, err := r.store.linkedMentions(bg, testAMd, "a")
+		_, err := r.store.linkedMentions(bg(), testAMd, "a")
 		if err == nil {
 			t.Fatal("a failed cursor answered linked mentions")
 		}
@@ -403,7 +393,7 @@ func ftsOf(t *testing.T, pool *fakePool, rows *fakeRows) ([]search.SearchHit, er
 	t.Helper()
 	r := indexed(t, &rowPool{fakePool: pool, rows: rows, row: []any{testAMd, 1.0, "s"}})
 
-	return r.store.ftsHits(bg, "q", "", 10)
+	return r.store.ftsHits(bg(), "q", "", 10)
 }
 
 // rowPool answers every Query with one cursor.

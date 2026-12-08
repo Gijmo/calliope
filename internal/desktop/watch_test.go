@@ -5,6 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
+	"github.com/fsnotify/fsnotify"
 )
 
 const settle = 20 * time.Millisecond
@@ -32,12 +36,13 @@ func eventually(t *testing.T, what string, ok func() bool) {
 }
 
 func (r *rig) holds(text string) bool {
-	_, found, _ := r.blobs.FindByContent(bg, text)
+	_, found, _ := r.blobs.FindByContent(bg(), text)
 
 	return found
 }
 
 func TestAnExternalEditIsIngestedWhenItSettles(t *testing.T) {
+	t.Parallel()
 	r := watched(t)
 	r.write(t, testNoteMd, "first draft")
 	r.write(t, testNoteMd, "second draft")
@@ -48,12 +53,14 @@ func TestAnExternalEditIsIngestedWhenItSettles(t *testing.T) {
 }
 
 func TestAFileInANewDirectoryIsIngested(t *testing.T) {
+	t.Parallel()
 	r := watched(t)
 	r.write(t, "deep/er/note.md", "in a new place")
 	eventually(t, "the nested file", func() bool { return r.holds("in a new place") })
 }
 
 func TestTheStoresOwnWriteComingBackAsAnEventIsSkipped(t *testing.T) {
+	t.Parallel()
 	r := watched(t)
 	r.save(t, testNoteMd, "mine")
 	reads := r.dial.count()
@@ -64,6 +71,7 @@ func TestTheStoresOwnWriteComingBackAsAnEventIsSkipped(t *testing.T) {
 }
 
 func TestHiddenAndNonMarkdownPathsAreNotIngested(t *testing.T) {
+	t.Parallel()
 	rig := watched(t)
 	rig.write(t, ".hidden/note.md", "hidden body")
 	rig.write(t, "plain.txt", "text body")
@@ -76,6 +84,7 @@ func TestHiddenAndNonMarkdownPathsAreNotIngested(t *testing.T) {
 }
 
 func TestAChangeAfterCloseIsNotIngested(t *testing.T) {
+	t.Parallel()
 	rig := watched(t)
 	rig.store.Close()
 	rig.write(t, "late.md", "too late")
@@ -88,6 +97,7 @@ func TestAChangeAfterCloseIsNotIngested(t *testing.T) {
 }
 
 func TestAStoreWithoutAWatcherNeverIngestsOnItsOwn(t *testing.T) {
+	t.Parallel()
 	rig := newRig(t, Options{NoWatch: true, Debounce: settle})
 	if rig.store.watcher != nil {
 		t.Fatal("a watcher was started")
@@ -101,23 +111,20 @@ func TestAStoreWithoutAWatcherNeverIngestsOnItsOwn(t *testing.T) {
 
 func TestAWatchThatCannotStartLeavesTheStoreUnwatched(t *testing.T) {
 	t.Parallel()
-	if w := startWatch(filepath.Join(t.TempDir(), "missing"), func(string) {}); w != nil {
+	if w := startWatch(filepath.Join(t.TempDir(), "missing"), fsnotify.NewWatcher, func(string) {}); w != nil {
 		t.Fatal("a watcher started over a missing directory")
 	}
 }
 
 func TestANewDirectoryFilesAreReportedAndHiddenOnesSkipped(t *testing.T) {
+	t.Parallel()
 	rig := watched(t)
 	dir := filepath.Join(rig.root, "fresh")
 	for _, f := range []string{"fresh/a.md", "fresh/.hid/b.md", "fresh/.dot.md", "fresh/c.txt"} {
 		err := os.MkdirAll(filepath.Dir(filepath.Join(rig.root, f)), 0o755)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 		err = os.WriteFile(filepath.Join(rig.root, f), []byte("x"), 0o644)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 	}
 	var seen []string
 	addTree(rig.store.watcher, rig.root, dir, func(rel string) { seen = append(seen, rel) })
@@ -131,11 +138,9 @@ func TestIngestChangedOfAVanishedFileEmptiesItsContainer(t *testing.T) {
 	rig := newRig(t, Options{NoWatch: true})
 	rig.save(t, testNoteMd, "going")
 	err := os.Remove(rig.path(testNoteMd))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	rig.store.ingestChanged(testNoteMd)
-	if got, _ := rig.store.HasBody(bg, []string{testNoteMd}); got[testNoteMd] != 0 {
+	if got, _ := rig.store.HasBody(bg(), []string{testNoteMd}); got[testNoteMd] != 0 {
 		t.Fatalf("blocks = %v", got)
 	}
 	rig.store.Close()

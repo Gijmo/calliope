@@ -39,10 +39,8 @@ func TestDirectCapturePostsOneCaptureAndNeverTouchesThemis(t *testing.T) {
 	d, chaos, themis := captureDial(t, okCapture(map[string]any{
 		"tx": 9, results2: []any{map[string]any{"op": createnode, "id": node}},
 	}))
-	out, err := d.Admit(bg, []Op{OpCreate(testNote, "n")}, scope, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	out, err := d.Admit(bg(), []Op{OpCreate(testNote, "n")}, scope, nil)
+	asserts.NoErr(t, err)
 	if len(chaos.calls) != 1 || len(themis.calls) != 0 {
 		t.Fatalf("chaos %d calls, themis %d", len(chaos.calls), len(themis.calls))
 	}
@@ -64,17 +62,13 @@ func TestDirectCaptureOnBehalfOf(t *testing.T) {
 	live, chaos, _ := captureDial(t, okCapture(map[string]any{"tx": 9, results2: []any{}}))
 	rob := "spiffe://notusmi.com/human/robfischer1"
 	ctx := WithAuthor(
-		bg,
+		bg(),
 		Author{AuthoredBy: testHumanRobfischer1, Subject: rob, Via: testStarCharon, JTI: "j", Verb: testWriteContainer},
 	)
 	_, err := live.Admit(ctx, []Op{OpCreate(testNote, "n")}, scope, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = live.Admit(bg, []Op{OpCreate(testNote, "n")}, scope, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
+	_, err = live.Admit(bg(), []Op{OpCreate(testNote, "n")}, scope, nil)
+	asserts.NoErr(t, err)
 	if chaos.calls[0].args["on_behalf_of"] != rob {
 		t.Errorf("verified author: %v", chaos.calls[0].args)
 	}
@@ -82,10 +76,8 @@ func TestDirectCaptureOnBehalfOf(t *testing.T) {
 		t.Errorf("no author, yet on_behalf_of rode: %v", chaos.calls[1].args)
 	}
 	session := "spiffe://notusmi.com/session/0b5c8f0e-1111-4222-8333-444455556666"
-	_, err = live.Admit(WithCallerSubject(bg, session), []Op{OpCreate(testNote, "n")}, scope, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err = live.Admit(WithCallerSubject(bg(), session), []Op{OpCreate(testNote, "n")}, scope, nil)
+	asserts.NoErr(t, err)
 	if chaos.calls[2].args["on_behalf_of"] != session {
 		t.Errorf("verified session: %v", chaos.calls[2].args)
 	}
@@ -94,7 +86,7 @@ func TestDirectCaptureOnBehalfOf(t *testing.T) {
 func TestDirectCaptureScopeIsRequired(t *testing.T) {
 	t.Parallel()
 	d, chaos, _ := captureDial(t, okCapture(map[string]any{}))
-	_, err := d.Admit(bg, []Op{OpCreate(testNote, "n")}, "", nil)
+	_, err := d.Admit(bg(), []Op{OpCreate(testNote, "n")}, "", nil)
 	if CodeOf(err) != CodeBadResult || !strings.Contains(err.Error(), scope2) {
 		t.Errorf("err = %v", err)
 	}
@@ -111,10 +103,8 @@ func TestDirectCaptureExpectRidesOnlyWhenNonEmptyVerbatim(t *testing.T) {
 		{S: hex64("a"), Predicate: testStatus, G: new(notes), Held: []Held{HeldLiteral("x")}},
 	}
 	for _, e := range [][]Expect{{}, nil, exp} {
-		_, err := live.Admit(bg, []Op{OpCreate(testNote, "n")}, scope, e)
-		if err != nil {
-			t.Fatal(err)
-		}
+		_, err := live.Admit(bg(), []Op{OpCreate(testNote, "n")}, scope, e)
+		asserts.NoErr(t, err)
 	}
 	for i := range 2 {
 		if _, has := chaos.calls[i].args["expect"]; has {
@@ -129,10 +119,8 @@ func TestDirectCaptureTwoIdenticalAdmitsAreTwoIdenticalCaptures(t *testing.T) {
 	d, chaos, _ := captureDial(t, okCapture(map[string]any{"tx": 1, results2: []any{}}))
 	ops := []Op{OpCreate(testNote, "n"), OpAdd("n", "title", Literal("t"))}
 	for range 2 {
-		_, err := d.Admit(bg, ops, scope, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		_, err := d.Admit(bg(), ops, scope, nil)
+		asserts.NoErr(t, err)
 	}
 	same(t, "second capture", chaos.calls[1].args, chaos.calls[0].args)
 }
@@ -140,7 +128,7 @@ func TestDirectCaptureTwoIdenticalAdmitsAreTwoIdenticalCaptures(t *testing.T) {
 func wireOps(t *testing.T, ops []Op, scopeName string) any {
 	t.Helper()
 	d, chaos, _ := captureDial(t, okCapture(map[string]any{"tx": 1, results2: []any{}}))
-	_, err := d.Admit(bg, ops, scopeName, nil)
+	_, err := d.Admit(bg(), ops, scopeName, nil)
 	if err != nil {
 		t.Fatalf("Admit: %v", err)
 	}
@@ -292,7 +280,7 @@ func TestDirectCaptureNaivePolicy(t *testing.T) {
 	)
 
 	d, chaos, _ := captureDial(t, okCapture(map[string]any{}))
-	_, err := d.Admit(bg, []Op{OpAdd(node, "w", TypedLiteral("2026-01-02T03:04:05", testInstant))}, "m", nil)
+	_, err := d.Admit(bg(), []Op{OpAdd(node, "w", TypedLiteral("2026-01-02T03:04:05", testInstant))}, "m", nil)
 	if CodeOf(err) != CodeBadResult || !strings.Contains(err.Error(), "direct capture:") || len(chaos.calls) != 0 {
 		t.Errorf("refuse (the default) refuses an offset-less instant: %v", err)
 	}
@@ -345,7 +333,7 @@ func TestDirectCaptureRefusesWhatThemisRefuses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			d, chaos, _ := captureDial(t, okCapture(map[string]any{}))
-			_, err := d.Admit(bg, []Op{op}, "m", nil)
+			_, err := d.Admit(bg(), []Op{op}, "m", nil)
 			var e *Error
 			if !errors.As(err, &e) || e.Code != CodeBadResult || !strings.HasPrefix(e.Msg, "direct capture: ") {
 				t.Errorf("err = %v", err)
@@ -373,7 +361,7 @@ func TestDirectCaptureDefiniteRefusalsAreViolations(t *testing.T) {
 	}
 	for _, client := range cases {
 		d, _, themis := captureDial(t, refusedWith(testCaptureRefused, client.detail))
-		out, err := d.Admit(bg, []Op{OpCreate(testNote, "n")}, scope, nil)
+		out, err := d.Admit(bg(), []Op{OpCreate(testNote, "n")}, scope, nil)
 		if err != nil {
 			t.Fatalf("%q: %v", client.detail, err)
 		}
@@ -394,7 +382,7 @@ func TestDirectCaptureOtherDefiniteCodes(t *testing.T) {
 		"policy_scope_refused": scope2, "write_permission_refused": scope2,
 	} {
 		d, _, _ := captureDial(t, refusedWith(code, "x"))
-		out, err := d.Admit(bg, []Op{OpCreate(testNote, "n")}, scope, nil)
+		out, err := d.Admit(bg(), []Op{OpCreate(testNote, "n")}, scope, nil)
 		if err != nil || out.Admitted || len(out.Violations) != 1 {
 			t.Fatalf("%s: %+v, %v", code, out, err)
 		}
@@ -416,7 +404,7 @@ func TestDirectCaptureInDoubtIsAnErrorNeverARefusal(t *testing.T) {
 	}
 	for _, c := range cases {
 		d, _, _ := captureDial(t, refusedWith(c[0], c[1]))
-		out, err := d.Admit(bg, []Op{OpCreate(testNote, "n")}, scope, nil)
+		out, err := d.Admit(bg(), []Op{OpCreate(testNote, "n")}, scope, nil)
 		if CodeOf(err) != CodeWireError || out.Admitted {
 			t.Errorf("%v: out = %+v, err = %v", c, out, err)
 		}
@@ -426,7 +414,8 @@ func TestDirectCaptureInDoubtIsAnErrorNeverARefusal(t *testing.T) {
 func TestDirectCaptureConflictIsThrownNotAViolation(t *testing.T) {
 	t.Parallel()
 	d, chaos, _ := captureDial(t, refusedWith("conflict", "slot held"))
-	_, err := d.Admit(bg, []Op{OpCreate(testNote, "n")}, scope, []Expect{{S: hex64("a"), Predicate: "p", Held: []Held{}}})
+	expect := []Expect{{S: hex64("a"), Predicate: "p", Held: []Held{}}}
+	_, err := d.Admit(bg(), []Op{OpCreate(testNote, "n")}, scope, expect)
 	wantErr(t, err, CodeConflict, "capture: conflict: slot held")
 	if len(chaos.calls) != 1 {
 		t.Errorf("calls = %d", len(chaos.calls))
@@ -437,7 +426,7 @@ func TestDirectCaptureTransportFailureIsReturnedAsItself(t *testing.T) {
 	t.Parallel()
 	boom := errConnectEconnrefused1000
 	d, _, _ := captureDial(t, func(string, map[string]any) (mcpclient.Reply, error) { return mcpclient.Reply{}, boom })
-	out, err := d.Admit(bg, []Op{OpCreate(testNote, "n")}, scope, nil)
+	out, err := d.Admit(bg(), []Op{OpCreate(testNote, "n")}, scope, nil)
 	if !errors.Is(err, boom) || out.Admitted {
 		t.Errorf("out = %+v, err = %v", out, err)
 	}
@@ -448,10 +437,8 @@ func TestDirectCaptureNoSuchSubjectKeepsItsText(t *testing.T) {
 	node := hex64("a")
 	text := "capture_refused: subject guard: no nodes row for s=" + node
 	d, _, _ := captureDial(t, refusedWith(testCaptureRefused, text))
-	out, err := d.Admit(bg, []Op{lit(node, "p", "x")}, scope, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	out, err := d.Admit(bg(), []Op{lit(node, "p", "x")}, scope, nil)
+	asserts.NoErr(t, err)
 	got := string(asJSONBytes(out.Violations))
 	if !strings.Contains(got, "no nodes row") || !strings.Contains(got, "s="+node) {
 		t.Errorf("violations = %s", got)
@@ -463,7 +450,7 @@ func TestDirectCaptureEmptyResultIsBadResult(t *testing.T) {
 	d, _, _ := captureDial(t, func(string, map[string]any) (mcpclient.Reply, error) {
 		return mcpclient.Reply{Texts: []string{""}}, nil
 	})
-	_, err := d.Admit(bg, []Op{OpCreate(testNote, "n")}, scope, nil)
+	_, err := d.Admit(bg(), []Op{OpCreate(testNote, "n")}, scope, nil)
 	wantErr(t, err, CodeBadResult, "capture: empty result")
 }
 
@@ -496,7 +483,7 @@ func TestDirectCaptureMinted(t *testing.T) {
 func TestDirectCaptureSuccessKeepsAdmitsShape(t *testing.T) {
 	t.Parallel()
 	d, _, _ := captureDial(t, okCapture(map[string]any{result2: map[string]any{"tx": 4, results2: []any{}}}))
-	out, err := d.Admit(bg, []Op{OpCreate(testNote, "n")}, scope, nil)
+	out, err := d.Admit(bg(), []Op{OpCreate(testNote, "n")}, scope, nil)
 	if err != nil || !out.Admitted || out.Tx == nil || *out.Tx != 4 || len(out.Violations) != 0 || len(out.Minted) != 0 {
 		t.Errorf("a {result} envelope: %+v, %v", out, err)
 	}

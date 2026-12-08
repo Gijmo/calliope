@@ -60,7 +60,7 @@ type Options struct {
 func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 	roster := opts.Roster
 	if len(roster) == 0 {
-		roster = chaosdial.Tenants
+		roster = chaosdial.Tenants()
 	}
 	report := Report{Complete: true, Reporters: []Reporter{}, Dangling: []string{}, Marked: []string{}, Reaped: []string{}}
 
@@ -72,9 +72,9 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 	held := map[string]struct{}{}
 	heldOrder := []string{}
 	for _, graph := range roster {
-		heldIDs, err := deps.Dial.HeldBlobs(ctx, chaosdial.TenantScope(graph, nil))
-		if err != nil {
-			report.Reporters = append(report.Reporters, Reporter{Graph: graph, Error: err.Error()})
+		heldIDs, heldErr := deps.Dial.HeldBlobs(ctx, chaosdial.TenantScope(graph, nil))
+		if heldErr != nil {
+			report.Reporters = append(report.Reporters, Reporter{Graph: graph, Error: heldErr.Error()})
 			report.Complete = false
 
 			continue

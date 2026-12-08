@@ -21,15 +21,15 @@ const (
 	TelemetryClientID = "calliope-telemetry"
 )
 
-// AglaiaRefusal is a refusal as this package builds it (the verbs put it on the
+// AglaiaRefusalError is a refusal as this package builds it (the verbs put it on the
 // wire).
-type AglaiaRefusal struct {
+type AglaiaRefusalError struct {
 	// Code is not_found, bad_args or backend_unavailable.
 	Code   string `json:"code"`
 	Detail string `json:"detail"`
 }
 
-func (r *AglaiaRefusal) Error() string { return r.Code + ": " + r.Detail }
+func (r *AglaiaRefusalError) Error() string { return r.Code + ": " + r.Detail }
 
 // TagSeed is the tag seed answer.
 type TagSeed struct {
@@ -37,10 +37,10 @@ type TagSeed struct {
 }
 
 // ReadTagSeed is the seed, or a not_found refusal when none is configured.
-func ReadTagSeed(getenv func(string) string) (TagSeed, *AglaiaRefusal) {
+func ReadTagSeed(getenv func(string) string) (TagSeed, *AglaiaRefusalError) {
 	seed := strings.TrimSpace(getenv(TagSeedEnv))
 	if seed == "" {
-		return TagSeed{}, &AglaiaRefusal{Code: "not_found", Detail: fmt.Sprintf(
+		return TagSeed{}, &AglaiaRefusalError{Code: "not_found", Detail: fmt.Sprintf(
 			"no tag seed configured (%s is unset)",
 			TagSeedEnv,
 		)}
@@ -107,17 +107,18 @@ type IngestAnswer struct {
 // send, so a contract refusal never depends on whether the broker is reachable
 // (the same bad batch must not answer drop one day and replay the next). events
 // is the raw events array.
-func IngestBatch(ctx context.Context, producer Producer, events json.RawMessage) (IngestAnswer, *AglaiaRefusal) {
+func IngestBatch(ctx context.Context, producer Producer, events json.RawMessage) (IngestAnswer, *AglaiaRefusalError) {
 	var batch []json.RawMessage
-	if err := json.Unmarshal(events, &batch); err != nil || len(batch) == 0 {
-		return IngestAnswer{}, &AglaiaRefusal{Code: badArgs, Detail: "expected a non-empty events array"}
+	err := json.Unmarshal(events, &batch)
+	if err != nil || len(batch) == 0 {
+		return IngestAnswer{}, &AglaiaRefusalError{Code: badArgs, Detail: "expected a non-empty events array"}
 	}
 	if len(batch) > MaxBatch {
-		return IngestAnswer{}, &AglaiaRefusal{Code: badArgs, Detail: fmt.Sprintf("batch exceeds %d events", MaxBatch)}
+		return IngestAnswer{}, &AglaiaRefusalError{Code: badArgs, Detail: fmt.Sprintf("batch exceeds %d events", MaxBatch)}
 	}
 	records, err := TelemetryRecords(batch)
 	if err != nil {
-		return IngestAnswer{}, &AglaiaRefusal{Code: badArgs, Detail: fmt.Sprintf(
+		return IngestAnswer{}, &AglaiaRefusalError{Code: badArgs, Detail: fmt.Sprintf(
 			"event breaks %s: %s",
 			TelemetryTopic,
 			strings.TrimPrefix(err.Error(), "kafkatopics: decode "+TelemetryTopic+": "),
@@ -125,7 +126,7 @@ func IngestBatch(ctx context.Context, producer Producer, events json.RawMessage)
 	}
 	err = producer.Produce(ctx, records...)
 	if err != nil {
-		return IngestAnswer{}, &AglaiaRefusal{
+		return IngestAnswer{}, &AglaiaRefusalError{
 			Code:   "backend_unavailable",
 			Detail: "broker unavailable, keep the batch and replay: " + err.Error(),
 		}

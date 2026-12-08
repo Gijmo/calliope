@@ -42,42 +42,38 @@ func serving(t *testing.T) (*rig, *httptest.Server) {
 	return reader, srv
 }
 
-type answer struct {
+type reply struct {
 	status int
 	header http.Header
 	body   map[string]any
 	raw    string
 }
 
-func call(t *testing.T, srv *httptest.Server, method, path string, headers map[string]string, body string) answer {
+func call(t *testing.T, srv *httptest.Server, method, path string, headers map[string]string, body string) reply {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), method, srv.URL+path, strings.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
 	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	defer func() { _ = resp.Body.Close() }()
 	raw, _ := io.ReadAll(resp.Body)
-	out := answer{status: resp.StatusCode, header: resp.Header, raw: string(raw)}
+	out := reply{status: resp.StatusCode, header: resp.Header, raw: string(raw)}
 	_ = json.Unmarshal(raw, &out.body)
 
 	return out
 }
 
-func ferry(t *testing.T, srv *httptest.Server, verb string, args any) answer {
+func ferry(t *testing.T, srv *httptest.Server, verb string, args any) reply {
 	t.Helper()
 	body, _ := json.Marshal(map[string]any{"verb": verb, "args": args})
 
 	return call(t, srv, http.MethodPost, "/body", map[string]string{"content-type": "application/json"}, string(body))
 }
 
-func sectionsOfAnswer(t *testing.T, a answer) []map[string]any {
+func sectionsOfAnswer(t *testing.T, a reply) []map[string]any {
 	t.Helper()
 	sections := asserts.As[[]any](t, a.body[sections2])
 	out := make([]map[string]any, 0, len(sections))
@@ -109,16 +105,16 @@ func TestWriteBodyLandsInTheEngineAndProjectsTheWorkingTree(t *testing.T) {
 		t,
 		srv,
 		"write_body",
-		map[string]any{nodeID: testNoteMd, sections2: []any{map[string]any{text2: "alpha\n\nbeta"}}},
+		map[string]any{nodeID: testNoteMd, sections2: []any{map[string]any{text2: alphaBeta}}},
 	); answer.status != 200 {
 		t.Fatalf("write = %d %s", answer.status, answer.raw)
 	}
-	if got := rig.read(t, testNoteMd); got != "alpha\n\nbeta" {
+	if got := rig.read(t); got != alphaBeta {
 		t.Fatalf("file = %q", got)
 	}
 	read := ferry(t, srv, readBody, map[string]any{nodeID: testNoteMd})
 	sections := sectionsOfAnswer(t, read)
-	if read.status != 200 || len(sections) != 1 || sections[0][text2] != "alpha\n\nbeta" || sections[0]["id"] == "" {
+	if read.status != 200 || len(sections) != 1 || sections[0][text2] != alphaBeta || sections[0]["id"] == "" {
 		t.Fatalf("read = %d %s", read.status, read.raw)
 	}
 }
@@ -150,7 +146,7 @@ func TestApplySectionOpsGoesLiveWithDurableSlotIdentity(t *testing.T) {
 		applySectionOps,
 		map[string]any{nodeID: testNoteMd, ops2: []any{map[string]any{"op": testUpdate, "section_id": id, text2: "ALPHA"}}},
 	)
-	if answer.status != 200 || rig.read(t, testNoteMd) != "ALPHA" {
+	if answer.status != 200 || rig.read(t) != "ALPHA" {
 		t.Fatalf("apply = %d %s", answer.status, answer.raw)
 	}
 }
@@ -353,7 +349,7 @@ func TestRequestsWaitForTheEngineInsteadOfFailingDuringBoot(t *testing.T) {
 	if health.body["engine"] != testBooting || health.body["engine_ports"] != nil || health.body["ok"] != true {
 		t.Fatalf("health = %s", health.raw)
 	}
-	done := make(chan answer, 1)
+	done := make(chan reply, 1)
 	go func() { done <- ferry(t, srv, readBody, map[string]any{nodeID: "x.md"}) }()
 	close(release)
 	if a := <-done; a.status != 200 {
@@ -387,7 +383,7 @@ func TestARequestThatGivesUpWhileWaitingIsDroppedQuietly(t *testing.T) {
 
 		return nil, ctx.Err()
 	}}
-	ctx, cancel := context.WithCancel(bg)
+	ctx, cancel := context.WithCancel(bg())
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/body", strings.NewReader(`{"verb":"read_body"}`))
 	rec := httptest.NewRecorder()
 	cancel()

@@ -133,9 +133,9 @@ func (s *PgTagStore) Distinct(ctx context.Context, exclude IDSet) ([]TagCount, e
 		if err != nil {
 			return nil, fmt.Errorf("notes: distinct tags: %w", err)
 		}
-		n, err := strconv.Atoi(count)
-		if err != nil {
-			return nil, fmt.Errorf("notes: distinct tags: count %q: %w", count, err)
+		n, countErr := strconv.Atoi(count)
+		if countErr != nil {
+			return nil, fmt.Errorf("notes: distinct tags: count %q: %w", count, countErr)
 		}
 		out = append(out, TagCount{Tag: tag, Count: n})
 	}

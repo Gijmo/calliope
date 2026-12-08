@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
 )
 
 // killEngineChild kills the stand-in postgres of the engine under root.
@@ -26,7 +28,5 @@ func killEngineChild(t *testing.T, root string) {
 		return err == nil && n > 0
 	})
 	err := syscall.Kill(pid, syscall.SIGKILL)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 }

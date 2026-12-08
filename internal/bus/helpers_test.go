@@ -13,14 +13,13 @@ import (
 	"time"
 )
 
-var bg = context.Background()
+func bg() context.Context { return context.Background() }
 
 var errBoom = errors.New("broker down")
 
-var (
-	nodeAB  = strings.Repeat("ab", 32)
-	fixedAt = time.Date(2026, 9, 5, 21, 0, 0, 0, time.UTC)
-)
+func nodeAB() string { return strings.Repeat("ab", 32) }
+
+func fixedAt() time.Time { return time.Date(2026, 9, 5, 21, 0, 0, 0, time.UTC) }
 
 // captureLog routes slog's default logger into the returned buffer until the
 // test ends.

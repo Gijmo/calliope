@@ -268,7 +268,8 @@ func asStr(v any) string {
 // numberText spells a JSON number the way a JavaScript String(n) does for the
 // values the wire carries: an integral value without a fraction or exponent.
 func numberText(text string) string {
-	if _, err := strconv.ParseInt(text, 10, 64); err == nil {
+	_, err := strconv.ParseInt(text, 10, 64)
+	if err == nil {
 		return text
 	}
 	f, err := strconv.ParseFloat(text, 64)

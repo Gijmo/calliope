@@ -108,7 +108,7 @@ func NewServer(version string, deps Deps) *mcp.Server {
 // add registers one verb: its advertised identity, its schemas and a handler
 // that holds every call to the schema before it runs.
 func (r *registry) add(name string, handle handler) {
-	def, ok := defs[name]
+	def, ok := defs()[name]
 	if !ok {
 		panic(fmt.Sprintf("verbs: %s has no definition", name))
 	}

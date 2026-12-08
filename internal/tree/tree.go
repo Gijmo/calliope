@@ -82,7 +82,9 @@ func BirthOps(container, slotLabel, position string, fourth Fourth, factOps ...c
 // HeldIn is the graphs a retraction pins to; "" is the batch's own scope.
 type HeldIn []string
 
-var ownScope = HeldIn{""}
+func ownScope() HeldIn {
+	return HeldIn{""}
+}
 
 // SlotHeld is where each of a slot's three tree facts is held: its membership
 // in the container, its position and its fourth fact.
@@ -90,7 +92,9 @@ type SlotHeld struct {
 	Member, Position, Fourth HeldIn
 }
 
-var slotOwnScope = SlotHeld{Member: ownScope, Position: ownScope, Fourth: ownScope}
+func slotOwnScope() SlotHeld {
+	return SlotHeld{Member: ownScope(), Position: ownScope(), Fourth: ownScope()}
+}
 
 func graphsHolding(edges []chaosdial.PlacedEdge, predicate, domain, value string) HeldIn {
 	var graphs HeldIn
@@ -100,7 +104,7 @@ func graphsHolding(edges []chaosdial.PlacedEdge, predicate, domain, value string
 		}
 	}
 	if len(graphs) == 0 {
-		return ownScope
+		return ownScope()
 	}
 
 	return graphs
@@ -117,7 +121,7 @@ func HeldGraphs(
 ) (SlotHeld, error) {
 	placed, ok := chaosdial.AsPlaced(dial)
 	if !ok {
-		return slotOwnScope, nil
+		return slotOwnScope(), nil
 	}
 	own, err := placed.PlacedEdges(ctx, slot)
 	if err != nil {
@@ -139,7 +143,7 @@ func HeldGraphs(
 func ContentHeldGraphs(ctx context.Context, dial chaosdial.Dial, slot, blobID string) (HeldIn, error) {
 	placed, ok := chaosdial.AsPlaced(dial)
 	if !ok {
-		return ownScope, nil
+		return ownScope(), nil
 	}
 	own, err := placed.PlacedEdges(ctx, slot)
 	if err != nil {

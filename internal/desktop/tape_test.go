@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
@@ -62,42 +64,32 @@ type tapeResponse struct {
 }
 
 // recordedHeaders is the allow-list of response headers a tape records.
-var recordedHeaders = []string{
-	"allow", "idempotent-replayed", "preference-applied",
-	"access-control-allow-origin", "access-control-allow-private-network", "vary",
+func recordedHeaders() []string {
+	return []string{
+		"allow", "idempotent-replayed", "preference-applied",
+		"access-control-allow-origin", "access-control-allow-private-network", "vary",
+	}
 }
 
 func TestTheSidecarTapeMeetsItsSchema(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join(tapeDir, "tape.schema.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	var doc map[string]any
 	err = json.Unmarshal(raw, &doc)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	delete(doc, "$id")
 	rewritten, _ := json.Marshal(doc)
 	var schema jsonschema.Schema
 	err = json.Unmarshal(rewritten, &schema)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	resolved, err := schema.Resolve(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	tape, err := os.ReadFile(filepath.Join(tapeDir, "sidecar.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	var instance any
 	err = json.Unmarshal(tape, &instance)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	err = resolved.Validate(instance)
 	if err != nil {
 		t.Fatalf("sidecar.json does not meet tape.schema.json: %v", err)
@@ -107,14 +99,10 @@ func TestTheSidecarTapeMeetsItsSchema(t *testing.T) {
 func loadSidecarTape(t *testing.T) tapeFile {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(tapeDir, "sidecar.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	var tape tapeFile
 	err = json.Unmarshal(raw, &tape)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	if tape.Door != "sidecar" || len(tape.Cases) != sidecarCases {
 		t.Fatalf("door %q with %d cases, want %d", tape.Door, len(tape.Cases), sidecarCases)
 	}
@@ -199,9 +187,7 @@ func send(t *testing.T, srv *httptest.Server, want tapeRequest) observed {
 		contentType = "application/json"
 	}
 	req, err := http.NewRequestWithContext(t.Context(), want.Method, target, body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
@@ -209,9 +195,7 @@ func send(t *testing.T, srv *httptest.Server, want tapeRequest) observed {
 		req.Header.Set(k, v)
 	}
 	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	defer func() { _ = resp.Body.Close() }()
 	raw, _ := io.ReadAll(resp.Body)
 
@@ -225,7 +209,7 @@ func send(t *testing.T, srv *httptest.Server, want tapeRequest) observed {
 		}
 	}
 	out := observed{status: resp.StatusCode, contentType: media, headers: map[string]string{}, body: string(raw)}
-	for _, name := range recordedHeaders {
+	for _, name := range recordedHeaders() {
 		if v := resp.Header.Get(name); v != "" {
 			out.headers[name] = v
 		}

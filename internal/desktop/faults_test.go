@@ -5,7 +5,10 @@ import (
 	"errors"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
 
 	"git.notusmi.com/rob/calliope/internal/blobs"
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
@@ -219,7 +222,7 @@ func scenarios() []scenario {
 		return idsOf(t, r, testNoteMd)
 	}
 	read := func(r *rig, _ []string) error {
-		_, err := r.store.ReadBody(bg, testNoteMd)
+		_, err := r.store.ReadBody(bg(), testNoteMd)
 
 		return err
 	}
@@ -253,15 +256,15 @@ func scenarios() []scenario {
 			return nil
 		}, read},
 		{"save", seeded, func(r *rig, _ []string) error {
-			return r.store.SaveBody(bg, testNoteMd, []tree.SectionInput{{Text: "a2"}, {Text: "b"}, {Text: "c"}})
+			return r.store.SaveBody(bg(), testNoteMd, []tree.SectionInput{{Text: "a2"}, {Text: "b"}, {Text: "c"}})
 		}},
 		{"edit a section", seeded, func(r *rig, ids []string) error {
-			_, err := r.store.EditSection(bg, testNoteMd, ids[0], "A")
+			_, err := r.store.EditSection(bg(), testNoteMd, ids[0], "A")
 
 			return err
 		}},
 		{"apply every op", seeded, func(r *rig, ids []string) error {
-			_, err := r.store.ApplySectionOps(bg, testNoteMd, []SectionOp{
+			_, err := r.store.ApplySectionOps(bg(), testNoteMd, []SectionOp{
 				{Op: OpUpdate, SectionID: ids[0], Text: "A", OrderKey: new("zz")},
 				{Op: OpDelete, SectionID: ids[1]},
 				{Op: OpAdd, Text: "x", OrderKey: new("zzz")},
@@ -271,7 +274,7 @@ func scenarios() []scenario {
 		}},
 		{testReorder, seeded, func(r *rig, ids []string) error {
 			_, err := r.store.ApplySectionOps(
-				bg,
+				bg(),
 				testNoteMd,
 				[]SectionOp{{Op: OpReorder, SectionID: ids[0], OrderKey: new("zz")}},
 			)
@@ -279,29 +282,27 @@ func scenarios() []scenario {
 			return err
 		}},
 		{"list revisions", seeded, func(r *rig, _ []string) error {
-			_, err := r.store.ReadRevisions(bg, testNoteMd, DefaultRevisionLimit)
+			_, err := r.store.ReadRevisions(bg(), testNoteMd, DefaultRevisionLimit)
 
 			return err
 		}},
 		{"read as of a revision", func(t *testing.T, reader *rig) []string {
 			t.Helper()
 			seeded(t, reader)
-			revs, err := reader.store.ReadRevisions(bg, testNoteMd, 1)
-			if err != nil {
-				t.Fatal(err)
-			}
+			revs, err := reader.store.ReadRevisions(bg(), testNoteMd, 1)
+			asserts.NoErr(t, err)
 			reader.store.mu.Lock()
 			delete(reader.store.containers, testNoteMd)
 			reader.store.mu.Unlock()
 
 			return []string{revs[0].Revision}
 		}, func(r *rig, ids []string) error {
-			_, err := r.store.ReadRevisionAt(bg, testNoteMd, ids[0])
+			_, err := r.store.ReadRevisionAt(bg(), testNoteMd, ids[0])
 
 			return err
 		}},
 		{"has body", seeded, func(r *rig, _ []string) error {
-			_, err := r.store.HasBody(bg, []string{testNoteMd, "other.md"})
+			_, err := r.store.HasBody(bg(), []string{testNoteMd, "other.md"})
 
 			return err
 		}},
@@ -312,7 +313,7 @@ func scenarios() []scenario {
 
 			return nil
 		}, func(r *rig, _ []string) error {
-			r.store.Scan(bg)
+			r.store.Scan(bg())
 
 			return nil
 		}},
@@ -334,7 +335,7 @@ func TestAnEngineFailureAtAnyCallSurfacesAndNeverCorruptsTheStore(t *testing.T) 
 				continue
 			}
 			faults.arm(0)
-			_, rerr := rig.store.ReadBody(bg, testNoteMd)
+			_, rerr := rig.store.ReadBody(bg(), testNoteMd)
 			if rerr != nil {
 				t.Fatalf("%s: after a fault at call %d the store cannot read: %v", scenario.name, faultAt, rerr)
 			}
@@ -352,7 +353,7 @@ func TestAnAdmitThatMintsNothingIsAStoreError(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, quiet())
 	r.store.facet.Dial = noMintDial{chaosdial.NewFixture()}
-	_, err := r.store.ReadBody(bg, testNoteMd)
+	_, err := r.store.ReadBody(bg(), testNoteMd)
 	wantRefusal(t, err, CodeStoreError, "could not mint a container: note.md")
 }
 
@@ -376,7 +377,7 @@ func TestARevisionWithNoAuthorIsAuthoredByHuman(t *testing.T) {
 	r := newRig(t, quiet())
 	r.save(t, testNoteMd, "x")
 	r.store.facet.Dial = blankAuthorDial{r.dial.Fixture}
-	revs, err := r.store.ReadRevisions(bg, testNoteMd, 5)
+	revs, err := r.store.ReadRevisions(bg(), testNoteMd, 5)
 	if err != nil || len(revs) == 0 || revs[0].AuthoredBy != "human" {
 		t.Fatalf("revisions = %+v, %v", revs, err)
 	}
@@ -392,37 +393,21 @@ func TestADanglingBlockHasNoBlobToName(t *testing.T) {
 func TestAnAddWithNoOrderKeyAppliesAtTheEmptyKey(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, quiet())
-	_, _ = r.store.ApplySectionOps(bg, testNoteMd, []SectionOp{{Op: OpAdd, Text: "x"}})
+	_, _ = r.store.ApplySectionOps(bg(), testNoteMd, []SectionOp{{Op: OpAdd, Text: "x"}})
 	if deref(nil) != "" {
 		t.Fatal("deref(nil) is not empty")
 	}
 }
 
 func TestAProjectionThatCannotBeWrittenIsAnError(t *testing.T) {
-	for name, swap := range map[string]func() func(){
-		"mkdir": func() func() {
-			old := mkdirAll
-			mkdirAll = func(string, os.FileMode) error { return errFault }
-
-			return func() { mkdirAll = old }
-		},
-		"write": func() func() {
-			old := writeFile
-			writeFile = func(string, []byte, os.FileMode) error { return errFault }
-
-			return func() { writeFile = old }
-		},
-		"rename": func() func() {
-			old := rename
-			rename = func(string, string) error { return errFault }
-
-			return func() { rename = old }
-		},
+	t.Parallel()
+	for name, files := range map[string]Files{
+		"mkdir":  {MkdirAll: func(string, os.FileMode) error { return errFault }},
+		"write":  {WriteFile: func(string, []byte, os.FileMode) error { return errFault }},
+		"rename": {Rename: func(string, string) error { return errFault }},
 	} {
-		restore := swap()
-		r := newRig(t, quiet())
-		err := r.store.SaveBody(bg, testNoteMd, []tree.SectionInput{{Text: "x"}})
-		restore()
+		r := newRig(t, Options{NoWatch: true, Files: files})
+		err := r.store.SaveBody(bg(), testNoteMd, []tree.SectionInput{{Text: "x"}})
 		if !errors.Is(err, errFault) {
 			t.Errorf("%s: err = %v", name, err)
 		}
@@ -449,27 +434,32 @@ func TestABodyThatCannotBeReadIsAnError(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, quiet())
 	err := os.Mkdir(r.path("dir.md"), 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = r.store.ReadBody(bg, "dir.md")
+	asserts.NoErr(t, err)
+	_, err = r.store.ReadBody(bg(), "dir.md")
 	if err == nil {
 		t.Fatal("a directory read as a body")
 	}
 }
 
 func TestAnEditOrAnApplyWhoseProjectionCannotBeWrittenIsAnError(t *testing.T) {
-	rig := newRig(t, quiet())
+	t.Parallel()
+	var failing atomic.Bool
+	write := func(path string, data []byte, mode os.FileMode) error {
+		if failing.Load() {
+			return errFault
+		}
+
+		return os.WriteFile(path, data, mode)
+	}
+	rig := newRig(t, Options{NoWatch: true, Files: Files{WriteFile: write}})
 	rig.save(t, testNoteMd, "a")
 	id := rig.body(t, testNoteMd)[0].ID
-	old := writeFile
-	writeFile = func(string, []byte, os.FileMode) error { return errFault }
-	defer func() { writeFile = old }()
-	_, err := rig.store.EditSection(bg, testNoteMd, id, "changed")
+	failing.Store(true)
+	_, err := rig.store.EditSection(bg(), testNoteMd, id, "changed")
 	if !errors.Is(err, errFault) {
 		t.Errorf("edit: err = %v", err)
 	}
-	_, err = rig.store.ApplySectionOps(bg, testNoteMd, []SectionOp{{Op: OpAdd, Text: "x", OrderKey: new("zz")}})
+	_, err = rig.store.ApplySectionOps(bg(), testNoteMd, []SectionOp{{Op: OpAdd, Text: "x", OrderKey: new("zz")}})
 	if !errors.Is(err, errFault) {
 		t.Errorf("apply: err = %v", err)
 	}

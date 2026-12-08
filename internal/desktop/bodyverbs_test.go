@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/tree"
 )
 
@@ -44,9 +46,7 @@ func TestDecodeSectionOpsKeepsWhatEachKindReads(t *testing.T) {
 		{Op: testDelete, SectionID: new("d")},
 		{Op: "bogus", SectionID: new("r"), OrderKey: new("z")},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	want := []SectionOp{
 		{Op: OpAdd, Text: "t", OrderKey: new("k")},
 		{Op: OpUpdate, SectionID: "s", Text: "u", OrderKey: new("m")},
@@ -62,16 +62,16 @@ func TestDecodeSectionOpsKeepsWhatEachKindReads(t *testing.T) {
 func TestTheBodyVerbsAnswerTheirWireShapes(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t, quiet())
-	written, err := WriteBody(bg, rig.store, testNoteMd, []tree.SectionInput{{Text: "a"}, {Text: "b"}})
+	written, err := WriteBody(bg(), rig.store, testNoteMd, []tree.SectionInput{{Text: "a"}, {Text: "b"}})
 	if err != nil || written != (WriteBodyResult{OK: true, Count: 2}) {
 		t.Fatalf("write = %+v, %v", written, err)
 	}
-	read, err := ReadBody(bg, rig.store, testNoteMd)
+	read, err := ReadBody(bg(), rig.store, testNoteMd)
 	if err != nil || len(read.Sections) != 2 {
 		t.Fatalf("read = %+v, %v", read, err)
 	}
 	applied, err := ApplySectionOps(
-		bg,
+		bg(),
 		rig.store,
 		testNoteMd,
 		[]WireSectionOp{{Op: testUpdate, SectionID: &read.Sections[0].ID, Text: new("A")}},
@@ -79,16 +79,16 @@ func TestTheBodyVerbsAnswerTheirWireShapes(t *testing.T) {
 	if err != nil || applied.Sections[0].Text != "A" {
 		t.Fatalf("apply = %+v, %v", applied, err)
 	}
-	revisions, err := ReadBodyRevisions(bg, rig.store, testNoteMd, nil)
+	revisions, err := ReadBodyRevisions(bg(), rig.store, testNoteMd, nil)
 	if err != nil || len(revisions.Revisions) == 0 {
 		t.Fatalf("revisions = %+v, %v", revisions, err)
 	}
 	one := 1
-	limited, err := ReadBodyRevisions(bg, rig.store, testNoteMd, &one)
+	limited, err := ReadBodyRevisions(bg(), rig.store, testNoteMd, &one)
 	if err != nil || len(limited.Revisions) != 1 {
 		t.Fatalf("limited = %+v, %v", limited, err)
 	}
-	at, err := ReadBodyAt(bg, rig.store, testNoteMd, testNonesuch)
+	at, err := ReadBodyAt(bg(), rig.store, testNoteMd, testNonesuch)
 	if err != nil || at.Revision != testNonesuch || at.Sections == nil || len(at.Sections) != 0 {
 		t.Fatalf("at = %+v, %v", at, err)
 	}
@@ -97,23 +97,23 @@ func TestTheBodyVerbsAnswerTheirWireShapes(t *testing.T) {
 func TestTheBodyVerbsPassARefusalThrough(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t, quiet())
-	_, err := ReadBody(bg, rig.store, "bad.png")
+	_, err := ReadBody(bg(), rig.store, "bad.png")
 	if err == nil {
 		t.Error("read_body of a non-markdown path answered")
 	}
-	_, err = WriteBody(bg, rig.store, "bad.png", nil)
+	_, err = WriteBody(bg(), rig.store, "bad.png", nil)
 	if err == nil {
 		t.Error("write_body of a non-markdown path answered")
 	}
-	_, err = ApplySectionOps(bg, rig.store, "bad.png", nil)
+	_, err = ApplySectionOps(bg(), rig.store, "bad.png", nil)
 	if err == nil {
 		t.Error("apply_section_ops of a non-markdown path answered")
 	}
-	_, err = ReadBodyRevisions(bg, rig.store, "bad.png", nil)
+	_, err = ReadBodyRevisions(bg(), rig.store, "bad.png", nil)
 	if err == nil {
 		t.Error("read_body_revisions of a non-markdown path answered")
 	}
-	_, err = ReadBodyAt(bg, rig.store, "bad.png", "1")
+	_, err = ReadBodyAt(bg(), rig.store, "bad.png", "1")
 	if err == nil {
 		t.Error("read_body_at of a non-markdown path answered")
 	}

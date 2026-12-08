@@ -21,29 +21,31 @@ const (
 
 // timePredicates are the predicates whose value is a time fact when it is a
 // date-time.
-var timePredicates = map[string]struct{}{
-	"mtime":                {},
-	"ctime":                {},
-	"dissolved_at":         {},
-	"extracted_at":         {},
-	"migrated_at":          {},
-	"last_active":          {},
-	"summary_generated_at": {},
-	"created":              {},
-	"updated":              {},
+func timePredicates() map[string]struct{} {
+	return map[string]struct{}{
+		"mtime":                {},
+		"ctime":                {},
+		"dissolved_at":         {},
+		"extracted_at":         {},
+		"migrated_at":          {},
+		"last_active":          {},
+		"summary_generated_at": {},
+		"created":              {},
+		"updated":              {},
+	}
 }
 
 // IsTimePredicate reports whether predicate names a time fact.
 func IsTimePredicate(predicate string) bool {
-	_, ok := timePredicates[predicate]
+	_, ok := timePredicates()[predicate]
 
 	return ok
 }
 
 // TimePredicates lists the time predicates in no particular order.
 func TimePredicates() []string {
-	out := make([]string, 0, len(timePredicates))
-	for p := range timePredicates {
+	out := make([]string, 0, len(timePredicates()))
+	for p := range timePredicates() {
 		out = append(out, p)
 	}
 
@@ -267,7 +269,8 @@ func AsDateTime(text string) (string, bool) {
 		offset = offset[:1] + held + ":" + minutes
 	}
 
-	return entries[1] + "-" + entries[2] + "-" + entries[3] + "T" + entries[4] + ":" + entries[5] + ":" + entries[6] + entries[7] + offset, true
+	return entries[1] + "-" + entries[2] + "-" + entries[3] + "T" +
+		entries[4] + ":" + entries[5] + ":" + entries[6] + entries[7] + offset, true
 }
 
 // IsDateTime reports whether text already is a date-time AsDateTime accepts,

@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
 )
 
 func TestOpConstructors(t *testing.T) {
@@ -42,9 +44,7 @@ func TestExpectJSON(t *testing.T) {
 		ExpectHeldBlob("s", testTreeContent, "17"),
 		{S: "s", Predicate: testStatus, G: &g, Held: []Held{HeldLiteral("x"), HeldNode("n")}},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	want := `[{"s":"s","predicate":"tree_content","held":[{"$blob":"17"}]},` +
 		`{"s":"s","predicate":"status","g":"notes","held":[{"literal":"x"},{"node":"n"}]}]`
 	if string(raw) != want {
@@ -94,9 +94,7 @@ func TestChaosRows(t *testing.T) {
 	decode := func(s string) any {
 		var val any
 		err := json.Unmarshal([]byte(s), &val)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 
 		return val
 	}
@@ -181,14 +179,10 @@ func TestRetractTargets(t *testing.T) {
 func TestShapeFromTexts(t *testing.T) {
 	t.Parallel()
 	one, err := ShapeFromTexts([]string{`["019ff961"]`})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	same(t, "one text", one, []any{"019ff961"})
 	many, err := ShapeFromTexts([]string{`{"a":1}`, `{"b":2}`})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	same(t, "several texts", asJSON(t, many), []any{map[string]any{"a": float64(1)}, map[string]any{"b": float64(2)}})
 	none, err := ShapeFromTexts(nil)
 	if err != nil || none != nil {

@@ -83,7 +83,9 @@ func (r *registry) retract(ctx context.Context, node string) {
 	}
 }
 
-var attributeKeys = []string{title2, "source_path", "mtime", "ctime", "schema_type", "isArchived"}
+func attributeKeys() []string {
+	return []string{title2, "source_path", "mtime", "ctime", "schema_type", "isArchived"}
+}
 
 // projectNote assembles the projection of node, or nil when its container holds
 // no prose.
@@ -118,7 +120,7 @@ func projectNote(ctx context.Context, facet *tree.Facet, node, authorKind string
 			tags[nodeEdge.Value] = struct{}{}
 		case nodeEdge.Predicate == "hasName":
 			name = nodeEdge.Value
-		case slices.Contains(attributeKeys, nodeEdge.Predicate):
+		case slices.Contains(attributeKeys(), nodeEdge.Predicate):
 			attrs[nodeEdge.Predicate] = nodeEdge.Value
 		}
 	}

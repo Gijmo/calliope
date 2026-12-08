@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
 )
 
 func silent(string) {}
@@ -11,10 +13,8 @@ func silent(string) {}
 func TestEnsureNotesRootMintsOnFirstEnsure(t *testing.T) {
 	t.Parallel()
 	fixture := NewFixture()
-	root, err := EnsureNotesRoot(bg, fixture, scope, silent)
-	if err != nil {
-		t.Fatal(err)
-	}
+	root, err := EnsureNotesRoot(bg(), fixture, scope, silent)
+	asserts.NoErr(t, err)
 	if !IsNodeToken(root) || len(fixture.Admits) != 2 {
 		t.Fatalf("root = %q, admits = %d", root, len(fixture.Admits))
 	}
@@ -29,9 +29,9 @@ func TestEnsureNotesRootMintsOnFirstEnsure(t *testing.T) {
 func TestEnsureNotesRootReturnsTheStandingRootWithoutAdmit(t *testing.T) {
 	t.Parallel()
 	f := NewFixture()
-	first, _ := EnsureNotesRoot(bg, f, scope, silent)
+	first, _ := EnsureNotesRoot(bg(), f, scope, silent)
 	before := len(f.Admits)
-	second, err := EnsureNotesRoot(bg, f, scope, silent)
+	second, err := EnsureNotesRoot(bg(), f, scope, silent)
 	if err != nil || second != first || len(f.Admits) != before {
 		t.Errorf("second ensure = %q, %v; admits %d -> %d", second, err, before, len(f.Admits))
 	}
@@ -42,7 +42,7 @@ func TestEnsureNotesRootHonoursASeededRoot(t *testing.T) {
 	f := NewFixture()
 	token := hex64("a")[:2] + hex64("b")[2:]
 	f.Seed(NoteRootKind, NoteRootLabel, token)
-	got, err := EnsureNotesRoot(bg, f, scope, silent)
+	got, err := EnsureNotesRoot(bg(), f, scope, silent)
 	if err != nil || got != token || len(f.Admits) != 0 {
 		t.Errorf("got %q, %v, admits %d", got, err, len(f.Admits))
 	}
@@ -52,7 +52,7 @@ func TestEnsureNotesRootRefusedMint(t *testing.T) {
 	t.Parallel()
 	f := NewFixture()
 	f.RefuseAll([]any{map[string]any{"rule": testNope}})
-	_, err := EnsureNotesRoot(bg, f, scope, silent)
+	_, err := EnsureNotesRoot(bg(), f, scope, silent)
 	wantErr(t, err, CodeAdmitRefused, "ensureNotesRoot: mint refused")
 }
 
@@ -96,7 +96,7 @@ func TestEnsureNotesRootDecisionTree(t *testing.T) {
 		t.Parallel()
 		var logged []string
 		d := &scripted{finds: [][]string{{"bb", "aa", "cc"}}}
-		got, err := EnsureNotesRoot(bg, d, scope, func(m string) { logged = append(logged, m) })
+		got, err := EnsureNotesRoot(bg(), d, scope, func(m string) { logged = append(logged, m) })
 		if err != nil || got != "aa" {
 			t.Fatalf("got %q, %v", got, err)
 		}
@@ -106,7 +106,7 @@ func TestEnsureNotesRootDecisionTree(t *testing.T) {
 		t.Parallel()
 		var logged []string
 		d := &scripted{finds: [][]string{{"bb"}}}
-		got, _ := EnsureNotesRoot(bg, d, scope, func(m string) { logged = append(logged, m) })
+		got, _ := EnsureNotesRoot(bg(), d, scope, func(m string) { logged = append(logged, m) })
 		if got != "bb" || len(logged) != 0 {
 			t.Errorf("got %q, log %v", got, logged)
 		}
@@ -120,7 +120,7 @@ func TestEnsureNotesRootDecisionTree(t *testing.T) {
 			{Admitted: true, Minted: []string{"a", "b"}, Violations: viol},
 		} {
 			d := &scripted{finds: [][]string{{}}, admits: []AdmitResult{mint}}
-			_, err := EnsureNotesRoot(bg, d, scope, silent)
+			_, err := EnsureNotesRoot(bg(), d, scope, silent)
 			wantErr(t, err, CodeAdmitRefused, "ensureNotesRoot: mint refused")
 			var e *Error
 			if asError(err, &e) {
@@ -131,13 +131,13 @@ func TestEnsureNotesRootDecisionTree(t *testing.T) {
 	t.Run("a minted list holding no token is a bad_result", func(t *testing.T) {
 		t.Parallel()
 		d := &scripted{finds: [][]string{{}}, admits: []AdmitResult{okMint("")}}
-		_, err := EnsureNotesRoot(bg, d, scope, silent)
+		_, err := EnsureNotesRoot(bg(), d, scope, silent)
 		wantErr(t, err, CodeBadResult, "ensureNotesRoot: no minted token")
 	})
 	t.Run("the edge batch names the root and anchors its role, in scope", func(t *testing.T) {
 		t.Parallel()
 		d := &scripted{finds: [][]string{{}, {}}, admits: []AdmitResult{okMint("tok"), okMint()}}
-		got, err := EnsureNotesRoot(bg, d, scope, silent)
+		got, err := EnsureNotesRoot(bg(), d, scope, silent)
 		if err != nil || got != "tok" {
 			t.Fatalf("got %q, %v", got, err)
 		}
@@ -153,7 +153,7 @@ func TestEnsureNotesRootDecisionTree(t *testing.T) {
 			finds:  [][]string{{}},
 			admits: []AdmitResult{okMint("tok"), {Admitted: false, Minted: []string{}, Violations: viol}},
 		}
-		_, err := EnsureNotesRoot(bg, d, scope, silent)
+		_, err := EnsureNotesRoot(bg(), d, scope, silent)
 		wantErr(t, err, CodeAdmitRefused, "ensureNotesRoot: edge admit refused")
 		var e *Error
 		if asError(err, &e) {
@@ -164,7 +164,7 @@ func TestEnsureNotesRootDecisionTree(t *testing.T) {
 		t.Parallel()
 		var logged []string
 		d := &scripted{finds: [][]string{{}, {"zz", "aa"}}, admits: []AdmitResult{okMint("tok"), okMint()}}
-		got, _ := EnsureNotesRoot(bg, d, scope, func(m string) { logged = append(logged, m) })
+		got, _ := EnsureNotesRoot(bg(), d, scope, func(m string) { logged = append(logged, m) })
 		if got != "aa" {
 			t.Errorf("got %q", got)
 		}
@@ -174,7 +174,7 @@ func TestEnsureNotesRootDecisionTree(t *testing.T) {
 		t.Parallel()
 		var logged []string
 		d := &scripted{finds: [][]string{{}, {"only"}}, admits: []AdmitResult{okMint("tok"), okMint()}}
-		got, _ := EnsureNotesRoot(bg, d, scope, func(m string) { logged = append(logged, m) })
+		got, _ := EnsureNotesRoot(bg(), d, scope, func(m string) { logged = append(logged, m) })
 		if got != "only" || len(logged) != 0 {
 			t.Errorf("got %q, log %v", got, logged)
 		}
@@ -182,7 +182,7 @@ func TestEnsureNotesRootDecisionTree(t *testing.T) {
 	t.Run("an empty re-find keeps this mint", func(t *testing.T) {
 		t.Parallel()
 		d := &scripted{finds: [][]string{{}, {}}, admits: []AdmitResult{okMint("tok"), okMint()}}
-		if got, _ := EnsureNotesRoot(bg, d, scope, silent); got != "tok" {
+		if got, _ := EnsureNotesRoot(bg(), d, scope, silent); got != "tok" {
 			t.Errorf("got %q", got)
 		}
 	})
@@ -197,12 +197,12 @@ func TestTenantScope(t *testing.T) {
 			return v, ok
 		}
 	}
-	for _, tenant := range Tenants {
+	for _, tenant := range Tenants() {
 		if got := TenantScope(tenant, env(nil)); got != tenant {
 			t.Errorf("TenantScope(%s) = %q, want the bare name", tenant, got)
 		}
 	}
-	same(t, "tenants", Tenants, []string{notes, "documents", "comments", "governance", issues2, "threads"})
+	same(t, "tenants", Tenants(), []string{notes, "documents", "comments", "governance", issues2, "threads"})
 	vars := map[string]string{
 		"CALLIOPE_NOTES_SCOPE": "n2", "CALLIOPE_DOCUMENTS_SCOPE": "d2", "CALLIOPE_COMMENTS_SCOPE": "c2",
 		"CALLIOPE_GOVERNANCE_SCOPE": "g2", "CALLIOPE_ISSUES_SCOPE": "i2", "CALLIOPE_THREADS_SCOPE": "t2",

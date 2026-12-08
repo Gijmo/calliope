@@ -116,16 +116,18 @@ func (r *registry) exportNote() {
 	}))
 }
 
-var provenanceKeys = []string{
-	"source_path",
-	"raw_hash",
-	"source_kind",
-	"mtime",
-	"ctime",
-	title2,
-	"schema_type",
-	"file_path",
-	"dissolved_at",
+func provenanceKeys() []string {
+	return []string{
+		"source_path",
+		"raw_hash",
+		"source_kind",
+		"mtime",
+		"ctime",
+		title2,
+		"schema_type",
+		"file_path",
+		"dissolved_at",
+	}
 }
 
 func (r *registry) materialize() {
@@ -142,9 +144,9 @@ func (r *registry) materialize() {
 		}
 		var edges []chaosdial.NodeEdge
 		if node != "" {
-			found, err := chaos.Dial.Edges(ctx, node)
-			if err != nil {
-				return failure(err)
+			found, findErr := chaos.Dial.Edges(ctx, node)
+			if findErr != nil {
+				return failure(findErr)
 			}
 			edges = found
 		}
@@ -166,7 +168,7 @@ func (r *registry) materialize() {
 			if e.Predicate == "hasTag" && !e.IsNode {
 				tags = append(tags, e.Value)
 			}
-			if !e.IsNode && slices.Contains(provenanceKeys, e.Predicate) {
+			if !e.IsNode && slices.Contains(provenanceKeys(), e.Predicate) {
 				provenance[e.Predicate] = e.Value
 			}
 		}

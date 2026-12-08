@@ -10,12 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"git.notusmi.com/rob/aiws-lib/resilience/retry"
 )
 
-var foldNow = func() time.Time { return time.Date(2026, 8, 13, 12, 0, 0, 0, time.UTC) }
+func foldNow() time.Time { return time.Date(2026, 8, 13, 12, 0, 0, 0, time.UTC) }
 
 func pinIDs(r *FocusRegister) []string {
 	ids := make([]string, 0, len(r.Pins()))
@@ -78,6 +80,7 @@ func TestUnpinRemovesExactlyOneAndFocusIsIndependent(t *testing.T) {
 }
 
 func TestFoldAcceptsASelectionChange(t *testing.T) {
+	t.Parallel()
 	r := &FocusRegister{}
 	HandleTelemetryMessage(r, wireMsg(t, map[string]any{testType: selectionChange, testPointer: pointerOf(nil)}), foldNow)
 	got := r.Current()
@@ -90,6 +93,7 @@ func TestFoldAcceptsASelectionChange(t *testing.T) {
 }
 
 func TestFoldIsLastWriteWinsAcrossMessages(t *testing.T) {
+	t.Parallel()
 	focusRegister := &FocusRegister{}
 	for _, section := range []string{"a", "b"} {
 		s := section
@@ -108,6 +112,7 @@ func TestFoldIsLastWriteWinsAcrossMessages(t *testing.T) {
 }
 
 func TestFoldStampsTheWallClockWhenGivenNone(t *testing.T) {
+	t.Parallel()
 	r := &FocusRegister{}
 	HandleTelemetryMessage(r, wireMsg(t, map[string]any{testType: selectionChange, testPointer: pointerOf(nil)}), nil)
 	if r.Current() == nil || !strings.HasSuffix(r.Current().ReceivedAt, "Z") {
@@ -116,6 +121,7 @@ func TestFoldStampsTheWallClockWhenGivenNone(t *testing.T) {
 }
 
 func TestFoldIgnoresWhatIsNotAFocus(t *testing.T) {
+	t.Parallel()
 	focusRegister := &FocusRegister{}
 	cases := map[string][]byte{
 		"array":       mustJSON(t, []any{map[string]any{testType: selectionChange, testPointer: pointerOf(nil)}}),
@@ -144,13 +150,12 @@ func TestFoldIgnoresWhatIsNotAFocus(t *testing.T) {
 }
 
 func TestFoldSkipsARecordTheContractRefuses(t *testing.T) {
+	t.Parallel()
 	focusRegister := &FocusRegister{}
 	for _, missing := range []string{"v", "ts", testNodeid, testEventid} {
 		var entries map[string]any
 		err := jsonInto(wireMsg(t, map[string]any{testType: selectionChange, testPointer: pointerOf(nil)}), &entries)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 		delete(entries, missing)
 		HandleTelemetryMessage(focusRegister, mustJSON(t, entries), foldNow)
 	}
@@ -160,6 +165,7 @@ func TestFoldSkipsARecordTheContractRefuses(t *testing.T) {
 }
 
 func TestFoldDropsAPointerWhoseCaptureMomentIsNotAnInstant(t *testing.T) {
+	t.Parallel()
 	focusRegister := &FocusRegister{}
 	for _, ts := range []string{"", "yesterday", "1760000000", "2026-08-13T00:00:00"} {
 		bad := ts
@@ -181,6 +187,7 @@ func TestFoldDropsAPointerWhoseCaptureMomentIsNotAnInstant(t *testing.T) {
 }
 
 func TestFoldAcceptsPointerPinsAndIgnoresMalformedOnes(t *testing.T) {
+	t.Parallel()
 	focusRegister := &FocusRegister{}
 	HandleTelemetryMessage(
 		focusRegister,
@@ -215,6 +222,7 @@ func TestFoldAcceptsPointerPinsAndIgnoresMalformedOnes(t *testing.T) {
 }
 
 func TestOnlyAPointerPinPins(t *testing.T) {
+	t.Parallel()
 	focusRegister := &FocusRegister{}
 	for _, typ := range []string{testDocChange, "session-end", "cursor-warp"} {
 		HandleTelemetryMessage(
@@ -229,15 +237,16 @@ func TestOnlyAPointerPinPins(t *testing.T) {
 }
 
 func TestPointerLiveClearRetiresTheAmbientSlotOnly(t *testing.T) {
+	t.Parallel()
 	focusRegister := &FocusRegister{}
 	focusRegister.Set(pointerOf(func(p *BodyPointer) { p.Section = "ambient" }), "t0")
 	focusRegister.Pin("p1", pointerOf(nil), "t1")
-	clear := wireMsg(t, map[string]any{testType: "pointer-live-clear"})
-	HandleTelemetryMessage(focusRegister, clear, foldNow)
+	clearMsg := wireMsg(t, map[string]any{testType: "pointer-live-clear"})
+	HandleTelemetryMessage(focusRegister, clearMsg, foldNow)
 	if focusRegister.Current() != nil || strings.Join(pinIDs(focusRegister), ",") != "p1" {
 		t.Fatalf("after clear: %+v %v", focusRegister.Current(), pinIDs(focusRegister))
 	}
-	HandleTelemetryMessage(focusRegister, clear, foldNow)
+	HandleTelemetryMessage(focusRegister, clearMsg, foldNow)
 	HandleTelemetryMessage(
 		focusRegister,
 		wireMsg(t, map[string]any{testType: selectionChange, testPointer: pointerOf(nil)}),
@@ -309,7 +318,7 @@ type fakeClock struct{ waits chan waitReq }
 
 func newFakeClock() *fakeClock { return &fakeClock{waits: make(chan waitReq, 16)} }
 
-func (c *fakeClock) Now() time.Time { return fixedAt }
+func (c *fakeClock) Now() time.Time { return fixedAt() }
 
 func (c *fakeClock) After(d time.Duration) <-chan time.Time {
 	fire := make(chan time.Time, 1)
@@ -375,6 +384,7 @@ func (c *fakeClock) next(t *testing.T) waitReq {
 }
 
 func TestTheConsumerFoldsEveryStreamedRecordLastWriteWinning(t *testing.T) {
+	t.Parallel()
 	buf := captureLog(t)
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(stream)}}
@@ -407,6 +417,7 @@ func TestTheConsumerFoldsEveryStreamedRecordLastWriteWinning(t *testing.T) {
 }
 
 func TestASubscriptionThatCannotOpenIsRetriedAfterTheDelayWithAFreshOne(t *testing.T) {
+	t.Parallel()
 	buf := captureLog(t)
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){
@@ -432,6 +443,7 @@ func TestASubscriptionThatCannotOpenIsRetriedAfterTheDelayWithAFreshOne(t *testi
 }
 
 func TestAStreamThatDiesMidFlightIsReportedAndReconnected(t *testing.T) {
+	t.Parallel()
 	buf := captureLog(t)
 	first, second := newFakeStream(), newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(first), serving(second)}}
@@ -454,6 +466,7 @@ func TestAStreamThatDiesMidFlightIsReportedAndReconnected(t *testing.T) {
 }
 
 func TestAStreamThatSimplyEndsIsReconnectedToo(t *testing.T) {
+	t.Parallel()
 	buf := captureLog(t)
 	first, second := newFakeStream(), newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(first), serving(second)}}
@@ -473,6 +486,7 @@ func TestAStreamThatSimplyEndsIsReconnectedToo(t *testing.T) {
 }
 
 func TestStopDuringTheRetryDelayCancelsTheRetry(t *testing.T) {
+	t.Parallel()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){
 		func() (FocusStream, error) { return nil, errDown },
 	}}
@@ -489,6 +503,7 @@ func TestStopDuringTheRetryDelayCancelsTheRetry(t *testing.T) {
 }
 
 func TestTheDefaultsResolveTheBootstrapFromTheEnvironmentAndTheDelayFromTheDeclaration(t *testing.T) {
+	t.Parallel()
 	buf := captureLog(t)
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(stream)}}
@@ -506,6 +521,7 @@ func TestTheDefaultsResolveTheBootstrapFromTheEnvironmentAndTheDelayFromTheDecla
 }
 
 func TestTheKafkaSubscribeIsTheDefaultAndRefusesABadBootstrap(t *testing.T) {
+	t.Parallel()
 	buf := captureLog(t)
 	clock := newFakeClock()
 	consumer := StartFocusConsumer(&FocusRegister{}, FocusOptions{Bootstrap: "[bad", Clock: clock})
@@ -520,8 +536,9 @@ func TestTheKafkaSubscribeIsTheDefaultAndRefusesABadBootstrap(t *testing.T) {
 }
 
 func TestKafkaSubscribeOpensAClientWithoutDialling(t *testing.T) {
+	t.Parallel()
 	captureLog(t)
-	stream, err := KafkaSubscribe("127.0.0.1:1")(bg)
+	stream, err := KafkaSubscribe("127.0.0.1:1")(bg())
 	if err != nil || stream == nil {
 		t.Fatalf("stream = %v, err = %v", stream, err)
 	}
@@ -570,15 +587,15 @@ func TestTheKafkaStreamYieldsRecordValuesInOrderThenEndsWhenTheClientCloses(t *t
 		kgo.NewErrFetch(kgo.ErrClientClosed),
 	}}
 	stream := &kafkaStream{client: client}
-	raw, err := stream.Next(bg)
+	raw, err := stream.Next(bg())
 	if err != nil || string(raw) != "v1" {
 		t.Fatalf("first = %q, %v", raw, err)
 	}
-	raw, err = stream.Next(bg)
+	raw, err = stream.Next(bg())
 	if err != nil || raw != nil {
 		t.Fatalf("second = %q, %v; want the null value", raw, err)
 	}
-	_, err = stream.Next(bg)
+	_, err = stream.Next(bg())
 	if !errors.Is(err, io.EOF) {
 		t.Fatalf("third error = %v, want io.EOF", err)
 	}
@@ -591,7 +608,7 @@ func TestTheKafkaStreamYieldsRecordValuesInOrderThenEndsWhenTheClientCloses(t *t
 func TestTheKafkaStreamReportsAFetchError(t *testing.T) {
 	t.Parallel()
 	stream := &kafkaStream{client: &fakeFetcher{polls: []kgo.Fetches{kgo.NewErrFetch(errBoom)}}}
-	_, err := stream.Next(bg)
+	_, err := stream.Next(bg())
 	if !errors.Is(err, errBoom) {
 		t.Fatalf("error = %v, want errBoom", err)
 	}

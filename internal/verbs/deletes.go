@@ -12,7 +12,9 @@ import (
 
 // hideable are the types a suppress or restore takes: a Note, a document or a
 // Governance note. Purge stays Note-only.
-var hideable = notes.NoteTypeSet{notes.NoteKind, "DigitalDocument", "Governance"}
+func hideable() notes.NoteTypeSet {
+	return notes.NoteTypeSet{notes.NoteKind, "DigitalDocument", "Governance"}
+}
 
 type idsArgs struct {
 	IDs        []string `json:"ids"`
@@ -30,7 +32,7 @@ func (r *registry) deleteVerbs() {
 				chaos.Dial,
 				chaos.Scope,
 				notes.SuppressInput{IDs: arg.IDs, DryRun: arg.DryRun},
-				hideable,
+				hideable(),
 			)
 			if err != nil {
 				return noteFailure(err)
@@ -99,7 +101,7 @@ func (r *registry) deleteVerbs() {
 		)
 	}))
 	r.add("restore_note", typed(func(ctx context.Context, a idsArgs) *mcp.CallToolResult {
-		res, err := notes.RestoreNotes(ctx, chaos.Dial, chaos.Scope, a.IDs, hideable)
+		res, err := notes.RestoreNotes(ctx, chaos.Dial, chaos.Scope, a.IDs, hideable())
 		if err != nil {
 			return noteFailure(err)
 		}

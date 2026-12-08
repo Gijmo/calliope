@@ -23,6 +23,8 @@ type Config struct {
 	OTLPEndpoint string
 	// Getenv reads the environment the verbs, the gate and the door read.
 	Getenv func(string) string
+	// Seams are the process's reach to the database, the broker and telemetry.
+	Seams Seams
 }
 
 // LoadConfig reads the environment. The pg backend refuses to start without a

@@ -89,7 +89,7 @@ func TestARefusalIsSurfacedLeavesOrphansAndChangesNoTree(t *testing.T) {
 	rig.write(doc, []Op{add("kept", "a0")})
 	before := rig.tree(doc)
 	rig.dial.RefuseAll([]any{map[string]any{"check": "shape", "detail": "fixture says no"}})
-	_, err := WriteContainer(bg, rig.facet, doc, []Op{add("refused prose", "a1")}, "")
+	_, err := WriteContainer(bg(), rig.facet, doc, []Op{add("refused prose", "a1")}, "")
 	ce := asCode(t, err, chaosdial.CodeAdmitRefused)
 	eq(t, ce.Violations, []any{map[string]any{"check": "shape", "detail": "fixture says no"}}, "violations")
 	eq(
@@ -99,33 +99,33 @@ func TestARefusalIsSurfacedLeavesOrphansAndChangesNoTree(t *testing.T) {
 		"message",
 	)
 	rig.dial.AcceptAll()
-	if _, ok, _ := rig.blobs.FindByContent(bg, "refused prose"); !ok {
+	if _, ok, _ := rig.blobs.FindByContent(bg(), "refused prose"); !ok {
 		t.Fatal("the minted blob was not left as an orphan")
 	}
 	eq(t, rig.tree(doc), before, "tree")
 }
 
-type casRig struct {
+type casFixture struct {
 	*rig
 
 	doc    string
 	s0, s1 Slot
 }
 
-func twoBlocks(t *testing.T) casRig {
+func twoBlocks(t *testing.T) casFixture {
 	t.Helper()
 	r := newRig(t)
 	doc := r.note("doc")
 	r.write(doc, []Op{add(testOne, "a0"), add("two", "a1")})
 	tree := r.tree(doc)
 
-	return casRig{rig: r, doc: doc, s0: tree[0], s1: tree[1]}
+	return casFixture{rig: r, doc: doc, s0: tree[0], s1: tree[1]}
 }
 
 func contentOf(t *testing.T, r *rig, slot string) []string {
 	t.Helper()
 	out := []string{}
-	edges, err := r.dial.Edges(bg, slot)
+	edges, err := r.dial.Edges(bg(), slot)
 	noErr(t, err)
 	for _, e := range edges {
 		if e.Predicate == PredContent {
@@ -141,7 +141,7 @@ func TestEveryUpdateCarriesAHeldExpectationOfItsOldBlob(t *testing.T) {
 	c := twoBlocks(t)
 	b0 := blobOf(t, c.s0)
 	c.write(c.doc, []Op{update(c.s0.Slot, b0, "one'")})
-	eq(t, c.dial.lastExpects(), []chaosdial.Expect{heldBlobExpect(c.s0.Slot, PredContent, b0)}, "expects")
+	eq(t, c.dial.lastExpects(), []chaosdial.Expect{heldBlobExpect(c.s0.Slot, b0)}, "expects")
 }
 
 func TestAMatchingOldBlobIDSucceedsAndLeavesOneContentFact(t *testing.T) {
@@ -160,7 +160,7 @@ func TestAStaleOldBlobIDRefusesAsConflictNamingTheSlotWritingNothing(t *testing.
 	b0 := blobOf(t, casRig.s0)
 	other := casRig.write(casRig.doc, []Op{update(casRig.s0.Slot, b0, "one, theirs")})
 	before := casRig.tree(casRig.doc)
-	_, err := WriteContainer(bg, casRig.facet, casRig.doc, []Op{update(casRig.s0.Slot, b0, "one, mine")}, "")
+	_, err := WriteContainer(bg(), casRig.facet, casRig.doc, []Op{update(casRig.s0.Slot, b0, "one, mine")}, "")
 	ce := asCode(t, err, chaosdial.CodeConflict)
 	hasSub(t, ce, casRig.s0.Slot)
 	eq(t, casRig.tree(casRig.doc), before, "tree")
@@ -170,14 +170,14 @@ func TestAStaleOldBlobIDRefusesAsConflictNamingTheSlotWritingNothing(t *testing.
 func TestAMultiOpBatchIsAllOrNothingWhenOneUpdateIsStale(t *testing.T) {
 	t.Parallel()
 	casRig := twoBlocks(t)
-	b0, b1 := blobOf(t, casRig.s0), blobOf(t, casRig.s1)
-	casRig.write(casRig.doc, []Op{update(casRig.s1.Slot, b1, "two, theirs")})
+	firstBlob, secondBlob := blobOf(t, casRig.s0), blobOf(t, casRig.s1)
+	casRig.write(casRig.doc, []Op{update(casRig.s1.Slot, secondBlob, "two, theirs")})
 	before := casRig.tree(casRig.doc)
 	_, err := WriteContainer(
-		bg,
+		bg(),
 		casRig.facet,
 		casRig.doc,
-		[]Op{update(casRig.s0.Slot, b0, "one, mine"), update(casRig.s1.Slot, b1, "two, mine")},
+		[]Op{update(casRig.s0.Slot, firstBlob, "one, mine"), update(casRig.s1.Slot, secondBlob, "two, mine")},
 		"",
 	)
 	ce := asCode(t, err, chaosdial.CodeConflict)
@@ -186,7 +186,7 @@ func TestAMultiOpBatchIsAllOrNothingWhenOneUpdateIsStale(t *testing.T) {
 		t.Fatal("the conflict names the slot that held")
 	}
 	eq(t, casRig.tree(casRig.doc), before, "tree")
-	eq(t, contentOf(t, casRig.rig, casRig.s0.Slot), []string{b0}, "content facts")
+	eq(t, contentOf(t, casRig.rig, casRig.s0.Slot), []string{firstBlob}, "content facts")
 }
 
 func TestAStaleRemoveRefusesConflictAndAFreshOneSucceeds(t *testing.T) {
@@ -195,7 +195,7 @@ func TestAStaleRemoveRefusesConflictAndAFreshOneSucceeds(t *testing.T) {
 	b0 := blobOf(t, casRig.s0)
 	casRig.write(casRig.doc, []Op{update(casRig.s0.Slot, b0, "one, theirs")})
 	before := casRig.tree(casRig.doc)
-	_, err := WriteContainer(bg, casRig.facet, casRig.doc, []Op{remove(casRig.s0.Slot, "a0", b0)}, "")
+	_, err := WriteContainer(bg(), casRig.facet, casRig.doc, []Op{remove(casRig.s0.Slot, "a0", b0)}, "")
 	hasSub(t, asCode(t, err, chaosdial.CodeConflict), casRig.s0.Slot)
 	eq(t, casRig.tree(casRig.doc), before, "tree")
 
@@ -212,7 +212,7 @@ func TestASlotAlreadyHoldingTwoContentsRefusesBecauseHeldIsExact(t *testing.T) {
 	t.Parallel()
 	c := twoBlocks(t)
 	admit(t, c.dial, []chaosdial.Op{chaosdial.OpAdd(c.s0.Slot, PredContent, chaosdial.Blob("999"))}, testNotes)
-	_, err := WriteContainer(bg, c.facet, c.doc, []Op{update(c.s0.Slot, blobOf(t, c.s0), "one'")}, "")
+	_, err := WriteContainer(bg(), c.facet, c.doc, []Op{update(c.s0.Slot, blobOf(t, c.s0), "one'")}, "")
 	_ = asCode(t, err, chaosdial.CodeConflict)
 }
 
@@ -301,7 +301,7 @@ func TestFactsAreValidatedBeforeAnythingIsMinted(t *testing.T) {
 	rig := newRig(t)
 	doc := rig.note("doc")
 	admits := len(rig.dial.Admits)
-	_, err := WriteContainer(bg, rig.facet, doc, []Op{add("ok", "a0"), addFacts("bad", "a1", lit("madeUp", "v"))}, "")
+	_, err := WriteContainer(bg(), rig.facet, doc, []Op{add("ok", "a0"), addFacts("bad", "a1", lit("madeUp", "v"))}, "")
 	var fe *SlotFactError
 	if !errors.As(err, &fe) || rig.blobs.Size() != 0 || len(rig.dial.Admits) != admits {
 		t.Fatalf("err = %v, %d blobs, %d admits", err, rig.blobs.Size(), len(rig.dial.Admits)-admits)
@@ -324,7 +324,7 @@ func TestAnUnknownOpKindIsRefusedBeforeAnythingIsMinted(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	doc := r.note("doc")
-	_, err := WriteContainer(bg, r.facet, doc, []Op{add("ok", "a0"), {Kind: "frob"}}, "")
+	_, err := WriteContainer(bg(), r.facet, doc, []Op{add("ok", "a0"), {Kind: "frob"}}, "")
 	hasSub(t, placementCode(t, err, CodeBadArgs), `write_container: ops[1]: unknown op "frob"`)
 	if r.blobs.Size() != 0 {
 		t.Fatal("a refused save minted")
@@ -339,7 +339,7 @@ func TestAPlacementAddIsBornUnderItsPositionHoldsTheOriginsBlobAndMintsOneTokenP
 	writeResult := rig.write(buf, []Op{addRef(origin, "b7"), add("plain", "b8"), addRef(origin, "b9")})
 	eq(t, rig.dial.lastOps()[:4], BirthOps(buf, "b:b7", "b7", RefFact(origin)), "placement birth ops")
 	originBlob := deref(rig.block(a, origin).BlobID)
-	eq(t, rig.dial.lastExpects()[0], heldBlobExpect(origin, PredContent, originBlob), "origin expectation")
+	eq(t, rig.dial.lastExpects()[0], heldBlobExpect(origin, originBlob), "origin expectation")
 	if len(map[string]bool{writeResult.Minted[0]: true, writeResult.Minted[1]: true, writeResult.Minted[2]: true}) != 3 {
 		t.Fatal("tokens are not distinct")
 	}
@@ -376,7 +376,7 @@ func TestAnEditThroughAPlacementHoldsTheReferenceAndTheOriginsBlobAndReportsRout
 	eq(
 		t,
 		rig.dial.lastExpects(),
-		[]chaosdial.Expect{heldNodeExpect(pool, PredRef, origin), heldBlobExpect(origin, PredContent, oldBlob)},
+		[]chaosdial.Expect{heldNodeExpect(pool, origin), heldBlobExpect(origin, oldBlob)},
 		"expects",
 	)
 	eq(t, writeResult.Routed, map[int]string{0: origin}, "routed")
@@ -398,7 +398,7 @@ func TestAFactsOnlyEditThroughAPlacementStillHoldsTheReferenceNotTheContent(t *t
 	p := rig.place(b, origin, "b0")
 	blob := deref(rig.block(a, origin).BlobID)
 	rig.write(b, []Op{update(p, blob, "same", SlotFact{Predicate: contenthash})})
-	eq(t, rig.dial.lastExpects(), []chaosdial.Expect{heldNodeExpect(p, PredRef, origin)}, "expects")
+	eq(t, rig.dial.lastExpects(), []chaosdial.Expect{heldNodeExpect(p, origin)}, "expects")
 }
 
 func TestRemovingAPlacementHoldsItsReferenceAndTheOriginsContentADanglingOneOnlyTheReference(t *testing.T) {
@@ -412,7 +412,7 @@ func TestRemovingAPlacementHoldsItsReferenceAndTheOriginsContentADanglingOneOnly
 	eq(
 		t,
 		rig.dial.lastExpects(),
-		[]chaosdial.Expect{heldNodeExpect(pool, PredRef, origin), heldBlobExpect(origin, PredContent, deref(src.BlobID))},
+		[]chaosdial.Expect{heldNodeExpect(pool, origin), heldBlobExpect(origin, deref(src.BlobID))},
 		"expects",
 	)
 	queue := rig.place(buf, origin, "b1")
@@ -426,7 +426,7 @@ func TestRemovingAPlacementHoldsItsReferenceAndTheOriginsContentADanglingOneOnly
 	eq(
 		t,
 		rig.dial.lastExpects(),
-		[]chaosdial.Expect{heldNodeExpect(queue, PredRef, origin)},
+		[]chaosdial.Expect{heldNodeExpect(queue, origin)},
 		"expects of a dangling placement",
 	)
 }
@@ -612,7 +612,7 @@ func TestAnUpdateThatSendsNoHashAlsoReplacesItWhenCarryingOtherFacts(t *testing.
 		{Predicate: contenthash, Form: literal2, Value: TextHash("v2")},
 	}, "facts")
 	_, err := WriteContainer(
-		bg,
+		bg(),
 		rig.facet,
 		doc,
 		[]Op{update(slot.Slot, deref(rig.block(doc, slot.Slot).BlobID), "v3", lit(contenthash, strings.Repeat("0", 64)))},
@@ -646,7 +646,7 @@ func TestAnUpdateWhoseTextIsUnchangedButCarriesFactsLandsOnlyTheFacts(t *testing
 	eq(
 		t,
 		rig.dial.lastExpects(),
-		[]chaosdial.Expect{heldBlobExpect(slot.Slot, PredContent, blob)},
+		[]chaosdial.Expect{heldBlobExpect(slot.Slot, blob)},
 		"a real rewrite holds the old blob",
 	)
 }
@@ -658,7 +658,7 @@ func TestAGuardedReorderHoldsThePositionAsReadAndAnUnguardedOneHoldsNothing(t *t
 	rig.write(doc, []Op{add(testOne, "a0")})
 	slot := rig.tree(doc)[0].Slot
 	rig.write(doc, []Op{{Kind: KindReorder, Slot: slot, OldPosition: "a0", Position: "a1", Guard: true}})
-	eq(t, rig.dial.lastExpects(), []chaosdial.Expect{heldLiteralExpect(slot, PredPosition, "a0")}, "guarded")
+	eq(t, rig.dial.lastExpects(), []chaosdial.Expect{heldLiteralExpect(slot, "a0")}, "guarded")
 	rig.write(doc, []Op{reorder(slot, "a1", "a2")})
 	eq(t, rig.dial.lastExpects(), []chaosdial.Expect{}, "unguarded")
 }
@@ -671,7 +671,7 @@ func TestAGuardThatNoLongerHoldsRefusesAsAConflictNamingTheSlot(t *testing.T) {
 	slot := rig.tree(doc)[0].Slot
 	rig.write(doc, []Op{reorder(slot, "a0", "a1")})
 	_, err := WriteContainer(
-		bg,
+		bg(),
 		rig.facet,
 		doc,
 		[]Op{{Kind: KindReorder, Slot: slot, OldPosition: "a0", Position: "a2", Guard: true}},
@@ -680,7 +680,7 @@ func TestAGuardThatNoLongerHoldsRefusesAsAConflictNamingTheSlot(t *testing.T) {
 	hasSub(t, asCode(t, err, chaosdial.CodeConflict), slot)
 }
 
-func failingWrite(t *testing.T, fail error) (casRig, error) {
+func failingWrite(t *testing.T, fail error) (casFixture, error) {
 	t.Helper()
 	rig := newRig(t)
 	doc := rig.note("doc")
@@ -689,12 +689,12 @@ func failingWrite(t *testing.T, fail error) (casRig, error) {
 	rig.dial.admit = func(context.Context, []chaosdial.Op, string, []chaosdial.Expect) (chaosdial.AdmitResult, error) {
 		return chaosdial.AdmitResult{}, fail
 	}
-	_, err := WriteContainer(bg, rig.facet, doc, []Op{
+	_, err := WriteContainer(bg(), rig.facet, doc, []Op{
 		update(tree[0].Slot, blobOf(t, tree[0]), "a2"),
 		update(tree[1].Slot, blobOf(t, tree[1]), "b2"),
 	}, "")
 
-	return casRig{rig: rig, doc: doc, s0: tree[0], s1: tree[1]}, err
+	return casFixture{rig: rig, doc: doc, s0: tree[0], s1: tree[1]}, err
 }
 
 func TestAConflictNamesTheSlotTheStorePointedAtInCalliopesWords(t *testing.T) {
@@ -733,7 +733,7 @@ func TestAMultiDigitExpectationIndexIsRead(t *testing.T) {
 	for _, s := range tree {
 		ups = append(ups, update(s.Slot, blobOf(t, s), s.Slot[:4]+"x"))
 	}
-	_, err := WriteContainer(bg, rig.facet, client, ups, "")
+	_, err := WriteContainer(bg(), rig.facet, client, ups, "")
 	hasSub(t, err, "slot "+tree[10].Slot+" no longer holds")
 }
 
@@ -805,7 +805,7 @@ func TestTheCensusReapsAnOrphanAndNeverTouchesTheReferenced(t *testing.T) {
 	rig := newRig(t)
 	doc := rig.note("doc")
 	rig.write(doc, []Op{add("referenced prose", "a0")})
-	orphan, err := rig.blobs.Mint(bg, "orphaned by a crashed save")
+	orphan, err := rig.blobs.Mint(bg(), "orphaned by a crashed save")
 	noErr(t, err)
 	gc := newGc(rig.blobs)
 	deps := censusDeps(gc, rig.dial)
@@ -819,7 +819,7 @@ func TestTheCensusReapsAnOrphanAndNeverTouchesTheReferenced(t *testing.T) {
 	if !round2.Executed || rig.blobs.Size() != 1 {
 		t.Fatalf("round 2 = %+v", round2)
 	}
-	if _, ok, _ := rig.blobs.FindByContent(bg, "referenced prose"); !ok {
+	if _, ok, _ := rig.blobs.FindByContent(bg(), "referenced prose"); !ok {
 		t.Fatal("the referenced blob was reaped")
 	}
 }
@@ -828,7 +828,7 @@ func TestAMarkedBlobLaterReferencedIsSpared(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t)
 	doc := rig.note("doc")
-	pending, err := rig.blobs.Mint(bg, "minted for a save in flight")
+	pending, err := rig.blobs.Mint(bg(), "minted for a save in flight")
 	noErr(t, err)
 	deps := censusDeps(newGc(rig.blobs), rig.dial)
 	eq(t, census(t, deps, false).Marked, []string{pending}, "round 1")
@@ -842,10 +842,8 @@ func TestAMarkedBlobLaterReferencedIsSpared(t *testing.T) {
 func TestAnIncompleteCensusMarksAndReapsNothing(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t)
-	_, err := rig.blobs.Mint(bg, "orphan under a broken reporter")
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err := rig.blobs.Mint(bg(), "orphan under a broken reporter")
+	asserts.NoErr(t, err)
 	fixtureGc := newGc(rig.blobs)
 	rig.dial.FailHeldBlobs = true
 	report := census(t, censusDeps(fixtureGc, rig.dial), true)
@@ -857,7 +855,7 @@ func TestAnIncompleteCensusMarksAndReapsNothing(t *testing.T) {
 			t.Fatalf("reporter %+v answered", rp)
 		}
 	}
-	marks, _ := fixtureGc.ReadMarks(bg)
+	marks, _ := fixtureGc.ReadMarks(bg())
 	eq(t, len(marks), 0, "marks")
 }
 

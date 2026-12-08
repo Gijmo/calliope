@@ -41,13 +41,15 @@ const (
 	pinned       = "2026-12-03T12:00:00.000Z"
 )
 
-var recordedHeaders = []string{
-	"allow",
-	"idempotent-replayed",
-	"preference-applied",
-	"access-control-allow-origin",
-	"access-control-allow-private-network",
-	"vary",
+func recordedHeaders() []string {
+	return []string{
+		"allow",
+		"idempotent-replayed",
+		"preference-applied",
+		"access-control-allow-origin",
+		"access-control-allow-private-network",
+		"vary",
+	}
 }
 
 type tapeFile struct {
@@ -197,9 +199,7 @@ func (j *jtiFault) ClaimJti(ctx context.Context, jti string, exp int64) (bool, e
 func freePort(t *testing.T) string {
 	t.Helper()
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	defer func() { _ = listener.Close() }()
 
 	return strconv.Itoa(asserts.As[*net.TCPAddr](t, listener.Addr()).Port)
@@ -226,21 +226,15 @@ func startDoor(t *testing.T, client tapeCase, logs *logBuffer) *running {
 	ctx := context.Background()
 	for _, row := range client.Setup.Seed.Revisions {
 		err := backend.revisions.ImportRevision(ctx, row)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 	}
 	for _, row := range client.Setup.Seed.Deltas {
 		err := backend.revisions.ImportDelta(ctx, row)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 	}
 	emitted := &capture{}
 	now, err := time.Parse(time.RFC3339Nano, pinned)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	focus := &bus.FocusRegister{}
 	var telemetry bus.Producer = emitted
 	if client.Setup.Faults.Telemetry != nil {
@@ -288,30 +282,23 @@ func readyOn() *ops.Ready {
 func loadTapes(t *testing.T) []tapeFile {
 	t.Helper()
 	schemaRaw, err := os.ReadFile(filepath.Join(tapeDir, schemaFile))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	var s jsonschema.Schema
-	if err := json.Unmarshal(schemaRaw, &s); err != nil {
-		t.Fatal(err)
-	}
+	err = json.Unmarshal(schemaRaw, &s)
+	asserts.NoErr(t, err)
 	resolved, err := s.Resolve(&jsonschema.ResolveOptions{BaseURI: "https://calliope.test/tape.schema.json"})
 	if err != nil {
 		t.Fatalf("resolving %s: %v", schemaFile, err)
 	}
 	names, err := filepath.Glob(filepath.Join(tapeDir, "*.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	var out []tapeFile
 	for _, name := range names {
 		if filepath.Base(name) == schemaFile {
 			continue
 		}
 		raw, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 		var instance any
 		err = json.Unmarshal(raw, &instance)
 		if err != nil {
@@ -386,14 +373,10 @@ func encodeQuery(raw json.RawMessage) (string, error) {
 func (r *running) settle(t *testing.T) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, r.base+"/v1/_ops/"+r.opID, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	req.Header.Set("Prefer", "wait=10")
 	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	_ = resp.Body.Close()
 }
 
@@ -407,9 +390,7 @@ type observed struct {
 func (r *running) observe(t *testing.T, req *tapeRequest) observed {
 	t.Helper()
 	query, err := encodeQuery(req.Query)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	target := r.base + strings.Replace(req.Path, "<<op>>", r.opID, 1) + query
 	if strings.HasPrefix(req.Path, "/v1/_ops/<<op>>") && r.opID != "" {
 		r.settle(t)
@@ -428,9 +409,7 @@ func (r *running) observe(t *testing.T, req *tapeRequest) observed {
 		body = bytes.NewReader(req.Body)
 	}
 	httpReq, err := http.NewRequestWithContext(t.Context(), req.Method, target, body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	for k, v := range req.Headers {
 		httpReq.Header.Set(k, v)
 	}
@@ -445,7 +424,7 @@ func (r *running) observe(t *testing.T, req *tapeRequest) observed {
 	raw, _ := io.ReadAll(resp.Body)
 	mediaType := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
 	seen := map[string]any{}
-	for _, name := range recordedHeaders {
+	for _, name := range recordedHeaders() {
 		if v := resp.Header.Get(name); v != "" {
 			seen[name] = v
 		}
@@ -608,6 +587,7 @@ func (r *running) fault(t *testing.T, f map[string]json.RawMessage) {
 }
 
 func TestContractTape(t *testing.T) {
+	t.Parallel()
 	logs := &logBuffer{}
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(logs, nil)))
@@ -634,20 +614,22 @@ type hold struct {
 }
 
 // unreproducible are the held steps, keyed by case and step index.
-var unreproducible = map[string]hold{
-	"door.json: door/routing-refusals#16": {
-		status: http.StatusNotFound,
-		reason: "a bare GET /v1 is redirected to /v1/ by the dedicated listener's own mux in stellar-core-go's rest " +
-			"package, which no Options field, Wrap or PlainRoute can shadow; the recorded text 404 is the TypeScript door's.",
-	},
-	"revisions.json: file_revisions/reads#4": {
-		reason: "the Go door advertises the query form of file_revisions and serves it: GET /v1/file_revisions?repo=other " +
-			"answers 200, where the TypeScript door refused it 400 bad_args.",
-	},
-	"revisions.json: file_revisions/reads#9": {
-		reason: "the Go door advertises the query form of file_revisions and serves it: GET " +
-			"/v1/file_revisions?repo=vault&file_path=b.md answers 200, where the TypeScript door refused it 400 bad_args.",
-	},
+func unreproducible() map[string]hold {
+	return map[string]hold{
+		"door.json: door/routing-refusals#16": {
+			status: http.StatusNotFound,
+			reason: "a bare GET /v1 is redirected to /v1/ by the dedicated listener's own mux in stellar-core-go's rest " +
+				"package, which no Options field, Wrap or PlainRoute can shadow; the recorded text 404 is the TypeScript door's.",
+		},
+		"revisions.json: file_revisions/reads#4": {
+			reason: "the Go door advertises the query form of file_revisions and serves it: GET /v1/file_revisions?repo=other " +
+				"answers 200, where the TypeScript door refused it 400 bad_args.",
+		},
+		"revisions.json: file_revisions/reads#9": {
+			reason: "the Go door advertises the query form of file_revisions and serves it: GET " +
+				"/v1/file_revisions?repo=vault&file_path=b.md answers 200, where the TypeScript door refused it 400 bad_args.",
+		},
+	}
 }
 
 func TestHeldStepsExist(t *testing.T) {
@@ -660,7 +642,7 @@ func TestHeldStepsExist(t *testing.T) {
 			}
 		}
 	}
-	for key, h := range unreproducible {
+	for key, h := range unreproducible() {
 		step, ok := steps[key]
 		if !ok || step.Request == nil {
 			t.Errorf("hold %q names no recorded request step", key)
@@ -693,7 +675,7 @@ func replay(t *testing.T, client tapeCase, logs *logBuffer) {
 			running.emitted.take()
 			logs.reset()
 			got := running.observe(t, step.Request)
-			if h, ok := unreproducible[fmt.Sprintf("%s#%d", client.ID, idx)]; ok {
+			if h, ok := unreproducible()[fmt.Sprintf("%s#%d", client.ID, idx)]; ok {
 				if h.status != 0 && got.Status != h.status {
 					t.Errorf("step %d answered %d, want %d", idx, got.Status, h.status)
 				}

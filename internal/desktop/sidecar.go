@@ -189,7 +189,8 @@ func Run(ctx context.Context, cfg Config) int {
 
 		return 1
 	}
-	if info, err := os.Stat(args.Root); err != nil || !info.IsDir() {
+	info, err := os.Stat(args.Root)
+	if err != nil || !info.IsDir() {
 		logf("bad root: %s", args.Root)
 
 		return 1
@@ -210,14 +211,14 @@ func Run(ctx context.Context, cfg Config) int {
 	bootDone := make(chan struct{})
 	go func() {
 		defer close(bootDone)
-		started, store, err := cfg.bring(ctx, *payload, root, state, func(what string) {
+		started, store, bootErr := cfg.bring(ctx, *payload, root, state, func(what string) {
 			logf("engine child died (%s) — crash-only exit", what)
 			exit <- 1
 		})
 		engine = started
-		if err != nil {
-			logf("engine boot failed: %v", err)
-			state.fail(err)
+		if bootErr != nil {
+			logf("engine boot failed: %v", bootErr)
+			state.fail(bootErr)
 
 			return
 		}
@@ -307,7 +308,7 @@ func (cfg Config) bring(
 		return engine, nil, fmt.Errorf("blobs.Store.EnsureSchema: %w", err)
 	}
 	dial := cfg.Dial(engine.ChaosURL)
-	for _, tenant := range chaosdial.Tenants {
+	for _, tenant := range chaosdial.Tenants() {
 		err := dial.RegisterGraph(ctx, chaosdial.TenantScope(tenant, nil))
 		if err != nil {
 			return engine, nil, fmt.Errorf("chaosdial.Dial.RegisterGraph: %w", err)

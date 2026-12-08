@@ -16,24 +16,30 @@ const DeleteNoteMax = 100
 
 // SystemPredicates are the edges chaos writes itself: never retracted, never
 // evidence of a note.
-var SystemPredicates = IDSet{ownedby: {}, "hasKind": {}}
+func SystemPredicates() IDSet {
+	return IDSet{ownedby: {}, "hasKind": {}}
+}
 
 // DeletableOwners are the owner anchors whose notes this verb may delete:
 // calliope's own mints carry no owner claim (chaos derives unclaimed). Any other
 // owner is a star that claimed the note, and the note is that star's to delete.
-var DeletableOwners = IDSet{"unclaimed": {}, "calliope": {}}
+func DeletableOwners() IDSet {
+	return IDSet{"unclaimed": {}, "calliope": {}}
+}
 
 // NoteTypeSet is the hasType values that count as a note, in the order a
 // refusal names them.
 type NoteTypeSet []string
 
 // NoteTypes is the types every caller may delete: a Note, and nothing else.
-var NoteTypes = NoteTypeSet{NoteKind}
+func NoteTypes() NoteTypeSet {
+	return NoteTypeSet{NoteKind}
+}
 
 // OrDefault is t, or NoteTypes when t is nil.
 func (t NoteTypeSet) OrDefault() NoteTypeSet {
 	if t == nil {
-		return NoteTypes
+		return NoteTypes()
 	}
 
 	return t
@@ -152,7 +158,7 @@ func targetsOf(placedEdge chaosdial.PlacedEdge) []chaosdial.Target {
 func semantic(edges []chaosdial.PlacedEdge) []chaosdial.PlacedEdge {
 	out := []chaosdial.PlacedEdge{}
 	for _, e := range edges {
-		if !SystemPredicates.Has(e.Predicate) {
+		if !SystemPredicates().Has(e.Predicate) {
 			out = append(out, e)
 		}
 	}
@@ -200,7 +206,7 @@ func guard(
 		for _, owner := range owners {
 			label, known := labels[owner]
 			label = strings.ToLower(strings.TrimSpace(label))
-			if known && !DeletableOwners.Has(label) {
+			if known && !DeletableOwners().Has(label) {
 				return &DeleteRefusal{NodeID: ident, Code: protected, Detail: fmt.Sprintf(
 					"%s is owned by %s, not calliope",
 					ident,
@@ -289,7 +295,7 @@ func planDeletion(
 		NodeID: ident, Status: "would_delete", EdgesOut: map[string]int{}, EdgesIn: map[string]int{},
 		Blobs: []string{}, Tags: []string{},
 	}
-	checked, refusal, err := checkNote(ctx, dial, ident, batch, NoteTypes)
+	checked, refusal, err := checkNote(ctx, dial, ident, batch, NoteTypes())
 	if err != nil || refusal != nil {
 		return nil, refusal, err
 	}
@@ -487,7 +493,8 @@ func DeleteNotes(
 	tags TagStore,
 	input DeleteNotesInput,
 ) (DeleteNotesResult, error) {
-	if invalid := validateIDs(input.IDs); invalid != nil {
+	invalid := validateIDs(input.IDs)
+	if invalid != nil {
 		return DeleteNotesResult{}, invalid
 	}
 	placed, ok := placedOf(dial)

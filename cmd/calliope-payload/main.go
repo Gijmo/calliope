@@ -15,10 +15,8 @@ import (
 	"time"
 )
 
-var exit = os.Exit
-
 func main() {
-	exit(run(context.Background(), os.Args[1:], os.Getenv, os.Stderr, Assemble))
+	os.Exit(run(context.Background(), os.Args[1:], os.Getenv, os.Stderr, Assemble))
 }
 
 // run parses args and assembles the payload through assemble; the return is

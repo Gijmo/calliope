@@ -204,7 +204,7 @@ func treeAt(ctx context.Context, dial chaosdial.Dial, container string, asOfTx i
 	}
 	preds := []string{PredPosition, PredContent, PredRef}
 	if withFacts {
-		preds = append(preds, SlotFactPredicates...)
+		preds = append(preds, SlotFactPredicates()...)
 	}
 	slotRows, err := dial.QuadsFrom(ctx, slots, &asOfTx, preds, "")
 	if err != nil {
@@ -263,7 +263,8 @@ func ReadContainer(ctx context.Context, facet *Facet, container string, opts Rea
 	}
 	if opts.Placements {
 		for i := range blocks {
-			if blocks[i].Placements, err = PlacementsOf(ctx, facet.Dial, blocks[i].Slot); err != nil {
+			blocks[i].Placements, err = PlacementsOf(ctx, facet.Dial, blocks[i].Slot)
+			if err != nil {
 				return ReadResult{}, err
 			}
 		}
@@ -449,7 +450,7 @@ func ReadContainers(
 	if len(allSlots) > 0 {
 		preds := []string{PredPosition, PredContent, PredRef}
 		if opts.Facts {
-			preds = append(preds, SlotFactPredicates...)
+			preds = append(preds, SlotFactPredicates()...)
 		}
 		slotRows, err = dial.QuadsFrom(ctx, allSlots, nil, preds, "")
 		if err != nil {

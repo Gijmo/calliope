@@ -129,9 +129,12 @@ func Assemble(ctx context.Context, options Options) (err error) {
 	return nil
 }
 
+// errsPerDir is the errors reset collects for one directory: its removal and its re-creation.
+const errsPerDir = 2
+
 // reset leaves each directory existing and empty.
 func reset(dirs ...string) error {
-	errs := make([]error, 0, 2*len(dirs))
+	errs := make([]error, 0, errsPerDir*len(dirs))
 	for _, dir := range dirs {
 		errs = append(errs, os.RemoveAll(dir), os.MkdirAll(dir, dirMode))
 	}

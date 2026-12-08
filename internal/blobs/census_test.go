@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
@@ -28,7 +30,7 @@ func (r rig) deps() Deps { return Deps{GC: r.gc, Dial: r.dial} }
 // hold makes the graph name each blob id, as a saved block does.
 func (r rig) hold(t *testing.T, ids ...string) {
 	t.Helper()
-	res, err := r.dial.Admit(bg, []chaosdial.Op{chaosdial.OpCreate("Note", "doc")}, testNotes, nil)
+	res, err := r.dial.Admit(bg(), []chaosdial.Op{chaosdial.OpCreate("Note", "doc")}, testNotes, nil)
 	if err != nil || len(res.Minted) != 1 {
 		t.Fatalf("mint: %v %v", res, err)
 	}
@@ -36,18 +38,14 @@ func (r rig) hold(t *testing.T, ids ...string) {
 	for _, id := range ids {
 		ops = append(ops, chaosdial.OpAdd(res.Minted[0], "tree_content", chaosdial.Blob(id)))
 	}
-	_, err = r.dial.Admit(bg, ops, testNotes, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err = r.dial.Admit(bg(), ops, testNotes, nil)
+	asserts.NoErr(t, err)
 }
 
 func census(t *testing.T, r rig, opts Options) Report {
 	t.Helper()
-	rep, err := RunCensus(bg, r.deps(), opts)
-	if err != nil {
-		t.Fatal(err)
-	}
+	rep, err := RunCensus(bg(), r.deps(), opts)
+	asserts.NoErr(t, err)
 
 	return rep
 }
@@ -68,10 +66,10 @@ func TestCensusMarksThenReapsAnOrphanAndNeverTouchesTheReferenced(t *testing.T) 
 	if !round2.Executed || !reflect.DeepEqual(round2.Reaped, []string{orphan}) || rig.store.Size() != 1 {
 		t.Fatalf("round 2 = %+v with %d blobs", round2, rig.store.Size())
 	}
-	if _, ok, _ := rig.store.FindByContent(bg, "referenced prose"); !ok {
+	if _, ok, _ := rig.store.FindByContent(bg(), "referenced prose"); !ok {
 		t.Fatal("the referenced blob was reaped")
 	}
-	if _, ok, _ := rig.store.GetText(bg, orphan); ok {
+	if _, ok, _ := rig.store.GetText(bg(), orphan); ok {
 		t.Fatal("the orphan survived the reap")
 	}
 }
@@ -88,7 +86,7 @@ func TestCensusSparesAMarkedBlobLaterReferenced(t *testing.T) {
 	if len(round2.Reaped) != 0 || len(round2.Marked) != 0 {
 		t.Fatalf("round 2 = %+v, want nothing reaped or marked", round2)
 	}
-	if text, _, _ := rig.store.GetText(bg, pending); text != "minted for a save in flight" {
+	if text, _, _ := rig.store.GetText(bg(), pending); text != "minted for a save in flight" {
 		t.Fatal("the referenced blob was lost")
 	}
 }
@@ -107,7 +105,7 @@ func TestCensusIncompleteMarksAndReapsNothingAndNamesEveryReporter(t *testing.T)
 		!reflect.DeepEqual(rep.Reporters, want) {
 		t.Fatalf("report = %+v", rep)
 	}
-	if marks, _ := rig.gc.ReadMarks(bg); len(marks) != 0 {
+	if marks, _ := rig.gc.ReadMarks(bg()); len(marks) != 0 {
 		t.Fatalf("an incomplete census wrote marks %v", marks)
 	}
 }
@@ -147,7 +145,7 @@ func TestCensusOfAnEmptyStoreMarksNothingAndNeverListsCandidates(t *testing.T) {
 	if len(rep.Marked) != 0 || len(rep.Reaped) != 0 || len(rep.Dangling) != 0 {
 		t.Fatalf("report = %+v", rep)
 	}
-	if marks, _ := r.gc.ReadMarks(bg); len(marks) != 0 {
+	if marks, _ := r.gc.ReadMarks(bg()); len(marks) != 0 {
 		t.Fatalf("marks = %v", marks)
 	}
 }
@@ -175,7 +173,7 @@ func TestCensusSparesAMarkedOrphanUntilExecuteAndTheReapedLeaveTheMarks(t *testi
 	if !reflect.DeepEqual(wet.Reaped, []string{ident}) || len(wet.Marked) != 0 {
 		t.Fatalf("wet run = %+v", wet)
 	}
-	if marks, _ := rig.gc.ReadMarks(bg); len(marks) != 0 {
+	if marks, _ := rig.gc.ReadMarks(bg()); len(marks) != 0 {
 		t.Fatalf("marks = %v", marks)
 	}
 }
@@ -267,7 +265,7 @@ func TestCensusPassesAStoreFailureThrough(t *testing.T) {
 	for _, op := range []string{"max", "list", "marks", "reap", "write"} {
 		r := newRig()
 		mustMint(t, r.store, "x")
-		_, err := RunCensus(bg, Deps{GC: failingGc{GcStore: r.gc, fail: op}, Dial: r.dial}, Options{Execute: true})
+		_, err := RunCensus(bg(), Deps{GC: failingGc{GcStore: r.gc, fail: op}, Dial: r.dial}, Options{Execute: true})
 		if err == nil || !strings.Contains(err.Error(), "gc "+op) {
 			t.Errorf("%s: err = %v", op, err)
 		}

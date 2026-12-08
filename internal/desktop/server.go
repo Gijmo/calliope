@@ -76,9 +76,11 @@ func serveBody(writer http.ResponseWriter, req *http.Request, b Backend, cors ma
 	store, err := b.Ready(req.Context())
 	if err == nil {
 		var body any
-		if body, err = readJSON(req); err == nil {
+		body, err = readJSON(req)
+		if err == nil {
 			var result any
-			if result, err = dispatch(req.Context(), store, body); err == nil {
+			result, err = dispatch(req.Context(), store, body)
+			if err == nil {
 				writeJSON(writer, cors, http.StatusOK, result)
 
 				return
@@ -144,7 +146,7 @@ func writeJSON(writer http.ResponseWriter, cors map[string]string, status int, v
 // statusFor is the HTTP status of a refusal: stale_section conflicts, a bad path,
 // file, verb or request is the caller's, everything else is the server's.
 func statusFor(err error) int {
-	var ref *Refusal
+	var ref *RefusalError
 	if !errors.As(err, &ref) {
 		return http.StatusInternalServerError
 	}

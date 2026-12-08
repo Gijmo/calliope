@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/tree"
 )
@@ -31,7 +33,7 @@ func bTexts(sections []tree.Section) []string {
 
 func bSink(t *testing.T, r *bRig, bodies tree.NoteBodies, in WriteDocumentInput) SinkResult {
 	t.Helper()
-	res, err := SinkNoteVersion(bg, bodies, r.fx, scope, r.tags, in, nil, SinkOptions{})
+	res, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, in, nil, SinkOptions{})
 	if err != nil {
 		t.Fatalf("sink %s: %v", in.SourcePath, err)
 	}
@@ -53,10 +55,10 @@ func TestSinkNoteVersionMintsWithProvenanceAndOneBlock(t *testing.T) {
 	})
 	bEq(t, "flags", [2]any{res.Created, res.Generation}, [2]any{true, GenerationMinted})
 	bEq(t, "body", bTexts(bodies.bodies[res.NodeID]), []string{body})
-	found, _ := bRig.fx.FindByName(bg, testNote, "Brain Soup/Idea.md")
+	found, _ := bRig.fx.FindByName(bg(), testNote, "Brain Soup/Idea.md")
 	bEq(t, "identity", found, []string{res.NodeID})
 
-	edges, _ := bRig.fx.Edges(bg, res.NodeID)
+	edges, _ := bRig.fx.Edges(bg(), res.NodeID)
 	for predicate, want := range map[string]string{
 		sourcePath: "Brain Soup/Idea.md", rawHash: tree.TextHash(body), sourceKind: "vault-note",
 		mtime: "2026-06-30T20:00:00-04:00", title: "Idea", schemaType: "DigitalDocument", testHastag: testBrainSoup,
@@ -79,7 +81,7 @@ func TestSinkNoteVersionSupersedesAndANoopWritesNothing(t *testing.T) {
 	v2 := bSink(t, bRig, bodies, bPaths("Notes/n.md", "v2"))
 	bEq(t, "v2", [3]any{v2.NodeID, v2.Created, v2.Generation}, [3]any{sinkResult.NodeID, false, GenerationSuperseded})
 	bEq(t, "body", bTexts(bodies.bodies[sinkResult.NodeID]), []string{"v2"})
-	edges, _ := bRig.fx.Edges(bg, sinkResult.NodeID)
+	edges, _ := bRig.fx.Edges(bg(), sinkResult.NodeID)
 	hashes := []string{}
 	for _, e := range edges {
 		if e.Predicate == rawHash {
@@ -98,10 +100,11 @@ func TestSinkNoteVersionSupersedesAndANoopWritesNothing(t *testing.T) {
 }
 
 func TestSinkRefusedMintIsANotesSinkErrorWithViolations(t *testing.T) {
+	t.Parallel()
 	r, bodies := newBRig(t), newMemBodies()
 	violations := []any{map[string]any{testRule: testNope}}
 	r.fx.RefuseAll(violations)
-	_, err := SinkNoteVersion(bg, bodies, r.fx, scope, r.tags, bPaths("Notes/refused.md", "x"), nil, SinkOptions{})
+	_, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, bPaths("Notes/refused.md", "x"), nil, SinkOptions{})
 	miss := asMiss[*NotesSinkError](t, err)
 	bEq(t, "violations", miss.Violations, violations)
 	bEq(t, "message", miss.Error(), "notes-sink: admit_refused: ensureNotesRoot: mint refused")
@@ -112,7 +115,7 @@ func TestSinkSuppressedPathRefusesAndTheHiddenBodyIsUntouched(t *testing.T) {
 	r, bodies := newBRig(t), newMemBodies()
 	sinkResult := bSink(t, r, bodies, bPaths("Notes/hidden.md", "v1"))
 	r.edge(sinkResult.NodeID, SuppressedPredicate, chaosdial.Literal(SuppressedValue))
-	_, err := SinkNoteVersion(bg, bodies, r.fx, scope, r.tags, bPaths("Notes/hidden.md", "v2"), nil, SinkOptions{})
+	_, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, bPaths("Notes/hidden.md", "v2"), nil, SinkOptions{})
 	miss := asMiss[*NotesSinkError](t, err)
 	bEq(t, "message", miss.Msg, "notes-sink: suppressed_exists: a suppressed note already holds the title "+
 		"("+sinkResult.NodeID+
@@ -130,13 +133,11 @@ func TestDissolveContainerPromotesABlockGrainContainer(t *testing.T) {
 		Title:      new("Multi"),
 		Mtime:      new("2026-08-01T00:00:00Z"),
 	}
-	res, err := DissolveContainer(bg, bodies, bRig.fx, scope, bRig.tags, dissolveContainerInput)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res, err := DissolveContainer(bg(), bodies, bRig.fx, scope, bRig.tags, dissolveContainerInput)
+	asserts.NoErr(t, err)
 	bEq(t, "flags", [2]any{res.Created, res.Generation}, [2]any{true, GenerationMinted})
 	bEq(t, "body", bTexts(bodies.bodies[res.NodeID]), blocks)
-	edges, _ := bRig.fx.Edges(bg, res.NodeID)
+	edges, _ := bRig.fx.Edges(bg(), res.NodeID)
 	for predicate, want := range map[string]string{sourcePath: "Notes/multi.md", title: "Multi", testHastag: "#f9"} {
 		if got, _ := bAttr(edges, predicate); got != want {
 			t.Errorf("%s = %q, want %q", predicate, got, want)
@@ -144,18 +145,14 @@ func TestDissolveContainerPromotesABlockGrainContainer(t *testing.T) {
 	}
 
 	admits := len(bRig.fx.Admits)
-	again, err := DissolveContainer(bg, bodies, bRig.fx, scope, bRig.tags, dissolveContainerInput)
-	if err != nil {
-		t.Fatal(err)
-	}
+	again, err := DissolveContainer(bg(), bodies, bRig.fx, scope, bRig.tags, dissolveContainerInput)
+	asserts.NoErr(t, err)
 	bEq(t, "again", again.Generation, GenerationNooped)
 	bEq(t, "admits", len(bRig.fx.Admits), admits)
 
 	dissolveContainerInput.Blocks = []string{testMulti, "rewritten"}
-	v2, err := DissolveContainer(bg, bodies, bRig.fx, scope, bRig.tags, dissolveContainerInput)
-	if err != nil {
-		t.Fatal(err)
-	}
+	v2, err := DissolveContainer(bg(), bodies, bRig.fx, scope, bRig.tags, dissolveContainerInput)
+	asserts.NoErr(t, err)
 	bEq(t, "v2", v2.Generation, GenerationSuperseded)
 	bEq(t, "v2 body", bTexts(bodies.bodies[res.NodeID]), []string{testMulti, "rewritten"})
 }
@@ -163,15 +160,13 @@ func TestDissolveContainerPromotesABlockGrainContainer(t *testing.T) {
 func TestDissolveContainerCarriesEveryProvenanceField(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, legacy)
 	bRig, bodies := newBRig(t), newMemBodies()
-	res, err := DissolveContainer(bg, bodies, bRig.fx, scope, nil, DissolveContainerInput{
+	res, err := DissolveContainer(bg(), bodies, bRig.fx, scope, nil, DissolveContainerInput{
 		SourcePath: "Notes/full.md", Blocks: []string{"a", "b"}, Title: new("Full"), SchemaType: new("Article"),
 		SourceKind: new("import"), Mtime: new("2026-08-01T00:00:00Z"), Ctime: new("2026-07-01T00:00:00Z"),
 		FilePath: new("/vault/full.md"), RawHash: new("h-1"),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	edges, _ := bRig.fx.Edges(bg, res.NodeID)
+	asserts.NoErr(t, err)
+	edges, _ := bRig.fx.Edges(bg(), res.NodeID)
 	for predicate, want := range map[string]string{
 		sourcePath: "Notes/full.md", rawHash: "h-1", sourceKind: "import", title: "Full", schemaType: "Article",
 		"file_path": "/vault/full.md", mtime: "2026-07-31T20:00:00-04:00", ctime: "2026-06-30T20:00:00-04:00",
@@ -181,17 +176,15 @@ func TestDissolveContainerCarriesEveryProvenanceField(t *testing.T) {
 		}
 	}
 	defaulted, err := DissolveContainer(
-		bg,
+		bg(),
 		bodies,
 		bRig.fx,
 		scope,
 		nil,
 		DissolveContainerInput{SourcePath: "Notes/plain.md", Blocks: []string{"x", "y"}},
 	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	edges, _ = bRig.fx.Edges(bg, defaulted.NodeID)
+	asserts.NoErr(t, err)
+	edges, _ = bRig.fx.Edges(bg(), defaulted.NodeID)
 	if got, _ := bAttr(edges, rawHash); got != tree.TextHash("x\n\ny") {
 		t.Errorf("raw_hash = %q, want the sha256 of the blocks joined by a blank line", got)
 	}
@@ -213,17 +206,15 @@ func TestSinkOptionsIdentityAndExtraAttrs(t *testing.T) {
 	extra := &Attrs{}
 	extra.Set("isArchived", "true")
 	extra.Set(schemaType, "Archived")
-	res, err := SinkNoteVersion(bg, bodies, bRig.fx, scope, bRig.tags, bPaths(
+	res, err := SinkNoteVersion(bg(), bodies, bRig.fx, scope, bRig.tags, bPaths(
 		"Old/Path.md",
 		"body",
 	), new("2026-12-03T12:00:00Z"),
 		SinkOptions{Identity: new("Archive/Path"), ExtraAttrs: extra})
-	if err != nil {
-		t.Fatal(err)
-	}
-	found, _ := bRig.fx.FindByName(bg, testNote, "Archive/Path")
+	asserts.NoErr(t, err)
+	found, _ := bRig.fx.FindByName(bg(), testNote, "Archive/Path")
 	bEq(t, "identity", found, []string{res.NodeID})
-	edges, _ := bRig.fx.Edges(bg, res.NodeID)
+	edges, _ := bRig.fx.Edges(bg(), res.NodeID)
 	for predicate, want := range map[string]string{
 		sourcePath:   "Old/Path.md",
 		"isArchived": "true",
@@ -247,7 +238,7 @@ func TestSinkReconcileRetractsAStaleSiblingBesideWant(t *testing.T) {
 	bRig.edge(v1.NodeID, title, chaosdial.Node(v1.NodeID))
 	before := len(bRig.fx.Admits)
 	bSink(t, bRig, bodies, in)
-	edges, _ := bRig.fx.Edges(bg, v1.NodeID)
+	edges, _ := bRig.fx.Edges(bg(), v1.NodeID)
 	titles := []chaosdial.NodeEdge{}
 	for _, e := range edges {
 		if e.Predicate == title {
@@ -311,9 +302,9 @@ func (s *bPlacedStub) Referrers(context.Context, string) ([]chaosdial.PlacedEdge
 	return nil, nil
 }
 
-func bWant(predicate, value string) *Attrs {
+func bWant(value string) *Attrs {
 	a := &Attrs{}
-	a.Set(predicate, value)
+	a.Set(title, value)
 
 	return a
 }
@@ -343,10 +334,8 @@ func TestReconcileAttrsOverPlacedReads(t *testing.T) {
 			false,
 		), placed("Want", graphB, false), placed(testStale, "", false), placed(count, graphA, true),
 	}}
-	err := ReconcileAttrs(bg, stub, scope, count, bWant(title, "Want"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	err := ReconcileAttrs(bg(), stub, scope, count, bWant("Want"))
+	asserts.NoErr(t, err)
 	if len(stub.sent) != 1 || len(stub.sent[0]) != 3 {
 		t.Fatalf("sent = %v, want one batch of three removals", stub.sent)
 	}
@@ -357,10 +346,8 @@ func TestReconcileAttrsOverPlacedReads(t *testing.T) {
 	bEq(t, "node", [3]any{ops[2].Name(), ops[2]["to_node"], ops[2]["graph"]}, [3]any{removeedge, count, graphA})
 
 	exact := &bPlacedStub{bStub: &bStub{}, placed: []chaosdial.PlacedEdge{placed("Want", graphA, false)}}
-	err = ReconcileAttrs(bg, exact, scope, count, bWant(title, "Want"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	err = ReconcileAttrs(bg(), exact, scope, count, bWant("Want"))
+	asserts.NoErr(t, err)
 	bEq(t, "exact", len(exact.sent), 0)
 }
 
@@ -368,10 +355,8 @@ func TestReconcileAttrsFallsBackToEdgesAndSurfacesFailures(t *testing.T) {
 	t.Parallel()
 	count := hex64("a")
 	bare := &bStub{edges: []chaosdial.NodeEdge{{Predicate: title, Value: testStale}}}
-	err := ReconcileAttrs(bg, bare, scope, count, bWant(title, "Want"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	err := ReconcileAttrs(bg(), bare, scope, count, bWant("Want"))
+	asserts.NoErr(t, err)
 	ops := bare.sent[0]
 	bEq(
 		t,
@@ -380,14 +365,14 @@ func TestReconcileAttrsFallsBackToEdgesAndSurfacesFailures(t *testing.T) {
 		[4]any{removeedge, testStale, addedge, "Want"},
 	)
 
-	err = ReconcileAttrs(bg, &bStub{edgesErr: errFault}, scope, count, bWant(title, "Want"))
+	err = ReconcileAttrs(bg(), &bStub{edgesErr: errFault}, scope, count, bWant("Want"))
 	bEq(t, "edges error", errors.Is(err, errFault), true)
-	err = ReconcileAttrs(bg, &bPlacedStub{bStub: &bStub{}, placedErr: errFault}, scope, count, bWant(title, "Want"))
+	err = ReconcileAttrs(bg(), &bPlacedStub{bStub: &bStub{}, placedErr: errFault}, scope, count, bWant("Want"))
 	bEq(t, "placed error", errors.Is(err, errFault), true)
-	err = ReconcileAttrs(bg, &bStub{admitErr: errFault}, scope, count, bWant(title, "Want"))
+	err = ReconcileAttrs(bg(), &bStub{admitErr: errFault}, scope, count, bWant("Want"))
 	bEq(t, "admit error", errors.Is(err, errFault), true)
 	violations := []any{map[string]any{testRule: "no"}}
-	err = ReconcileAttrs(bg, &bStub{refuse: violations}, scope, count, bWant(title, "Want"))
+	err = ReconcileAttrs(bg(), &bStub{refuse: violations}, scope, count, bWant("Want"))
 	miss := asMiss[*NotesSinkError](t, err)
 	bEq(
 		t,
@@ -403,10 +388,8 @@ func TestSinkWitnessAsksTheCoreAndAgreesWithLegacy(t *testing.T) {
 	r, bodies := newBRig(t), newMemBodies()
 	opts := SinkOptions{AdditiveAttrs: []Attr{{Predicate: documentID, Value: "d1"}}}
 	sink := func(body string) {
-		_, err := SinkNoteVersion(bg, bodies, r.fx, scope, r.tags, bPaths("W/n.md", body), nil, opts)
-		if err != nil {
-			t.Fatal(err)
-		}
+		_, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, bPaths("W/n.md", body), nil, opts)
+		asserts.NoErr(t, err)
 	}
 	sink("v1")
 	sink("v2")
@@ -426,7 +409,7 @@ func TestSinkRefusedAttributeBatchIsNotWitnessed(t *testing.T) {
 	first := bSink(t, r, bodies, bPaths("W/e.md", "v1"))
 	violations := []any{map[string]any{testRule: "no"}}
 	r.fx.RefuseAll(violations)
-	_, err := SinkNoteVersion(bg, bodies, r.fx, scope, r.tags, bPaths("W/e.md", "v2"), nil, SinkOptions{})
+	_, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, bPaths("W/e.md", "v2"), nil, SinkOptions{})
 	miss := asMiss[*NotesSinkError](t, err)
 	bEq(t, "message", miss.Msg, "notes-sink: the gate refused the attribute batch for "+first.NodeID)
 	bEq(t, "violations", miss.Violations, violations)
@@ -445,31 +428,24 @@ func TestAssertAdditiveAttrs(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, legacy)
 	bRig, bodies := newBRig(t), newMemBodies()
 	opts := SinkOptions{AdditiveAttrs: []Attr{{Predicate: documentID, Value: "d1"}}}
-	first, err := SinkNoteVersion(bg, bodies, bRig.fx, scope, bRig.tags, bPaths("W/f.md", "x"), nil, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
+	first, err := SinkNoteVersion(bg(), bodies, bRig.fx, scope, bRig.tags, bPaths("W/f.md", "x"), nil, opts)
+	asserts.NoErr(t, err)
 	admits := len(bRig.fx.Admits)
-	err = AssertAdditiveAttrs(bg, bRig.fx, scope, first.NodeID, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := AssertAdditiveAttrs(
-		bg,
+	err = AssertAdditiveAttrs(bg(), bRig.fx, scope, first.NodeID, nil)
+	asserts.NoErr(t, err)
+	err = AssertAdditiveAttrs(
+		bg(),
 		bRig.fx,
 		scope,
 		first.NodeID,
 		[]Attr{{Predicate: documentID, Value: "d1"}},
-	); err != nil {
-		t.Fatal(err)
-	}
+	)
+	asserts.NoErr(t, err)
 	bEq(t, "nothing to assert", len(bRig.fx.Admits), admits)
 
 	pairs := []Attr{{documentID, "d1"}, {documentID, "d2"}, {documentID, "d2"}, {testOther, "d1"}}
-	err = AssertAdditiveAttrs(bg, bRig.fx, scope, first.NodeID, pairs)
-	if err != nil {
-		t.Fatal(err)
-	}
+	err = AssertAdditiveAttrs(bg(), bRig.fx, scope, first.NodeID, pairs)
+	asserts.NoErr(t, err)
 	bEq(t, "one admit", len(bRig.fx.Admits), admits+1)
 	got := make([][3]any, 0, len(bRig.fx.Admits[admits].Ops))
 	for _, op := range bRig.fx.Admits[admits].Ops {
@@ -479,7 +455,7 @@ func TestAssertAdditiveAttrs(t *testing.T) {
 
 	violations := []any{map[string]any{testRule: "no"}}
 	bRig.fx.RefuseAll(violations)
-	err = AssertAdditiveAttrs(bg, bRig.fx, scope, first.NodeID, []Attr{{Predicate: "more", Value: "x"}})
+	err = AssertAdditiveAttrs(bg(), bRig.fx, scope, first.NodeID, []Attr{{Predicate: "more", Value: "x"}})
 	miss := asMiss[*NotesSinkError](t, err)
 	bEq(
 		t,
@@ -499,7 +475,7 @@ func TestAssertAdditiveAttrsFaultsAtEveryDialCall(t *testing.T) {
 		return r.fx
 	}
 	sweepFaults(t, build, func(d *faultDial) error {
-		return AssertAdditiveAttrs(bg, d, scope, node, []Attr{{Predicate: documentID, Value: "d1"}})
+		return AssertAdditiveAttrs(bg(), d, scope, node, []Attr{{Predicate: documentID, Value: "d1"}})
 	})
 }
 
@@ -513,7 +489,7 @@ func TestReconcileAttrsFaultsAtEveryDialCall(t *testing.T) {
 		return r.fx
 	}
 	sweepFaults(t, build, func(d *faultDial) error {
-		return ReconcileAttrs(bg, d, scope, node, bWant(title, "Held"))
+		return ReconcileAttrs(bg(), d, scope, node, bWant("Held"))
 	})
 }
 
@@ -528,23 +504,21 @@ func TestSinkFaultsAtEveryDialCall(t *testing.T) {
 			bodies, tags = b, bRig.tags
 			if existing {
 				_, err := DissolveContainer(
-					bg,
+					bg(),
 					b,
 					bRig.fx,
 					scope,
 					bRig.tags,
 					DissolveContainerInput{SourcePath: "S/doc.md", Blocks: []string{"old"}},
 				)
-				if err != nil {
-					t.Fatal(err)
-				}
+				asserts.NoErr(t, err)
 			}
 
 			return bRig.fx
 		}
 		sweepFaultsLax(t, build, func(d *faultDial) error {
 			_, err := DissolveContainer(
-				bg,
+				bg(),
 				bodies,
 				d,
 				scope,
@@ -563,7 +537,7 @@ func TestSinkSwallowsATagMirrorFault(t *testing.T) {
 		r, bodies := newBRig(t), newMemBodies()
 		factTypes := &faultTags{TagStore: r.tags, failAt: key}
 		_, err := DissolveContainer(
-			bg,
+			bg(),
 			bodies,
 			r.fx,
 			scope,
@@ -585,7 +559,7 @@ func TestSinkBodyFaults(t *testing.T) {
 	bodies := newMemBodies()
 	bodies.failRead = true
 	_, err := DissolveContainer(
-		bg,
+		bg(),
 		bodies,
 		bRig.fx,
 		scope,
@@ -597,7 +571,7 @@ func TestSinkBodyFaults(t *testing.T) {
 	bodies = newMemBodies()
 	bodies.failSave = true
 	_, err = DissolveContainer(
-		bg,
+		bg(),
 		bodies,
 		bRig.fx,
 		scope,
@@ -608,7 +582,7 @@ func TestSinkBodyFaults(t *testing.T) {
 
 	late := &nthBodies{memBodies: newMemBodies(), failReadAt: 2}
 	res, err := DissolveContainer(
-		bg,
+		bg(),
 		late,
 		bRig.fx,
 		scope,
@@ -624,7 +598,7 @@ func TestSinkCarriesAttrsOnTheMint(t *testing.T) {
 	t.Parallel()
 	bRig := newBRig(t)
 	res, err := CreateNote(
-		bg,
+		bg(),
 		bRig.fx,
 		scope,
 		CreateNoteInput{Title: testBornWholeMd, Attrs: []Attr{{Predicate: sourcePath, Value: testBornWholeMd}}},
@@ -653,13 +627,13 @@ func TestSinkCarriesAttrsOnTheMint(t *testing.T) {
 	if !carried {
 		t.Error("the attribute did not ride the mint batch")
 	}
-	edges, _ := bRig.fx.Edges(bg, res.NodeID)
+	edges, _ := bRig.fx.Edges(bg(), res.NodeID)
 	if got, _ := bAttr(edges, sourcePath); got != testBornWholeMd {
 		t.Errorf("source_path = %q", got)
 	}
 
 	again, err := CreateNote(
-		bg,
+		bg(),
 		bRig.fx,
 		scope,
 		CreateNoteInput{Title: testBornWholeMd, Attrs: []Attr{{Predicate: sourcePath, Value: testBornWholeMd}}},
@@ -682,10 +656,8 @@ func TestSinkLandsAMintAndAnUpdateInOneAdmitEach(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, legacy)
 	bRig, bodies := newBRig(t), newMemBodies()
 	opts := SinkOptions{AdditiveAttrs: []Attr{{Predicate: documentID, Value: "doc-1"}}}
-	_, err := SinkNoteVersion(bg, bodies, bRig.fx, scope, bRig.tags, bPaths("One/Admit.md", "plain prose"), nil, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err := SinkNoteVersion(bg(), bodies, bRig.fx, scope, bRig.tags, bPaths("One/Admit.md", "plain prose"), nil, opts)
+	asserts.NoErr(t, err)
 	noteAdmits := []int{}
 	for i, a := range bRig.fx.Admits {
 		if slices.ContainsFunc(a.Ops, func(o chaosdial.Op) bool {
@@ -700,12 +672,10 @@ func TestSinkLandsAMintAndAnUpdateInOneAdmitEach(t *testing.T) {
 	first := bSink(t, bRig, bodies, bPaths("One/Again.md", "v1"))
 	before := len(bRig.fx.Admits)
 	opts.AdditiveAttrs[0].Value = "doc-2"
-	_, err = SinkNoteVersion(bg, bodies, bRig.fx, scope, bRig.tags, bPaths("One/Again.md", "v2"), nil, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err = SinkNoteVersion(bg(), bodies, bRig.fx, scope, bRig.tags, bPaths("One/Again.md", "v2"), nil, opts)
+	asserts.NoErr(t, err)
 	bEq(t, "one admit", len(bRig.fx.Admits)-before, 1)
-	edges, _ := bRig.fx.Edges(bg, first.NodeID)
+	edges, _ := bRig.fx.Edges(bg(), first.NodeID)
 	if got, _ := bAttr(edges, documentID); got != "doc-2" {
 		t.Errorf("document_id = %q", got)
 	}

@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/search"
 	"git.notusmi.com/rob/stellar-core-go/mcpclient"
 )
@@ -42,10 +44,8 @@ func TestErosHitsMapToTheRuledEnvelopeWithTheSourceFilterOnTheWire(t *testing.T)
 		},
 		{testDocID: 2, testSourceID: 43, title: nil, testSnippet: "bare", testScore: 0.02},
 	}})}
-	res, err := NewErosSearchProvider(caller).Search(bg, "heron", "ignored", 7)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res, err := NewErosSearchProvider(caller).Search(bg(), "heron", "ignored", 7)
+	asserts.NoErr(t, err)
 	want := search.SearchResponse{
 		Hits: []search.SearchHit{
 			{ID: "42", Snippet: "The Note — matched text", Score: 0.031, Arms: []search.SearchArm{search.ArmEros}},
@@ -66,7 +66,7 @@ func TestErosHitsMapToTheRuledEnvelopeWithTheSourceFilterOnTheWire(t *testing.T)
 func TestErosAsksForTheDefaultKWhenGivenNone(t *testing.T) {
 	t.Parallel()
 	caller := &fakeCaller{reply: structuredReply(t, map[string]any{testResults: []any{}})}
-	res, _ := NewErosSearchProvider(caller).Search(bg, "x", "", 0)
+	res, _ := NewErosSearchProvider(caller).Search(bg(), "x", "", 0)
 	if caller.args["k"] != DefaultK || len(res.Hits) != 0 || len(res.ArmsDark) != 0 {
 		t.Errorf("k = %v, response = %+v", caller.args["k"], res)
 	}
@@ -81,7 +81,7 @@ func TestErosReadsTheTextWhenNoStructuredBodyRode(t *testing.T) {
 			Texts:      []string{`{"results":[{"source_id":9,"title":"T","snippet":"s","score":0.5}]}`},
 		},
 	} {
-		res, _ := NewErosSearchProvider(&fakeCaller{reply: reply}).Search(bg, "x", "", 0)
+		res, _ := NewErosSearchProvider(&fakeCaller{reply: reply}).Search(bg(), "x", "", 0)
 		want := []search.SearchHit{{ID: "9", Snippet: "T — s", Score: 0.5, Arms: []search.SearchArm{search.ArmEros}}}
 		if !reflect.DeepEqual(res.Hits, want) || len(res.ArmsDark) != 0 {
 			t.Errorf("%s: response = %+v", name, res)
@@ -100,7 +100,7 @@ func TestErosReportsADarkArmNotZeroHits(t *testing.T) {
 		"unreachable too": {err: context.DeadlineExceeded},
 	}
 	for name, caller := range cases {
-		res, err := NewErosSearchProvider(caller).Search(bg, "x", "", 0)
+		res, err := NewErosSearchProvider(caller).Search(bg(), "x", "", 0)
 		if err != nil {
 			t.Fatalf("%s: error = %v", name, err)
 		}
@@ -125,7 +125,7 @@ func TestErosChunkIdentitiesArriveAsNumbersOrStrings(t *testing.T) {
 		{},
 		{testSourceID: nil, testDocID: nil, title: 5, testSnippet: 6, testScore: "high"},
 	}})}
-	res, _ := NewErosSearchProvider(caller).Search(bg, "x", "", 0)
+	res, _ := NewErosSearchProvider(caller).Search(bg(), "x", "", 0)
 	ids := make([]string, 0, len(res.Hits))
 	for _, h := range res.Hits {
 		ids = append(ids, h.ID)

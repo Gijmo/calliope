@@ -16,7 +16,7 @@ import (
 	"git.notusmi.com/rob/calliope/internal/tree"
 )
 
-var bg = context.Background()
+func bg() context.Context { return context.Background() }
 
 const scope = "notes"
 

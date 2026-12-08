@@ -11,12 +11,14 @@ import (
 	"sync"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/blobs"
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/tree"
 )
 
-var bg = context.Background()
+func bg() context.Context { return context.Background() }
 
 // rig is a store over the fixture engine in a fresh root.
 type rig struct {
@@ -85,21 +87,15 @@ func (r *rig) write(t *testing.T, nodeID, text string) {
 	t.Helper()
 	abs := r.path(nodeID)
 	err := os.MkdirAll(filepath.Dir(abs), 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	err = os.WriteFile(abs, []byte(text), 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 }
 
-func (r *rig) read(t *testing.T, nodeID string) string {
+func (r *rig) read(t *testing.T) string {
 	t.Helper()
-	raw, err := os.ReadFile(r.path(nodeID))
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw, err := os.ReadFile(r.path(testNoteMd))
+	asserts.NoErr(t, err)
 
 	return string(raw)
 }
@@ -110,18 +106,14 @@ func (r *rig) save(t *testing.T, nodeID string, texts ...string) {
 	for i, text := range texts {
 		in[i] = tree.SectionInput{Text: text}
 	}
-	err := r.store.SaveBody(bg, nodeID, in)
-	if err != nil {
-		t.Fatal(err)
-	}
+	err := r.store.SaveBody(bg(), nodeID, in)
+	asserts.NoErr(t, err)
 }
 
 func (r *rig) body(t *testing.T, nodeID string) []tree.Section {
 	t.Helper()
-	got, err := r.store.ReadBody(bg, nodeID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got, err := r.store.ReadBody(bg(), nodeID)
+	asserts.NoErr(t, err)
 
 	return got
 }
@@ -157,7 +149,7 @@ func wantTexts(t *testing.T, got []tree.Section, want ...string) {
 
 func wantRefusal(t *testing.T, err error, code, contains string) {
 	t.Helper()
-	var ref *Refusal
+	var ref *RefusalError
 	if !errors.As(err, &ref) {
 		t.Fatalf("err = %v, want a refusal %s", err, code)
 	}

@@ -22,18 +22,13 @@ func listed(t *testing.T, d Deps) []string {
 	ctx := context.Background()
 	server := NewServer("test", d)
 	a, b := mcp.NewInMemoryTransports()
-	if _, err := server.Connect(ctx, a, nil); err != nil {
-		t.Fatal(err)
-	}
+	_, err := server.Connect(ctx, a, nil)
+	asserts.NoErr(t, err)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "1"}, nil).Connect(ctx, b, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	defer func() { _ = cs.Close() }()
 	res, err := cs.ListTools(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	names := make([]string, 0, len(res.Tools))
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
@@ -44,6 +39,7 @@ func listed(t *testing.T, d Deps) []string {
 }
 
 func TestRegistrationFollowsTheFacets(t *testing.T) {
+	t.Parallel()
 	if got := listed(t, Deps{}); !slices.Equal(got, []string{search2, "tag_seed_read"}) {
 		t.Errorf("bare server serves %v", got)
 	}
@@ -57,8 +53,8 @@ func TestRegistrationFollowsTheFacets(t *testing.T) {
 		Containers: &tree.Facet{Blobs: prose, Dial: dial, GC: blobs.NewFixtureGc(prose)},
 		Telemetry:  &bus.MemoryProducer{},
 	}
-	if got := listed(t, full); len(got) != len(defs) {
-		t.Errorf("a full server serves %d verbs, want %d: %v", len(got), len(defs), got)
+	if got := listed(t, full); len(got) != len(defs()) {
+		t.Errorf("a full server serves %d verbs, want %d: %v", len(got), len(defs()), got)
 	}
 	noGC := full
 	noGC.Containers = &tree.Facet{Blobs: prose, Dial: dial}
@@ -68,6 +64,7 @@ func TestRegistrationFollowsTheFacets(t *testing.T) {
 }
 
 func TestCheckCallSpellsTheFirstRuleBroken(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ verb, args, want string }{
 		{createNote, `{}`, "required: title"},
 		{createNote, `{"title":"a","bogus":1}`, "no such field: bogus"},
@@ -97,7 +94,8 @@ func TestCheckCallSpellsTheFirstRuleBroken(t *testing.T) {
 		{writeContainer, `{"container":"` + zeros + `","ops":[]}`, "Too small: expected array to have >=1 items at ops"},
 		{
 			writeContainer,
-			`{"container":"` + zeros + `","ops":[{"op":"remove","slot":"` + zeros + `","position":"a","blobId":"1","placements":"no"}]}`,
+			`{"container":"` + zeros + `","ops":[{"op":"remove","slot":"` + zeros +
+				`","position":"a","blobId":"1","placements":"no"}]}`,
 			`Invalid input: expected "orphan" at ops[0].placements`,
 		},
 		{
@@ -116,9 +114,7 @@ func TestCheckCallSpellsTheFirstRuleBroken(t *testing.T) {
 	}
 	for _, client := range cases {
 		s, err := parseSchema(mustRead(inputSchemas, "inputschema/"+client.verb+".schema.json"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 		got := checkCall(s, json.RawMessage(client.args))
 		switch {
 		case client.want == "" && got != nil:
@@ -137,10 +133,9 @@ func TestCheckCallSpellsTheFirstRuleBroken(t *testing.T) {
 const zeros = "0000000000000000000000000000000000000000000000000000000000000002"
 
 func TestACallThatIsNotAnObjectPassesTheCheck(t *testing.T) {
+	t.Parallel()
 	s, err := parseSchema(mustRead(inputSchemas, "inputschema/search.schema.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	if checkCall(s, json.RawMessage(`[1]`)) != nil {
 		t.Error("a non-object body is the handler's to refuse")
 	}
