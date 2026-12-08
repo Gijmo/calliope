@@ -68,7 +68,7 @@ Seams are the process's reach to the database, the broker and the telemetry expo
 
 ```go
 type Seams struct {
-    Connect        func(context.Context, string, dbauth.SVIDSource) (pgdb.DB, func(), error)
+    Connect        func(context.Context, string, dbauth.SVIDSource) (pgdb.Conn, func(), error)
     NewProducer    func(bootstrap, clientID string) (producer, error)
     StartTelemetry func(context.Context, telemetry.Config, time.Duration) telemetry.Shutdown
 }

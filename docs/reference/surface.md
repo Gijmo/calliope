@@ -35,8 +35,13 @@ No exported identifiers.
 
 [Reference](internal/asserts.md) — Package asserts holds the test-side checked type assertion.
 
-- `func As[T any](tb testing.TB, v any) T`
+- `func As[T any](tb testing.TB, v any, out *T)`
+- `func Float(tb testing.TB, v any) float64`
+- `func Int(tb testing.TB, v any) int64`
+- `func List(tb testing.TB, v any) []any`
+- `func Map(tb testing.TB, v any) map[string]any`
 - `func NoErr(tb testing.TB, err error)`
+- `func Str(tb testing.TB, v any) string`
 
 ## internal/blobs
 
@@ -212,13 +217,15 @@ No exported identifiers.
 - `func WithCallerSubject(ctx context.Context, subject string) context.Context`
 - `type AdmitCall`
 - `type AdmitResult`
+- `type Attributed`
+    - `func Attributing(dial Dial, sink AuthorshipSink) *Attributed`
+    - `func (a *Attributed) Admit(ctx context.Context, ops []Op, scope string, expect []Expect) (AdmitResult, error)`
 - `type Author`
     - `func AuthorFrom(ctx context.Context) (Author, bool)`
 - `type Authorship`
 - `type AuthorshipSink`
 - `type Caller`
 - `type Dial`
-    - `func Attributing(dial Dial, sink AuthorshipSink) Dial`
 - `type Error`
     - `func (e *Error) Error() string`
 - `type Expect`
@@ -276,9 +283,10 @@ No exported identifiers.
     - `func OpRemove(fromID, predicate string, target Target, graph string) Op`
     - `func (o Op) Name() string`
 - `type Options`
+- `type Placed`
+    - `func AsPlaced(dial Dial) (Placed, bool)`
 - `type PlacedEdge`
 - `type PlacedReader`
-    - `func AsPlaced(dial Dial) (PlacedReader, bool)`
 - `type QuadReader`
 - `type QuadRow`
 - `type RefsEcho`
@@ -296,7 +304,6 @@ No exported identifiers.
     - `func Node(ref string) Target`
     - `func RetractTargets(predicate, value string) []Target`
     - `func TypedLiteral(value, dtype string) Target`
-- `type Wrapper`
 
 ## internal/desktop
 
@@ -589,7 +596,12 @@ No exported identifiers.
 [Reference](internal/pgdb.md) — Package pgdb is calliope's Postgres seam: the narrow query surface the stores consume, and the login that opens the pool they run on.
 
 - `func Open(ctx context.Context, dsn string, src dbauth.SVIDSource) (*pgxpool.Pool, error)`
+- `type Conn`
+    - `func FromPgx(q Querier) Conn`
 - `type DB`
+- `type Querier`
+- `type Row`
+- `type Rows`
 
 ## internal/search
 
