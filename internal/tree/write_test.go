@@ -16,7 +16,7 @@ func predicatesOf(t *testing.T, ops []chaosdial.Op) []string {
 	t.Helper()
 	out := make([]string, 0, len(ops))
 	for _, o := range ops {
-		out = append(out, asserts.As[string](t, o["predicate"]))
+		out = append(out, asserts.Str(t, o["predicate"]))
 	}
 
 	return out

@@ -38,22 +38,22 @@ func (p *fakePool) Exec(_ context.Context, sql string, args ...any) (pgconn.Comm
 	return pgconn.CommandTag{}, p.record(sql, args)
 }
 
-func (p *fakePool) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (p *fakePool) Query(_ context.Context, sql string, args ...any) (pgdb.Rows, error) {
 	err := p.record(sql, args)
 	if err != nil {
-		return nil, err
+		return pgdb.Rows{}, err
 	}
 	for word, rows := range p.rows {
 		if strings.Contains(sql, word) {
-			return &fakeRows{rows: rows}, nil
+			return pgdb.Rows{Rows: &fakeRows{rows: rows}}, nil
 		}
 	}
 
-	return &fakeRows{}, nil
+	return pgdb.Rows{Rows: &fakeRows{}}, nil
 }
 
-func (p *fakePool) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
-	return &fakeRow{err: p.record(sql, args)}
+func (p *fakePool) QueryRow(_ context.Context, sql string, args ...any) pgdb.Row {
+	return pgdb.Row{Row: &fakeRow{err: p.record(sql, args)}}
 }
 
 func (p *fakePool) record(sql string, args []any) error {
@@ -404,15 +404,15 @@ type rowPool struct {
 	row  []any
 }
 
-func (p *rowPool) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (p *rowPool) Query(_ context.Context, sql string, args ...any) (pgdb.Rows, error) {
 	err := p.record(sql, args)
 	if err != nil {
-		return nil, err
+		return pgdb.Rows{}, err
 	}
 	rows := *p.rows
 	rows.rows = [][]any{p.row}
 
-	return &rows, nil
+	return pgdb.Rows{Rows: &rows}, nil
 }
 
 const testIdeasTreesMd = "Ideas/trees.md"

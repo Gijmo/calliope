@@ -70,7 +70,7 @@ type Config struct {
 	Stderr io.Writer
 	Boot   Boot
 	// OpenPool opens the engine's calliope database. The returned func closes it.
-	OpenPool func(ctx context.Context, dsn string) (pgdb.DB, func(), error)
+	OpenPool func(ctx context.Context, dsn string) (pgdb.Conn, func(), error)
 	// Dial dials the engine's chaosstore.
 	Dial func(chaosURL string) chaosdial.Dial
 }
@@ -86,13 +86,13 @@ func ProductionConfig(args []string, exeDir string) Config {
 	}
 }
 
-func openPool(ctx context.Context, dsn string) (pgdb.DB, func(), error) {
+func openPool(ctx context.Context, dsn string) (pgdb.Conn, func(), error) {
 	pool, err := pgdb.Open(ctx, dsn, nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("pgdb.Open: %w", err)
+		return pgdb.Conn{}, nil, fmt.Errorf("pgdb.Open: %w", err)
 	}
 
-	return pool, pool.Close, nil
+	return pgdb.FromPgx(pool), pool.Close, nil
 }
 
 // bootState is the Backend the sidecar serves: the engine's lifecycle as the

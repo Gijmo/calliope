@@ -198,7 +198,7 @@ func removed(t *testing.T, ops []chaosdial.Op) []string {
 	t.Helper()
 	out := make([]string, 0, len(ops))
 	for _, o := range ops {
-		out = append(out, asserts.As[string](t, o["predicate"])+"="+asserts.As[string](t, o["to_literal"]))
+		out = append(out, asserts.Str(t, o["predicate"])+"="+asserts.Str(t, o["to_literal"]))
 	}
 
 	return sorted(out)

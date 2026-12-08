@@ -102,9 +102,10 @@ func run(log *slog.Logger) error {
 }
 
 // producer is a bus producer that is closed with the star.
-type producer interface {
+type producer struct {
 	bus.Producer
-	Close()
+
+	Close func()
 }
 
 // probes answers /live and /ready: ok while the process serves, and ok on
@@ -223,7 +224,7 @@ func busDeps(ctx context.Context, cfg Config, backing *backend, log *slog.Logger
 		return deps, closeAll, err
 	}
 	closers = append(closers, telemetryProducer.Close)
-	deps.Telemetry = telemetryProducer
+	deps.Telemetry = telemetryProducer.Producer
 
 	return deps, closeAll, nil
 }

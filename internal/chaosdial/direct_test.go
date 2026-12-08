@@ -234,7 +234,7 @@ func TestDirectCaptureFollowsThemisWhereLocalAdmitDoesNot(t *testing.T) {
 	gOf := func(op Op, scopeName string) any {
 		ops, _ := wireOps(t, []Op{op}, scopeName).([]any)
 
-		return asserts.As[map[string]any](t, ops[len(ops)-1])["g"]
+		return asserts.Map(t, ops[len(ops)-1])["g"]
 	}
 	pinned := OpAdd(node, "p", Node(node))
 	pinned[graph2] = issuesHex
@@ -474,7 +474,7 @@ func TestDirectCaptureMinted(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			got := mintedOf(asserts.As[map[string]any](t, asJSON(t, c.reply)))
+			got := mintedOf(asserts.Map(t, asJSON(t, c.reply)))
 			same(t, minted2, got, c.want)
 		})
 	}

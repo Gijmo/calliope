@@ -116,12 +116,12 @@ func launch(t *testing.T, root string, twoWay tweaks) *sidecar {
 		text.code = Run(ctx, Config{
 			Args: args, Env: lookupOf(map[string]string{EnvPayloadDir: base}),
 			Stdin: stdinR, Stdout: text.stdout, Stderr: text.stderr, Boot: boot,
-			OpenPool: func(context.Context, string) (pgdb.DB, func(), error) {
+			OpenPool: func(context.Context, string) (pgdb.Conn, func(), error) {
 				if twoWay.openErr != nil {
-					return nil, nil, twoWay.openErr
+					return pgdb.Conn{}, nil, twoWay.openErr
 				}
 
-				return pool, func() { close(text.closed) }, nil
+				return pgdb.Conn{DB: pool}, func() { close(text.closed) }, nil
 			},
 			Dial: dial,
 		})
@@ -216,8 +216,8 @@ func TestTheSidecarBootsServesAndStopsOnItsSignal(t *testing.T) {
 	if health["ok"] != true || health["backend"] != "engine" || health["root"] != root {
 		t.Fatalf("health = %v", health)
 	}
-	ports := asserts.As[map[string]any](t, health["engine_ports"])
-	if asserts.As[float64](t, ports["pg"]) == 0 || asserts.As[float64](t, ports["chaos"]) == 0 {
+	ports := asserts.Map(t, health["engine_ports"])
+	if asserts.Float(t, ports["pg"]) == 0 || asserts.Float(t, ports["chaos"]) == 0 {
 		t.Fatalf("ports = %v", ports)
 	}
 	status, body := sidecar.post(
@@ -365,7 +365,9 @@ func TestRunExitsWhenItsPortIsTaken(t *testing.T) {
 	asserts.NoErr(t, err)
 	defer func() { _ = taken.Close() }()
 	root := t.TempDir()
-	port := asserts.As[*net.TCPAddr](t, taken.Addr()).Port
+	var addr *net.TCPAddr
+	asserts.As(t, taken.Addr(), &addr)
+	port := addr.Port
 	s := launch(t, root, tweaks{args: []string{root2, root, port2, strconv.Itoa(port)}})
 	if code := s.exit(t); code != 1 {
 		t.Fatalf("exit = %d", code)

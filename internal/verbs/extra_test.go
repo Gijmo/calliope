@@ -20,7 +20,10 @@ import (
 func textOf(t *testing.T, r *mcp.CallToolResult) string {
 	t.Helper()
 
-	return asserts.As[*mcp.TextContent](t, r.Content[0]).Text
+	var text *mcp.TextContent
+	asserts.As(t, r.Content[0], &text)
+
+	return text.Text
 }
 
 func TestFailureNamesTheMissAndKeepsTheFaultsApart(t *testing.T) {

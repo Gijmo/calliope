@@ -61,8 +61,8 @@ func TestOpenAPI(t *testing.T) {
 func TestOpenAPIDiffReportsASemanticDifference(t *testing.T) {
 	t.Parallel()
 	committed, served := committedDocument(t), servedOpenAPI(t)
-	tools := asserts.As[map[string]any](t, asserts.As[map[string]any](t, served)["x-mcp-tools"])
-	asserts.As[map[string]any](t, tools["unpin"])["description"] = "changed"
+	tools := asserts.Map(t, asserts.Map(t, served)["x-mcp-tools"])
+	asserts.Map(t, tools["unpin"])["description"] = "changed"
 	issues := openapiDiff(committed, served, nil)
 	if len(issues) != 1 || !strings.Contains(issues[0], "x-mcp-tools.unpin.description") {
 		t.Errorf("a changed description must be the one difference, got %v", issues)

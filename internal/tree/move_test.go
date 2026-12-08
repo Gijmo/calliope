@@ -301,7 +301,7 @@ func TestARelaidMemberThatAlreadyHoldsItsNewKeyIsLeftOutOfTheBatch(t *testing.T)
 	d := world.slots(world.dst)
 	touched := map[string]int{}
 	for _, o := range world.dial.lastOps() {
-		touched[asserts.As[string](t, o["from_id"])]++
+		touched[asserts.Str(t, o["from_id"])]++
 	}
 	if touched[d[0]] != 0 || touched[d[1]] != 2 {
 		t.Fatalf("ops per slot = %v", touched)

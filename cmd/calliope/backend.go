@@ -58,13 +58,13 @@ func fixtureBackend(getenv func(string) string) *backend {
 	}
 }
 
-func openPool(ctx context.Context, dsn string, src dbauth.SVIDSource) (pgdb.DB, func(), error) {
+func openPool(ctx context.Context, dsn string, src dbauth.SVIDSource) (pgdb.Conn, func(), error) {
 	pool, err := pgdb.Open(ctx, dsn, src)
 	if err != nil {
-		return pool, pool.Close, fmt.Errorf("pgdb.Open: %w", err)
+		return pgdb.Conn{}, func() {}, fmt.Errorf("pgdb.Open: %w", err)
 	}
 
-	return pool, pool.Close, nil
+	return pgdb.FromPgx(pool), pool.Close, nil
 }
 
 func pgBackend(ctx context.Context, cfg Config, src dbauth.SVIDSource) (*backend, error) {

@@ -292,9 +292,9 @@ func TestSuppressAndRestoreArgumentsAndFailurePaths(t *testing.T) {
 	bRig := newBRig(t)
 	ident := hex64("a")
 	_, err := SuppressNotes(bg(), bRig.fx, scope, SuppressInput{}, nil)
-	bEq(t, "empty", asMiss[*DeleteNotesError](t, err).Detail, "ids is empty")
+	bEq(t, "empty", deleteMiss(t, err).Detail, "ids is empty")
 	_, err = RestoreNotes(bg(), bRig.fx, scope, []string{ident, ident}, nil)
-	bEq(t, "repeated", asMiss[*DeleteNotesError](t, err).Detail, ident+" is repeated")
+	bEq(t, "repeated", deleteMiss(t, err).Detail, ident+" is repeated")
 
 	bare := bareDial{bRig.fx}
 	_, err = SuppressNotes(bg(), bare, scope, SuppressInput{IDs: []string{ident}}, nil)
@@ -307,7 +307,7 @@ func TestSuppressAndRestoreArgumentsAndFailurePaths(t *testing.T) {
 	violations := []any{map[string]any{testRule: "no"}}
 	refusing := &scriptedDial{Fixture: bRig.fx, refuseFrom: 1, violations: violations}
 	_, err = SuppressNotes(bg(), refusing, scope, SuppressInput{IDs: []string{a}, DryRun: new(false)}, nil)
-	miss := asMiss[*DeleteNotesError](t, err)
+	miss := deleteMiss(t, err)
 	bEq(
 		t,
 		"suppress refusal",
@@ -316,7 +316,7 @@ func TestSuppressAndRestoreArgumentsAndFailurePaths(t *testing.T) {
 	)
 	bEq(t, "suppress violations", miss.Violations, violations)
 	_, err = RestoreNotes(bg(), refusing, scope, []string{buf}, nil)
-	miss = asMiss[*DeleteNotesError](t, err)
+	miss = deleteMiss(t, err)
 	bEq(
 		t,
 		"restore refusal",

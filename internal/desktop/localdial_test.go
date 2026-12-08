@@ -69,7 +69,7 @@ func wireOps(t *testing.T, ops []chaosdial.Op, scope string) []any {
 	_, err := dial.Admit(bg(), ops, scope, nil)
 	asserts.NoErr(t, err)
 
-	return asserts.As[[]any](t, door.args[0][ops2])
+	return asserts.List(t, door.args[0][ops2])
 }
 
 func obj(kv ...any) map[string]any {
@@ -132,7 +132,7 @@ func TestABlobTargetCrossesAsTheBlobObjectForm(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("ops = %v", got)
 	}
-	row := asserts.As[map[string]any](t, got[0])
+	row := asserts.Map(t, got[0])
 	if !reflect.DeepEqual(row["o"], obj("$blob", "17")) || row["g"] != "notes" || row["op"] != "addEdge" {
 		t.Fatalf("row = %v", row)
 	}
@@ -167,7 +167,7 @@ func TestTheFirstCreateWinsADuplicateLabel(t *testing.T) {
 		chaosdial.OpCreate("Note", "twin"),
 		chaosdial.OpAdd("twin", "parent", chaosdial.Node("bb22")),
 	}, "notes")
-	if row := asserts.As[map[string]any](t, got[2]); !reflect.DeepEqual(row["s"], obj("$mint", 0.0)) {
+	if row := asserts.Map(t, got[2]); !reflect.DeepEqual(row["s"], obj("$mint", 0.0)) {
 		t.Fatalf("row = %v", row)
 	}
 }
@@ -176,7 +176,7 @@ func TestARemoveEdgePinsToItsRecordedGraph(t *testing.T) {
 	t.Parallel()
 	graph := strings.Repeat("cd", 32)
 	got := wireOps(t, []chaosdial.Op{chaosdial.OpRemove("a", "p", lit("v"), graph)}, "notes")
-	if row := asserts.As[map[string]any](t, got[1]); row["op"] != "removeEdge" || row["g"] != graph {
+	if row := asserts.Map(t, got[1]); row["op"] != "removeEdge" || row["g"] != graph {
 		t.Fatalf("row = %v", row)
 	}
 }
@@ -193,7 +193,7 @@ func TestAnInstantInternsAsMicrosecondsAndHashesTheCanonicalForm(t *testing.T) {
 	}
 	want, _ := ContentHash(micros, "instant", "")
 	notWant, _ := ContentHash(zInstant, "", "")
-	if o := asserts.As[map[string]any](t, got[1])["o"]; o != want || o == notWant {
+	if o := asserts.Map(t, got[1])["o"]; o != want || o == notWant {
 		t.Fatalf("o = %v, want %s", o, want)
 	}
 }

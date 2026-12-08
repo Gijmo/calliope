@@ -206,7 +206,10 @@ func freePort(t *testing.T) string {
 	asserts.NoErr(t, err)
 	defer func() { _ = listener.Close() }()
 
-	return strconv.Itoa(asserts.As[*net.TCPAddr](t, listener.Addr()).Port)
+	var addr *net.TCPAddr
+	asserts.As(t, listener.Addr(), &addr)
+
+	return strconv.Itoa(addr.Port)
 }
 
 // running is one case's fresh door.

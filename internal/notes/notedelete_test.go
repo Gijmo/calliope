@@ -28,7 +28,7 @@ func bMustPurge(t *testing.T, r *bRig, ids ...string) DeleteNotesResult {
 
 func bRefusals(t *testing.T, err error) *DeleteNotesError {
 	t.Helper()
-	miss := asMiss[*DeleteNotesError](t, err)
+	miss := deleteMiss(t, err)
 	if miss.Code != "batch_refused" {
 		t.Fatalf("code = %q (%s), want batch_refused", miss.Code, miss.Detail)
 	}
@@ -380,7 +380,7 @@ func TestDeleteNotesArgumentValidation(t *testing.T) {
 		{[]string{ident, ident}, ident + " is repeated"},
 	} {
 		_, err := call(client.ids)
-		miss := asMiss[*DeleteNotesError](t, err)
+		miss := deleteMiss(t, err)
 		bEq(t, "code", miss.Code, badArgs)
 		bEq(t, "detail", miss.Detail, client.detail)
 	}
@@ -395,7 +395,7 @@ func TestDeleteNotesDialWithoutPlacedReadsRefuses(t *testing.T) {
 	r := newBRig(t)
 	input := DeleteNotesInput{IDs: []string{hex64("a")}, DryRun: new(false)}
 	_, err := DeleteNotes(bg(), bareDial{r.fx}, scope, nil, input)
-	miss := asMiss[*DeleteNotesError](t, err)
+	miss := deleteMiss(t, err)
 	bEq(
 		t,
 		"unsupported",
@@ -410,7 +410,7 @@ func TestDeleteNotesGateRefusalReportsWhatLanded(t *testing.T) {
 	arg, buf := bRig.note("A", nil, nil), bRig.note("B", nil, nil)
 	d := &scriptedDial{Fixture: bRig.fx, refuseFrom: 2, violations: []any{map[string]any{testRule: testNope}}}
 	_, err := DeleteNotes(bg(), d, scope, bRig.tags, DeleteNotesInput{IDs: []string{arg, buf}, DryRun: new(false)})
-	miss := asMiss[*DeleteNotesError](t, err)
+	miss := deleteMiss(t, err)
 	bEq(t, "code", miss.Code, admitRefused)
 	bEq(t, "detail", miss.Detail, "the gate refused the retraction of "+buf)
 	bEq(t, "violations", miss.Violations, []any{map[string]any{testRule: testNope}})

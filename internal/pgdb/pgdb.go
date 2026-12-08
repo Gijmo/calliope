@@ -14,12 +14,56 @@ import (
 	"git.notusmi.com/rob/stellar-core-go/dbauth"
 )
 
-// DB is the query surface a store needs. *pgxpool.Pool satisfies it, and a test
-// answers it from memory.
+// Rows is the cursor a Query answers: a concrete wrapper over pgx.Rows, so the
+// stores and their fakes never return an interface.
+type Rows struct{ pgx.Rows }
+
+// Row is the single row a QueryRow answers: a concrete wrapper over pgx.Row.
+type Row struct{ pgx.Row }
+
+// DB is the query surface a store needs. FromPgx adapts a pool or a connection
+// to it, and a test answers it from memory.
 type DB interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) Row
+}
+
+// Querier is the pgx-shaped surface *pgxpool.Pool and *pgx.Conn both carry.
+type Querier interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// Conn is a DB handle a seam hands out. Its zero value holds no database.
+type Conn struct{ DB }
+
+// FromPgx adapts a pgx pool or connection to a Conn.
+func FromPgx(q Querier) Conn { return Conn{DB: pgxDB{q: q}} }
+
+type pgxDB struct{ q Querier }
+
+func (d pgxDB) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	tag, err := d.q.Exec(ctx, sql, args...)
+	if err != nil {
+		return tag, fmt.Errorf("%w", err)
+	}
+
+	return tag, nil
+}
+
+func (d pgxDB) Query(ctx context.Context, sql string, args ...any) (Rows, error) {
+	rows, err := d.q.Query(ctx, sql, args...)
+	if err != nil {
+		return Rows{}, fmt.Errorf("%w", err)
+	}
+
+	return Rows{Rows: rows}, nil
+}
+
+func (d pgxDB) QueryRow(ctx context.Context, sql string, args ...any) Row {
+	return Row{Row: d.q.QueryRow(ctx, sql, args...)}
 }
 
 // Open dials the database named by dsn. The login mode comes from

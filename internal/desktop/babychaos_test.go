@@ -115,8 +115,8 @@ func payloadOf(t *testing.T, mode string) (string, Payload) {
 	return base, Payload{PGBin: bin, Chaosstore: filepath.Join(base, "chaosstore")}
 }
 
-func fakeConnect(pool *fakePool) func(context.Context, string) (pgdb.DB, func(), error) {
-	return func(context.Context, string) (pgdb.DB, func(), error) { return pool, func() {}, nil }
+func fakeConnect(pool *fakePool) func(context.Context, string) (pgdb.Conn, func(), error) {
+	return func(context.Context, string) (pgdb.Conn, func(), error) { return pgdb.Conn{DB: pool}, func() {}, nil }
 }
 
 func fastBoot(pool *fakePool) Boot {
@@ -295,7 +295,7 @@ func TestAChaosstoreThatNeverServesFailsTheBootAndStopsEverything(t *testing.T) 
 func TestAPostgresThatNeverAnswersFailsTheBoot(t *testing.T) {
 	t.Parallel()
 	_, payload := payloadOf(t, "1")
-	refuse := func(context.Context, string) (pgdb.DB, func(), error) { return nil, nil, errRefused }
+	refuse := func(context.Context, string) (pgdb.Conn, func(), error) { return pgdb.Conn{}, nil, errRefused }
 	boot := Boot{Attempts: 3, Interval: time.Millisecond, Connect: refuse}
 	_, err := boot.Start(bg(), payload, t.TempDir(), func(string) {})
 	if err == nil || err.Error() != "babychaos: postgres never became ready" {
@@ -359,7 +359,7 @@ func TestADatabaseThatCannotBeEnsuredFailsTheBoot(t *testing.T) {
 			t.Errorf("%s: a database that could not be ensured passed", name)
 		}
 	}
-	boot.Connect = func(context.Context, string) (pgdb.DB, func(), error) { return nil, nil, errDown }
+	boot.Connect = func(context.Context, string) (pgdb.Conn, func(), error) { return pgdb.Conn{}, nil, errDown }
 	err := boot.ensureDatabases(bg(), "postgresql://x", "calliope")
 	if err == nil {
 		t.Error("an unreachable admin connection passed")
@@ -535,7 +535,7 @@ func TestTheDefaultConnectionAndPoolOpenAgainstAPostgres(t *testing.T) {
 	asserts.NoErr(t, err)
 	closeConn()
 	pool, closePool, err := openPool(bg(), dsn)
-	if err != nil || pool == nil {
+	if err != nil || pool.DB == nil {
 		t.Fatalf("pool = %v, %v", pool, err)
 	}
 	closePool()
@@ -568,13 +568,13 @@ func TestAnAdminConnectionThatFailsAfterTheProbeFailsTheBoot(t *testing.T) {
 	boot := Boot{Attempts: 50, Interval: time.Millisecond, Connect: func(
 		context.Context,
 		string,
-	) (pgdb.DB, func(), error) {
+	) (pgdb.Conn, func(), error) {
 		calls++
 		if calls > 1 {
-			return nil, nil, errAdminRefused
+			return pgdb.Conn{}, nil, errAdminRefused
 		}
 
-		return &fakePool{}, func() {}, nil
+		return pgdb.Conn{DB: &fakePool{}}, func() {}, nil
 	}}
 	_, err := boot.Start(bg(), payload, t.TempDir(), func(string) {})
 	if err == nil || err.Error() != "admin refused" {

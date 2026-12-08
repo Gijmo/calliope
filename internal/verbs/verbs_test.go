@@ -122,7 +122,7 @@ func TestCheckCallSpellsTheFirstRuleBroken(t *testing.T) {
 		case client.want != "" && got == nil:
 			t.Errorf("%s %s held, want %q", client.verb, client.args, client.want)
 		case got != nil:
-			text := asserts.As[*mcp.TextContent](t, got.Content[0]).Text
+			text := textOf(t, got)
 			if text != "bad_args: "+client.want {
 				t.Errorf("%s %s = %q, want %q", client.verb, client.args, text, "bad_args: "+client.want)
 			}

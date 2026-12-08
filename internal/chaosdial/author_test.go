@@ -111,7 +111,7 @@ func TestAttributingKeepsThePlacedReads(t *testing.T) {
 	f := NewFixture()
 	d := Attributing(f, sinkFunc(func(context.Context, Authorship) error { return nil }))
 	reader, ok := AsPlaced(d)
-	if !ok || reader == nil {
+	if !ok || reader.PlacedReader == nil {
 		t.Fatal("AsPlaced lost the placed reads behind the wrapper")
 	}
 	if _, ok := AsPlaced(&scripted{}); ok {

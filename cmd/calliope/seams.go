@@ -15,12 +15,12 @@ import (
 // exporter. A nil member is the production one; a test sets its own on the
 // Config it boots.
 type Seams struct {
-	Connect        func(context.Context, string, dbauth.SVIDSource) (pgdb.DB, func(), error)
+	Connect        func(context.Context, string, dbauth.SVIDSource) (pgdb.Conn, func(), error)
 	NewProducer    func(bootstrap, clientID string) (producer, error)
 	StartTelemetry func(context.Context, telemetry.Config, time.Duration) telemetry.Shutdown
 }
 
-func (s Seams) connect() func(context.Context, string, dbauth.SVIDSource) (pgdb.DB, func(), error) {
+func (s Seams) connect() func(context.Context, string, dbauth.SVIDSource) (pgdb.Conn, func(), error) {
 	if s.Connect != nil {
 		return s.Connect
 	}
@@ -47,8 +47,8 @@ func (s Seams) startTelemetry() func(context.Context, telemetry.Config, time.Dur
 func kafkaProducer(bootstrap, clientID string) (producer, error) {
 	p, err := bus.NewKafkaProducer(bootstrap, clientID)
 	if err != nil {
-		return nil, fmt.Errorf("bus.NewKafkaProducer: %w", err)
+		return producer{}, fmt.Errorf("bus.NewKafkaProducer: %w", err)
 	}
 
-	return p, nil
+	return producer{Producer: p, Close: p.Close}, nil
 }

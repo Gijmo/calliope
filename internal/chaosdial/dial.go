@@ -72,25 +72,24 @@ type PlacedReader interface {
 	Referrers(ctx context.Context, token string) ([]PlacedEdge, error)
 }
 
-// Wrapper is a Dial that decorates another.
-type Wrapper interface {
-	Unwrap() Dial
-}
+// Placed is the PlacedReader a dial offers, held as a concrete value.
+type Placed struct{ PlacedReader }
 
-// AsPlaced finds the PlacedReader a dial offers, looking through wrappers.
-func AsPlaced(dial Dial) (PlacedReader, bool) {
+// AsPlaced finds the PlacedReader a dial offers, looking through Attributed
+// wrappers.
+func AsPlaced(dial Dial) (Placed, bool) {
 	for dial != nil {
 		if p, ok := dial.(PlacedReader); ok {
-			return p, true
+			return Placed{PlacedReader: p}, true
 		}
-		w, ok := dial.(Wrapper)
+		w, ok := dial.(*Attributed)
 		if !ok {
-			return nil, false
+			return Placed{}, false
 		}
-		dial = w.Unwrap()
+		dial = w.Dial
 	}
 
-	return nil, false
+	return Placed{}, false
 }
 
 // Facet is a dial bound to its notes scope.
