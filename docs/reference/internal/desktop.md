@@ -291,7 +291,7 @@ type Boot struct {
     Interval time.Duration
     // Connect opens one Postgres connection; nil is pgx.Connect. The returned
     // func closes it.
-    Connect func(ctx context.Context, url string) (pgdb.DB, func(), error)
+    Connect func(ctx context.Context, url string) (pgdb.Conn, func(), error)
     // Listen asks for a free port; nil is net.Listen.
     Listen func(network, address string) (net.Listener, error)
     // StopGrace is how long a child gets to end on its own before it is
@@ -350,7 +350,7 @@ type Config struct {
     Stderr io.Writer
     Boot   Boot
     // OpenPool opens the engine's calliope database. The returned func closes it.
-    OpenPool func(ctx context.Context, dsn string) (pgdb.DB, func(), error)
+    OpenPool func(ctx context.Context, dsn string) (pgdb.Conn, func(), error)
     // Dial dials the engine's chaosstore.
     Dial func(chaosURL string) chaosdial.Dial
 }
