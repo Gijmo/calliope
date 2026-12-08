@@ -205,12 +205,18 @@ func copyEntry(f *zip.File, dest string) error {
 // execRunner runs the command with this process's environment plus env,
 // streaming its output to stderr.
 func execRunner(ctx context.Context, dir string, env []string, name string, args ...string) error {
-	cmd := exec.CommandContext(ctx, name, args...)
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return fmt.Errorf("exec.LookPath: %w", err)
+	}
+	cmd := exec.CommandContext(ctx, "./tool")
+	cmd.Path = path
+	cmd.Args = append([]string{name}, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
-	err := cmd.Run()
+	err = cmd.Run()
 	if err != nil {
 		return fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
 	}

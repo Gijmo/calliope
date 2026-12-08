@@ -36,24 +36,11 @@ func (s *Store) ApplySectionOps(ctx context.Context, nodeID string, ops []Sectio
 	if err != nil {
 		return ApplyResult{}, err
 	}
-	var minted map[int]string
-	if len(containerOps) > 0 {
-		res, writeErr := s.write(ctx, s.cached(nodeID), containerOps)
-		if writeErr != nil {
-			return ApplyResult{}, writeErr
-		}
-		minted = res.Minted
+	minted, err := s.writeSectionOps(ctx, nodeID, containerOps)
+	if err != nil {
+		return ApplyResult{}, err
 	}
-	applied := make([]AppliedOp, len(plan))
-	for idx, planned := range plan {
-		ident := planned.id
-		if planned.isAdd {
-			if m, ok := minted[planned.addAt]; ok {
-				ident = m
-			}
-		}
-		applied[idx] = AppliedOp{ID: ident, OrderKey: planned.orderKey}
-	}
+	applied := appliedOps(plan, minted)
 	fresh, err := s.blocks(ctx, nodeID)
 	if err != nil {
 		return ApplyResult{}, err
@@ -64,6 +51,34 @@ func (s *Store) ApplySectionOps(ctx context.Context, nodeID string, ops []Sectio
 	}
 
 	return ApplyResult{Sections: tree.SectionsOf(fresh), Applied: applied}, nil
+}
+
+func (s *Store) writeSectionOps(ctx context.Context, nodeID string, containerOps []tree.Op) (map[int]string, error) {
+	var minted map[int]string
+	if len(containerOps) == 0 {
+		return minted, nil
+	}
+	res, err := s.write(ctx, s.cached(nodeID), containerOps)
+	if err != nil {
+		return minted, err
+	}
+
+	return res.Minted, nil
+}
+
+func appliedOps(plan []planned, minted map[int]string) []AppliedOp {
+	applied := make([]AppliedOp, len(plan))
+	for idx, planned := range plan {
+		ident := planned.id
+		if planned.isAdd {
+			if m, ok := minted[planned.addAt]; ok {
+				ident = m
+			}
+		}
+		applied[idx] = AppliedOp{ID: ident, OrderKey: planned.orderKey}
+	}
+
+	return applied
 }
 
 func planSectionOps(

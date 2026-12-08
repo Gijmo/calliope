@@ -108,24 +108,7 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 		return MoveResult{}, err
 	}
 
-	source, err := ReadTree(ctx, facet.Dial, from, false)
-	if err != nil {
-		return MoveResult{}, err
-	}
-	dest, err := ReadTree(ctx, facet.Dial, target, false)
-	if err != nil {
-		return MoveResult{}, err
-	}
-	sourceTokens, destTokens := slotTokens(source), slotTokens(dest)
-	err = checkMoveMembership(slots, sourceTokens, destTokens, from, target)
-	if err != nil {
-		return MoveResult{}, err
-	}
-	err = assertSameTenant(ctx, facet.Dial, from, scope, sourceTokens, "source")
-	if err != nil {
-		return MoveResult{}, err
-	}
-	err = assertSameTenant(ctx, facet.Dial, target, scope, destTokens, "destination")
+	source, dest, sourceTokens, destTokens, err := readMoveSides(ctx, facet, args, scope)
 	if err != nil {
 		return MoveResult{}, err
 	}
@@ -168,6 +151,38 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 	return MoveResult{Moved: moved, Tx: res.Tx}, nil
 }
 
+func readMoveSides(
+	ctx context.Context,
+	facet *Facet,
+	args MoveArgs,
+	scope string,
+) ([]Slot, []Slot, []string, []string, error) {
+	from, target := args.From, args.To
+	source, err := ReadTree(ctx, facet.Dial, from, false)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	dest, err := ReadTree(ctx, facet.Dial, target, false)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	sourceTokens, destTokens := slotTokens(source), slotTokens(dest)
+	err = checkMoveMembership(args.Slots, sourceTokens, destTokens, from, target)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	err = assertSameTenant(ctx, facet.Dial, from, scope, sourceTokens, "source")
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	err = assertSameTenant(ctx, facet.Dial, target, scope, destTokens, "destination")
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+
+	return source, dest, sourceTokens, destTokens, nil
+}
+
 func checkMoveArgs(from, target, where string, slots []string) error {
 	if len(slots) == 0 {
 		return moveErr(CodeBadArgs, "move_blocks: slots is empty")
@@ -208,6 +223,24 @@ func checkMoveMembership(slots, sourceTokens, destTokens []string, from, target 
 }
 
 func moveBounds(dest []Slot, destTokens []string, where, target string) (*string, *string, int, error) {
+	low, high, insertAt, err := boundsAround(dest, destTokens, where, target)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	if low != nil && high != nil && *low >= *high {
+		return nil, nil, 0, moveErr(
+			CodeBadArgs,
+			"move_blocks: %s has no room between positions %s and %s",
+			target,
+			*low,
+			*high,
+		)
+	}
+
+	return low, high, insertAt, nil
+}
+
+func boundsAround(dest []Slot, destTokens []string, where, target string) (*string, *string, int, error) {
 	var low, high *string
 	insertAt := len(dest)
 	switch where {
@@ -230,15 +263,6 @@ func moveBounds(dest []Slot, destTokens []string, where, target string) (*string
 		if idx+1 < len(dest) {
 			high = &dest[idx+1].Position
 		}
-	}
-	if low != nil && high != nil && *low >= *high {
-		return nil, nil, 0, moveErr(
-			CodeBadArgs,
-			"move_blocks: %s has no room between positions %s and %s",
-			target,
-			*low,
-			*high,
-		)
 	}
 
 	return low, high, insertAt, nil

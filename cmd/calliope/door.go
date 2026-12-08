@@ -132,8 +132,7 @@ func edge(next http.Handler) http.Handler {
 // adapter's to refuse.
 func refuseNonObjectBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		if req.Body == nil || (req.Method != http.MethodPost && req.Method != http.MethodDelete) ||
-			!strings.HasPrefix(req.URL.Path, "/v1/") {
+		if !carriesObjectBody(req) {
 			next.ServeHTTP(writer, req)
 
 			return
@@ -145,9 +144,7 @@ func refuseNonObjectBody(next http.Handler) http.Handler {
 
 			return
 		}
-		trimmed := bytes.TrimSpace(body)
-		var obj map[string]json.RawMessage
-		if len(trimmed) > 0 && json.Valid(trimmed) && (json.Unmarshal(trimmed, &obj) != nil || obj == nil) {
+		if validNonObject(body) {
 			writer.Header().Set("Content-Type", "application/json")
 			writer.Header().Set("X-Star", Star)
 			writer.WriteHeader(http.StatusBadRequest)
@@ -157,6 +154,18 @@ func refuseNonObjectBody(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(writer, req)
 	})
+}
+
+func carriesObjectBody(req *http.Request) bool {
+	return req.Body != nil && (req.Method == http.MethodPost || req.Method == http.MethodDelete) &&
+		strings.HasPrefix(req.URL.Path, "/v1/")
+}
+
+func validNonObject(body []byte) bool {
+	trimmed := bytes.TrimSpace(body)
+	var obj map[string]json.RawMessage
+
+	return len(trimmed) > 0 && json.Valid(trimmed) && (json.Unmarshal(trimmed, &obj) != nil || obj == nil)
 }
 
 // unvaried serves next without the Vary header its negotiation adds: /metrics

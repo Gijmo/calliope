@@ -1,6 +1,9 @@
 package bus
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestWithSpelledTSRestoresTheEditorsSpelling(t *testing.T) {
 	t.Parallel()
@@ -18,6 +21,18 @@ func TestWithSpelledTSRestoresTheEditorsSpelling(t *testing.T) {
 		}
 	}
 }
+
+func TestSpellTSLeavesTheValueWhenItCannotBeMarshalled(t *testing.T) {
+	t.Parallel()
+	value := []byte(`{"ts":"2026-09-16T00:00:00Z","v":1}`)
+	failing := func(any) ([]byte, error) { return nil, errMarshalFailed }
+	got := spellTS(value, []byte(`{"ts":"2026-09-16T00:00:00.000Z"}`), failing)
+	if string(got) != string(value) {
+		t.Errorf("spellTS = %s, want the value untouched", got)
+	}
+}
+
+var errMarshalFailed = errors.New("marshal failed")
 
 const testV1 = "{\"v\":1}"
 

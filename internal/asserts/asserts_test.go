@@ -8,6 +8,7 @@ import (
 
 type recorder struct {
 	testing.TB
+
 	failed string
 }
 

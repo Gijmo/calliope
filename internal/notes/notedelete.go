@@ -2,7 +2,6 @@ package notes
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -320,23 +319,9 @@ func planDeletion(
 		return &plan{deletion: deletion, ops: []chaosdial.Op{}, origins: []string{}}, nil, nil
 	}
 
-	retract := []chaosdial.PlacedEdge{}
-	for _, e := range checked.out {
-		retract = append(retract, e)
-		bump(deletion.EdgesOut, e.Predicate)
-	}
-	for _, e := range checked.inbound {
-		retract = append(retract, e)
-		bump(deletion.EdgesIn, e.Predicate)
-	}
-
+	retract := noteEdgeRetractions(checked, &deletion)
+	slots := memberSlotsOf(checked.out)
 	blobs := []string{}
-	slots := []string{}
-	for _, e := range checked.out {
-		if e.Predicate == tree.PredMember && e.IsNode {
-			slots = append(slots, e.Value)
-		}
-	}
 	for _, slot := range slots {
 		held, refusal, err := planSlot(ctx, dial, ident, slot, batch, orphan, &deletion)
 		if err != nil || refusal != nil {
@@ -353,6 +338,31 @@ func planDeletion(
 	deletion.Blobs = blobs
 
 	return &plan{deletion: deletion, ops: retractionOps(retract), origins: slots}, nil, nil
+}
+
+func noteEdgeRetractions(chk *checked, deletion *NoteDeletion) []chaosdial.PlacedEdge {
+	retract := make([]chaosdial.PlacedEdge, 0, len(chk.out)+len(chk.inbound))
+	for _, e := range chk.out {
+		retract = append(retract, e)
+		bump(deletion.EdgesOut, e.Predicate)
+	}
+	for _, e := range chk.inbound {
+		retract = append(retract, e)
+		bump(deletion.EdgesIn, e.Predicate)
+	}
+
+	return retract
+}
+
+func memberSlotsOf(out []chaosdial.PlacedEdge) []string {
+	slots := []string{}
+	for _, e := range out {
+		if e.Predicate == tree.PredMember && e.IsNode {
+			slots = append(slots, e.Value)
+		}
+	}
+
+	return slots
 }
 
 // slotRetraction is what deleting one block of a note retracts.
@@ -388,24 +398,9 @@ func planSlot(
 	if err != nil {
 		return slotRetraction{}, nil, fmt.Errorf("tree.PlacementsOf: %w", err)
 	}
-	outside := []tree.Placement{}
-	for _, p := range placements {
-		if !batch.Has(p.Container) {
-			outside = append(outside, p)
-		}
-	}
+	outside := placementsOutside(placements, batch)
 	if len(outside) > 0 && !orphan {
-		names := make([]string, 0, len(outside))
-		for _, p := range outside {
-			names = append(names, p.Slot)
-		}
-
-		return slotRetraction{}, &DeleteRefusal{
-			NodeID: ident,
-			Code:   "has_placements",
-			Detail: fmt.Sprintf("%s holds block %s, placed by %s; delete or remove those first, or send placements: \"orphan\"",
-				ident, slot, strings.Join(names, ", ")),
-		}, nil
+		return slotRetraction{}, placementRefusal(ident, slot, outside), nil
 	}
 	kept := IDSet{}
 	for _, p := range outside {
@@ -416,6 +411,36 @@ func planSlot(
 	if err != nil {
 		return slotRetraction{}, nil, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 	}
+
+	return heldRetraction(slotEdges, holders, kept), nil, nil
+}
+
+func placementsOutside(placements []tree.Placement, batch IDSet) []tree.Placement {
+	outside := []tree.Placement{}
+	for _, p := range placements {
+		if !batch.Has(p.Container) {
+			outside = append(outside, p)
+		}
+	}
+
+	return outside
+}
+
+func placementRefusal(ident, slot string, outside []tree.Placement) *DeleteRefusal {
+	names := make([]string, 0, len(outside))
+	for _, p := range outside {
+		names = append(names, p.Slot)
+	}
+
+	return &DeleteRefusal{
+		NodeID: ident,
+		Code:   "has_placements",
+		Detail: fmt.Sprintf("%s holds block %s, placed by %s; delete or remove those first, or send placements: \"orphan\"",
+			ident, slot, strings.Join(names, ", ")),
+	}
+}
+
+func heldRetraction(slotEdges, holders []chaosdial.PlacedEdge, kept IDSet) slotRetraction {
 	held := slotRetraction{}
 	for _, e := range semantic(slotEdges) {
 		held.retract = append(held.retract, e)
@@ -430,7 +455,7 @@ func planSlot(
 		held.retract = append(held.retract, e)
 	}
 
-	return held, nil, nil
+	return held
 }
 
 func retractionOps(retract []chaosdial.PlacedEdge) []chaosdial.Op {
@@ -449,11 +474,9 @@ func retractionOps(retract []chaosdial.PlacedEdge) []chaosdial.Op {
 	return ops
 }
 
-// opKey is an op's identity for de-duplication: its JSON, key-sorted.
+// opKey is an op's identity for de-duplication: its fields, key-sorted.
 func opKey(op chaosdial.Op) string {
-	b, _ := json.Marshal(op)
-
-	return string(b)
+	return fmt.Sprint(map[string]any(op))
 }
 
 // compareDecimal orders decimal id strings numerically.
@@ -554,23 +577,14 @@ func DeleteNotes(
 	dryRun := input.DryRun == nil || *input.DryRun
 	batch := batchOf(input.IDs)
 
-	plans := []*plan{}
-	refused := []DeleteRefusal{}
-	for _, id := range input.IDs {
-		plan, refusal, err := planDeletion(ctx, placed, id, batch, input.Placements == orphan)
-		if err != nil {
-			return DeleteNotesResult{}, err
-		}
-		if refusal != nil {
-			refused = append(refused, *refusal)
-		} else {
-			plans = append(plans, plan)
-		}
+	plans, refused, err := planBatch(ctx, placed, input, batch)
+	if err != nil {
+		return DeleteNotesResult{}, err
 	}
 	if len(refused) > 0 {
 		return DeleteNotesResult{}, refusedBatch(refused, len(input.IDs))
 	}
-	err := loadPlanTags(ctx, tags, plans)
+	err = loadPlanTags(ctx, tags, plans)
 	if err != nil {
 		return DeleteNotesResult{}, err
 	}
@@ -589,6 +603,29 @@ func DeleteNotes(
 	}
 
 	return DeleteNotesResult{DryRun: false, Notes: landed, Totals: totalsOf(landed)}, nil
+}
+
+func planBatch(
+	ctx context.Context,
+	placed placedDial,
+	input DeleteNotesInput,
+	batch IDSet,
+) ([]*plan, []DeleteRefusal, error) {
+	plans := []*plan{}
+	refused := []DeleteRefusal{}
+	for _, id := range input.IDs {
+		plan, refusal, err := planDeletion(ctx, placed, id, batch, input.Placements == orphan)
+		if err != nil {
+			return nil, nil, err
+		}
+		if refusal != nil {
+			refused = append(refused, *refusal)
+		} else {
+			plans = append(plans, plan)
+		}
+	}
+
+	return plans, refused, nil
 }
 
 func loadPlanTags(ctx context.Context, tags TagStore, plans []*plan) error {

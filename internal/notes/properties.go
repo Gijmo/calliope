@@ -287,19 +287,7 @@ func retractTags(
 	if err != nil {
 		return nil, fmt.Errorf("notes.TagStore.ByNode: %w", err)
 	}
-	explicit := map[string]struct{}{}
-	for _, r := range standing {
-		if r.Source == SourceExplicit {
-			explicit[r.Tag] = struct{}{}
-		}
-	}
-	gone := []string{}
-	for _, t := range tags {
-		if _, ok := explicit[t]; ok && !slices.Contains(gone, t) {
-			gone = append(gone, t)
-		}
-	}
-	slices.Sort(gone)
+	gone := explicitTagsAmong(standing, tags)
 	if len(gone) == 0 {
 		return []string{}, nil
 	}
@@ -328,6 +316,24 @@ func retractTags(
 	return gone, nil
 }
 
+func explicitTagsAmong(standing []TagRow, tags []string) []string {
+	explicit := map[string]struct{}{}
+	for _, r := range standing {
+		if r.Source == SourceExplicit {
+			explicit[r.Tag] = struct{}{}
+		}
+	}
+	gone := []string{}
+	for _, t := range tags {
+		if _, ok := explicit[t]; ok && !slices.Contains(gone, t) {
+			gone = append(gone, t)
+		}
+	}
+	slices.Sort(gone)
+
+	return gone
+}
+
 // SetProperties is the set_properties verb body. A structured miss is a
 // *SetPropertiesError; a wire fault is any other error.
 func SetProperties(
@@ -342,13 +348,50 @@ func SetProperties(
 		return SetPropertiesResult{}, invalid
 	}
 	nodeID := input.ContainerID
+	current, isNoteType, err := loadPropertyTarget(ctx, dial, input)
+	if err != nil {
+		return SetPropertiesResult{}, err
+	}
+
+	ops, added, removed := edgeOps(nodeID, current, desiredOf(input), input.Retract)
+	txn, err := admitProperties(ctx, dial, scope, nodeID, ops)
+	if err != nil {
+		return SetPropertiesResult{}, err
+	}
+
+	normalized, skipped := normalizeTagInput(input.Tags, isNoteType)
+	tagsAdded, tagsRemoved := []string{}, []string{}
+	if isNoteType && tags != nil && len(normalized) > 0 {
+		tagsAdded, tagsRemoved, err = settleTags(ctx, dial, scope, tags, nodeID, normalized, input.Retract)
+		if err != nil {
+			return SetPropertiesResult{}, err
+		}
+	}
+
+	return SetPropertiesResult{
+		NodeID:      nodeID,
+		Added:       added,
+		Removed:     removed,
+		TagsAdded:   tagsAdded,
+		TagsRemoved: tagsRemoved,
+		TagsSkipped: skipped,
+		Tx:          txn,
+	}, nil
+}
+
+func loadPropertyTarget(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	input SetPropertiesInput,
+) ([]chaosdial.NodeEdge, bool, error) {
+	nodeID := input.ContainerID
 	current, err := dial.Edges(ctx, nodeID)
 	if err != nil {
-		return SetPropertiesResult{}, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
+		return nil, false, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
 	err = requireNoteNode(ctx, dial, nodeID)
 	if err != nil {
-		return SetPropertiesResult{}, err
+		return nil, false, err
 	}
 	isNoteType := slices.ContainsFunc(current, func(e chaosdial.NodeEdge) bool {
 		return e.Predicate == hastype && e.Value == NoteKind
@@ -356,29 +399,41 @@ func SetProperties(
 	if !input.Retract {
 		err = requireKnownTargets(ctx, dial, input)
 		if err != nil {
-			return SetPropertiesResult{}, err
+			return nil, false, err
 		}
 	}
 
-	ops, added, removed := edgeOps(nodeID, current, desiredOf(input), input.Retract)
+	return current, isNoteType, nil
+}
+
+func admitProperties(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope, nodeID string,
+	ops []chaosdial.Op,
+) (*int64, error) {
 	var txn *int64
-	if len(ops) > 0 {
-		res, admitErr := dial.Admit(ctx, ops, scope, nil)
-		if admitErr != nil {
-			return SetPropertiesResult{}, fmt.Errorf("%w", admitErr)
+	if len(ops) == 0 {
+		return txn, nil
+	}
+	res, err := dial.Admit(ctx, ops, scope, nil)
+	if err != nil {
+		return txn, fmt.Errorf("%w", err)
+	}
+	if !res.Admitted {
+		return txn, &SetPropertiesError{
+			Code:       admitRefused,
+			Detail:     "the gate refused the property batch for " + nodeID,
+			Violations: res.Violations,
 		}
-		if !res.Admitted {
-			return SetPropertiesResult{}, &SetPropertiesError{
-				Code:       admitRefused,
-				Detail:     "the gate refused the property batch for " + nodeID,
-				Violations: res.Violations,
-			}
-		}
-		txn = res.Tx
 	}
 
+	return res.Tx, nil
+}
+
+func normalizeTagInput(raw []string, isNoteType bool) ([]string, []string) {
 	normalized := []string{}
-	for _, t := range input.Tags {
+	for _, t := range raw {
 		if strings.TrimSpace(t) != "" {
 			normalized = append(normalized, NormalizeTag(t))
 		}
@@ -389,24 +444,9 @@ func SetProperties(
 			skipped = append(skipped, t)
 		}
 	}
-	tagsAdded, tagsRemoved := []string{}, []string{}
-	if isNoteType && tags != nil && len(normalized) > 0 {
-		tagsAdded, tagsRemoved, err = settleTags(ctx, dial, scope, tags, nodeID, normalized, input.Retract)
-		if err != nil {
-			return SetPropertiesResult{}, err
-		}
-	}
 	slices.Sort(skipped)
 
-	return SetPropertiesResult{
-		NodeID:      nodeID,
-		Added:       added,
-		Removed:     removed,
-		TagsAdded:   tagsAdded,
-		TagsRemoved: tagsRemoved,
-		TagsSkipped: slices.Compact(skipped),
-		Tx:          txn,
-	}, nil
+	return normalized, slices.Compact(skipped)
 }
 
 func requireNoteNode(ctx context.Context, dial chaosdial.Dial, nodeID string) error {

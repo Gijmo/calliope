@@ -184,7 +184,7 @@ func (b Boot) connect(ctx context.Context, url string) (pgdb.DB, func(), error) 
 		return nil, nil, fmt.Errorf("pgx.Connect: %w", err)
 	}
 
-	return conn, func() { _ = conn.Close(context.Background()) }, nil
+	return conn, func() { _ = conn.Close(context.WithoutCancel(ctx)) }, nil
 }
 
 // await polls probe until it answers nil or the attempts are spent. what names
@@ -219,11 +219,21 @@ func probeChaos(url string) func(context.Context) error {
 		}
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {
-			return errors.New("openapi.json answered " + resp.Status)
+			return fmt.Errorf("%w %s", errBabychaosOpenapiAnswered, resp.Status)
 		}
 
 		return nil
 	}
+}
+
+// engineCommand is the command that runs the engine binary at path: the payload
+// resolves the path, so no PATH lookup stands in front of it.
+func engineCommand(ctx context.Context, path string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "./engine")
+	cmd.Path = path
+	cmd.Args = append([]string{path}, args...)
+
+	return cmd
 }
 
 // InitCluster builds a Postgres cluster at dataDir without exposing a partial
@@ -234,7 +244,7 @@ func probeChaos(url string) func(context.Context) error {
 func InitCluster(ctx context.Context, initdb, dataDir string) error {
 	building := dataDir + ".init"
 	_ = os.RemoveAll(building)
-	cmd := exec.CommandContext(ctx, initdb, "-D", building, "-U", pgUser, "-E", "UTF8", "--auth=trust")
+	cmd := engineCommand(ctx, initdb, "-D", building, "-U", pgUser, "-E", "UTF8", "--auth=trust")
 	cmd.Stderr = os.Stderr
 	hide(cmd)
 	err := cmd.Run()
@@ -350,7 +360,7 @@ func (b Boot) launch(ctx context.Context, kids *children, payload Payload, dataD
 	}
 	err = kids.start(
 		"postgres",
-		exec.CommandContext(context.WithoutCancel(ctx), filepath.Join(payload.PGBin, exeName("postgres")), pgArgs...),
+		engineCommand(context.WithoutCancel(ctx), filepath.Join(payload.PGBin, exeName("postgres")), pgArgs...),
 	)
 	if err != nil {
 		return nil, err
@@ -368,7 +378,7 @@ func (b Boot) launch(ctx context.Context, kids *children, payload Payload, dataD
 	if err != nil {
 		return nil, err
 	}
-	store := exec.CommandContext(context.WithoutCancel(ctx), payload.Chaosstore)
+	store := engineCommand(context.WithoutCancel(ctx), payload.Chaosstore)
 	store.Env = append(os.Environ(),
 		"CHAOS_BIGINT_DATABASE_URL="+base+databaseChaos,
 		"STELLAR_REST_PLAINTEXT_PORT="+strconv.Itoa(chaosPort),

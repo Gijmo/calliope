@@ -84,6 +84,10 @@ func TelemetryRecords(events []json.RawMessage) ([]*kgo.Record, error) {
 // been handed the spelling theia minted. A value or an event it cannot read
 // stays as it was.
 func withSpelledTS(value, raw []byte) []byte {
+	return spellTS(value, raw, json.Marshal)
+}
+
+func spellTS(value, raw []byte, marshal func(any) ([]byte, error)) []byte {
 	var sent struct {
 		TS json.RawMessage `json:"ts"`
 	}
@@ -92,7 +96,10 @@ func withSpelledTS(value, raw []byte) []byte {
 		return value
 	}
 	fields["ts"] = sent.TS
-	out, _ := json.Marshal(fields)
+	out, err := marshal(fields)
+	if err != nil {
+		return value
+	}
 
 	return out
 }

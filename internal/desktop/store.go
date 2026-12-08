@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
@@ -93,8 +94,7 @@ type Store struct {
 	pool     pgdb.DB
 	debounce time.Duration
 	files    Files
-	ctx      context.Context
-	cancel   context.CancelFunc
+	closed   atomic.Bool
 
 	mu         sync.Mutex
 	containers map[string]string
@@ -113,10 +113,8 @@ var _ BodyClient = (*Store)(nil)
 // A watcher that cannot start leaves the store unwatched.
 func New(root string, facet *tree.Facet, opts Options) *Store {
 	abs, _ := filepath.Abs(root)
-	ctx, cancel := context.WithCancel(context.Background())
 	store := &Store{
 		root: abs, facet: facet, pool: opts.Pool, debounce: opts.Debounce, files: opts.Files,
-		ctx: ctx, cancel: cancel,
 		containers: map[string]string{}, projected: map[string]string{},
 		locks:    map[string]*sync.Mutex{},
 		settlers: map[string]*debounce.Debouncer[struct{}, struct{}]{},
@@ -139,7 +137,7 @@ func (s *Store) Facet() *tree.Facet { return s.facet }
 
 // Close stops the watcher and drops every pending ingest.
 func (s *Store) Close() {
-	s.cancel()
+	s.closed.Store(true)
 	s.mu.Lock()
 	watcher := s.watcher
 	s.watcher = nil
@@ -501,12 +499,10 @@ func (s *Store) project(ctx context.Context, nodeID, abs, text string) error {
 // engine disagrees with becomes one block, because block boundaries are what
 // the user states, not what a file implies.
 func (s *Store) ingest(ctx context.Context, nodeID, abs string) ([]tree.Block, error) {
-	raw, err := os.ReadFile(filepath.Clean(abs))
-	missing := isNotExist(err)
-	if err != nil && !missing {
-		return nil, fmt.Errorf("os.ReadFile: %w", err)
+	fileText, missing, err := readFileText(abs)
+	if err != nil {
+		return nil, err
 	}
-	fileText := lineFeeds(strings.ToValidUTF8(string(raw), "�"))
 	blocks, err := s.blocks(ctx, nodeID)
 	if err != nil {
 		return nil, err
@@ -525,6 +521,25 @@ func (s *Store) ingest(ctx context.Context, nodeID, abs string) ([]tree.Block, e
 		return blocks, nil
 	}
 
+	return s.ingestDrift(ctx, nodeID, blocks, fileText)
+}
+
+func readFileText(abs string) (string, bool, error) {
+	raw, err := os.ReadFile(filepath.Clean(abs))
+	missing := isNotExist(err)
+	if err != nil && !missing {
+		return "", false, fmt.Errorf("os.ReadFile: %w", err)
+	}
+
+	return lineFeeds(strings.ToValidUTF8(string(raw), "�")), missing, nil
+}
+
+func (s *Store) ingestDrift(
+	ctx context.Context,
+	nodeID string,
+	blocks []tree.Block,
+	fileText string,
+) ([]tree.Block, error) {
 	ops := ingestOps(blocks, fileText)
 	if len(ops) > 0 {
 		_, err := s.write(ctx, s.cached(nodeID), ops)

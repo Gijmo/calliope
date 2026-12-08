@@ -194,7 +194,7 @@ func Run(ctx context.Context, cfg Config) int {
 	state := &bootState{root: root, state: EngineBooting, ready: make(chan struct{})}
 	boot := cfg.startBoot(ctx, *payload, root, state, logf, exit)
 
-	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(args.Port)))
+	server, err := cfg.listen(ctx, args, root, state, exit, logf)
 	if err != nil {
 		logf("%v", err)
 		cancel()
@@ -203,14 +203,6 @@ func Run(ctx context.Context, cfg Config) int {
 
 		return 1
 	}
-	port := int(netip.MustParseAddrPort(listener.Addr().String()).Port())
-	server := &http.Server{Handler: NewHandler(state), ReadHeaderTimeout: headerTimeout}
-	go func() {
-		_ = server.Serve(listener)
-		exit <- 1
-	}()
-	_, _ = fmt.Fprintf(cfg.Stdout, "{\"event\":\"listening\",\"port\":%d}\n", port)
-	logf("serving %s on http://127.0.0.1:%d", root, port)
 
 	if args.ParentGuard && cfg.Stdin != nil {
 		go func() {
@@ -225,12 +217,7 @@ func Run(ctx context.Context, cfg Config) int {
 	}
 
 	cancel()
-	state.mu.Lock()
-	store := state.store
-	state.mu.Unlock()
-	if store != nil {
-		store.Close()
-	}
+	state.closeStore()
 	shutdown, stop := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer stop()
 	_ = server.Shutdown(shutdown)
@@ -239,6 +226,39 @@ func Run(ctx context.Context, cfg Config) int {
 	stopEngine(boot.engine)
 
 	return code
+}
+
+func (cfg Config) listen(
+	ctx context.Context,
+	args Args,
+	root string,
+	state *bootState,
+	exit chan int,
+	logf func(string, ...any),
+) (*http.Server, error) {
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(args.Port)))
+	if err != nil {
+		return nil, fmt.Errorf("net.ListenConfig.Listen: %w", err)
+	}
+	port := int(netip.MustParseAddrPort(listener.Addr().String()).Port())
+	server := &http.Server{Handler: NewHandler(state), ReadHeaderTimeout: headerTimeout}
+	go func() {
+		_ = server.Serve(listener)
+		exit <- 1
+	}()
+	_, _ = fmt.Fprintf(cfg.Stdout, "{\"event\":\"listening\",\"port\":%d}\n", port)
+	logf("serving %s on http://127.0.0.1:%d", root, port)
+
+	return server, nil
+}
+
+func (b *bootState) closeStore() {
+	b.mu.Lock()
+	store := b.store
+	b.mu.Unlock()
+	if store != nil {
+		store.Close()
+	}
 }
 
 // preflight is the root and engine payload Run serves; ok is false once it has

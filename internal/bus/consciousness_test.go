@@ -149,7 +149,7 @@ func TestTheWireWritesTheIDAsAnIntegerLiteral(t *testing.T) {
 }
 
 func TestPublishKeysByTheRow(t *testing.T) {
-	ResetConsciousnessMetrics()
+	t.Parallel()
 	producer := &MemoryProducer{}
 	publisher := NewConsciousnessPublisher(producer, fixedAt)
 	if !publisher.Publish(bg(), fullNote()) || !publisher.Publish(bg(), NoteProjection{Node: nodeAB(), Body: "changed"}) {
@@ -171,13 +171,13 @@ func TestPublishKeysByTheRow(t *testing.T) {
 		"calliope_consciousness_publish_failed_total": 0,
 		"calliope_consciousness_publisher_wired":      1,
 	}
-	if got := ConsciousnessMetrics(); !reflect.DeepEqual(got, wantMetrics) {
+	if got := publisher.Metrics(); !reflect.DeepEqual(got, wantMetrics) {
 		t.Errorf("metrics = %v, want %v", got, wantMetrics)
 	}
 }
 
 func TestRetractTombstonesTheRowsKey(t *testing.T) {
-	ResetConsciousnessMetrics()
+	t.Parallel()
 	producer := &MemoryProducer{}
 	publisher := NewConsciousnessPublisher(producer, nil)
 	if !publisher.Retract(bg(), nodeAB()) {
@@ -188,28 +188,30 @@ func TestRetractTombstonesTheRowsKey(t *testing.T) {
 		string(records[0].Key) != testCalliopeNotes3541846425442797356 || records[0].Value != nil {
 		t.Fatalf("records = %+v, want one tombstone on the row's key", records)
 	}
-	got := ConsciousnessMetrics()
+	got := publisher.Metrics()
 	if got["calliope_consciousness_retracted_total"] != 1 || got["calliope_consciousness_publish_failed_total"] != 0 {
 		t.Errorf("metrics = %v", got)
 	}
 }
 
 func TestPublishWithTheWallClockDefault(t *testing.T) {
-	ResetConsciousnessMetrics()
+	t.Parallel()
 	producer := &MemoryProducer{}
-	if !NewConsciousnessPublisher(producer, nil).Publish(bg(), NoteProjection{Node: nodeAB(), Body: testProse}) {
+	publisher := NewConsciousnessPublisher(producer, nil)
+	if !publisher.Publish(bg(), NoteProjection{Node: nodeAB(), Body: testProse}) {
 		t.Fatal("Publish answered false")
 	}
-	if len(producer.Records()) != 1 || ConsciousnessMetrics()["calliope_consciousness_publish_failed_total"] != 0 {
+	if len(producer.Records()) != 1 || publisher.Metrics()["calliope_consciousness_publish_failed_total"] != 0 {
 		t.Errorf("records = %d", len(producer.Records()))
 	}
 }
 
 func TestFailuresAreCountedNeverThrown(t *testing.T) {
-	ResetConsciousnessMetrics()
-	buf := captureLog(t)
+	t.Parallel()
+	logger, buf := captureLogger()
 	producer := &MemoryProducer{Err: errBoom}
 	publisher := NewConsciousnessPublisher(producer, fixedAt)
+	publisher.log = logger
 
 	if publisher.Publish(bg(), fullNote()) {
 		t.Fatal("Publish through a broken broker answered true")
@@ -227,7 +229,7 @@ func TestFailuresAreCountedNeverThrown(t *testing.T) {
 		t.Fatal("Retract through a broken broker answered true")
 	}
 	publisher.Publish(bg(), fullNote())
-	if got := ConsciousnessMetrics()["calliope_consciousness_publish_failed_total"]; got != 3 {
+	if got := publisher.Metrics()["calliope_consciousness_publish_failed_total"]; got != 3 {
 		t.Errorf("failed = %d, want 3", got)
 	}
 	if got := strings.Count(buf.String(), "level=WARN"); got != 2 {
@@ -236,17 +238,18 @@ func TestFailuresAreCountedNeverThrown(t *testing.T) {
 }
 
 func TestABadTokenIsACompileFailureWithItsOwnReason(t *testing.T) {
-	ResetConsciousnessMetrics()
-	buf := captureLog(t)
+	t.Parallel()
+	logger, buf := captureLogger()
 	producer := &MemoryProducer{}
 	publisher := NewConsciousnessPublisher(producer, nil)
+	publisher.log = logger
 	if publisher.Publish(bg(), NoteProjection{Node: "nope", Body: "x"}) || publisher.Retract(bg(), "not-a-token") {
 		t.Fatal("a bad token answered true")
 	}
 	if len(producer.Records()) != 0 {
 		t.Errorf("records = %d, want 0", len(producer.Records()))
 	}
-	if got := ConsciousnessMetrics()["calliope_consciousness_publish_failed_total"]; got != 2 {
+	if got := publisher.Metrics()["calliope_consciousness_publish_failed_total"]; got != 2 {
 		t.Errorf("failed = %d, want 2", got)
 	}
 	if !strings.Contains(buf.String(), "not a chaos token: nope") {
@@ -255,8 +258,7 @@ func TestABadTokenIsACompileFailureWithItsOwnReason(t *testing.T) {
 }
 
 func TestAContractRefusalIsHandledLikeABrokerFault(t *testing.T) {
-	ResetConsciousnessMetrics()
-	captureLog(t)
+	t.Parallel()
 	producer := &MemoryProducer{}
 	publisher := NewConsciousnessPublisher(producer, nil)
 	publisher.record = func(string, any) (*kgo.Record, error) { return nil, errSchemaRefusal }
@@ -264,8 +266,8 @@ func TestAContractRefusalIsHandledLikeABrokerFault(t *testing.T) {
 	if publisher.Publish(bg(), fullNote()) || publisher.Retract(bg(), nodeAB()) {
 		t.Fatal("a refused record answered true")
 	}
-	if len(producer.Records()) != 0 || ConsciousnessMetrics()["calliope_consciousness_publish_failed_total"] != 2 {
-		t.Errorf("records = %d, metrics = %v", len(producer.Records()), ConsciousnessMetrics())
+	if len(producer.Records()) != 0 || publisher.Metrics()["calliope_consciousness_publish_failed_total"] != 2 {
+		t.Errorf("records = %d, metrics = %v", len(producer.Records()), publisher.Metrics())
 	}
 }
 
@@ -305,13 +307,14 @@ func TestEmitIsOnWhenTheFleetHandsABroker(t *testing.T) {
 }
 
 func TestNoPublisherNoWiredMetric(t *testing.T) {
-	ResetConsciousnessMetrics()
-	if got := ConsciousnessMetrics()["calliope_consciousness_publisher_wired"]; got != 0 {
+	t.Parallel()
+	if got := (*ConsciousnessPublisher)(nil).Metrics()["calliope_consciousness_publisher_wired"]; got != 0 {
 		t.Errorf("wired = %d, want 0", got)
 	}
 }
 
 func TestMakeConsciousnessPublisher(t *testing.T) {
+	t.Parallel()
 	var opened []string
 	open := func(bootstrap, clientID string) (Producer, error) {
 		opened = append(opened, bootstrap+"|"+clientID)
@@ -329,11 +332,10 @@ func TestMakeConsciousnessPublisher(t *testing.T) {
 			"CALLIOPE_CONSCIOUSNESS_EMIT=0",
 		},
 	} {
-		ResetConsciousnessMetrics()
-		buf := captureLog(t)
-		publisher, err := MakeConsciousnessPublisher(env(client.vars), open)
-		if publisher != nil || err != nil {
-			t.Errorf("%s: publisher = %v, err = %v; want nil, nil", name, publisher, err)
+		logger, buf := captureLogger()
+		publisher, err := MakeConsciousnessPublisher(env(client.vars), open, logger)
+		if publisher != nil || !errors.Is(err, ErrPublishingOff) {
+			t.Errorf("%s: publisher = %v, err = %v; want nil, ErrPublishingOff", name, publisher, err)
 		}
 		if !strings.Contains(buf.String(), client.want) {
 			t.Errorf("%s: log %q lacks %q", name, buf, client.want)
@@ -343,25 +345,24 @@ func TestMakeConsciousnessPublisher(t *testing.T) {
 		t.Fatalf("opened = %v, want none", opened)
 	}
 
-	ResetConsciousnessMetrics()
-	buf := captureLog(t)
-	publisher, err := MakeConsciousnessPublisher(env(map[string]string{kafkaBootstrap: " redpanda:29092 "}), open)
+	logger, buf := captureLogger()
+	publisher, err := MakeConsciousnessPublisher(env(map[string]string{kafkaBootstrap: " redpanda:29092 "}), open, logger)
 	if err != nil || publisher == nil {
 		t.Fatalf("publisher = %v, err = %v", publisher, err)
 	}
 	if !slices.Equal(opened, []string{"redpanda:29092|calliope-consciousness"}) {
 		t.Errorf("opened = %v", opened)
 	}
-	if ConsciousnessMetrics()["calliope_consciousness_publisher_wired"] != 1 ||
+	if publisher.Metrics()["calliope_consciousness_publisher_wired"] != 1 ||
 		!strings.Contains(buf.String(), "bootstrap=redpanda:29092") {
-		t.Errorf("wired/log = %v / %s", ConsciousnessMetrics(), buf)
+		t.Errorf("wired/log = %v / %s", publisher.Metrics(), buf)
 	}
 
 	_, err = MakeConsciousnessPublisher(env(map[string]string{
 		kafkaBootstrap: "b:1",
 	}), func(string, string) (Producer, error) {
 		return nil, errBoom
-	})
+	}, logger)
 	if !errors.Is(err, errBoom) {
 		t.Errorf("open failure = %v, want errBoom", err)
 	}

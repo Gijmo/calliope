@@ -114,12 +114,22 @@ func projectNote(
 	if err != nil {
 		return bus.NoteProjection{}, false, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
-	attrs, tags, name := noteFacts(edges)
 	history, err := tree.ContainerHistory(ctx, facet, node)
 	if err != nil {
 		return bus.NoteProjection{}, false, fmt.Errorf("tree.ContainerHistory: %w", err)
 	}
-	noteProjection := bus.NoteProjection{Node: node, Body: body, Lifecycle: "active", AuthorKind: authorKind}
+
+	base := bus.NoteProjection{Node: node, Body: body, Lifecycle: "active", AuthorKind: authorKind}
+
+	return projectionFrom(base, edges, history), true, nil
+}
+
+func projectionFrom(
+	noteProjection bus.NoteProjection,
+	edges []chaosdial.NodeEdge,
+	history []chaosdial.HistoryEntry,
+) bus.NoteProjection {
+	attrs, tags, name := noteFacts(edges)
 	if attrs["isArchived"] == true2 {
 		noteProjection.Lifecycle = "archived"
 	}
@@ -139,7 +149,7 @@ func projectNote(
 	}
 	noteProjection.CreatedAt, noteProjection.UpdatedAt = noteTimes(attrs, history)
 
-	return noteProjection, true, nil
+	return noteProjection
 }
 
 func noteFacts(edges []chaosdial.NodeEdge) (map[string]string, map[string]struct{}, string) {

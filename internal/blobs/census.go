@@ -69,6 +69,45 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 		return report, fmt.Errorf("blobs.GcStore.MaxID: %w", err)
 	}
 
+	held, heldOrder := collectHeld(ctx, deps, roster, &report)
+	report.Held = len(held)
+	if !report.Complete {
+		return report, nil
+	}
+
+	stored := []string{}
+	if hasSnapshot {
+		stored, err = deps.GC.ListIDsUpTo(ctx, snapshot)
+		if err != nil {
+			return report, fmt.Errorf("blobs.GcStore.ListIDsUpTo: %w", err)
+		}
+	}
+	report.Dangling = danglingIDs(heldOrder, stored)
+	unheld := unheldIDs(stored, held)
+	reapable, err := reapableIDs(ctx, deps, unheld)
+	if err != nil {
+		return report, err
+	}
+
+	err = reapRound(ctx, deps, opts, &report, reapable)
+	if err != nil {
+		return report, err
+	}
+	for _, id := range unheld {
+		if !slices.Contains(report.Reaped, id) {
+			report.Marked = append(report.Marked, id)
+		}
+	}
+
+	err = deps.GC.WriteMarks(ctx, report.Marked)
+	if err != nil {
+		return report, fmt.Errorf("write marks: %w", err)
+	}
+
+	return report, nil
+}
+
+func collectHeld(ctx context.Context, deps Deps, roster []string, report *Report) (map[string]struct{}, []string) {
 	held := map[string]struct{}{}
 	heldOrder := []string{}
 	for _, graph := range roster {
@@ -87,38 +126,41 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 			}
 		}
 	}
-	report.Held = len(held)
-	if !report.Complete {
-		return report, nil
-	}
 
-	stored := []string{}
-	if hasSnapshot {
-		stored, err = deps.GC.ListIDsUpTo(ctx, snapshot)
-		if err != nil {
-			return report, fmt.Errorf("blobs.GcStore.ListIDsUpTo: %w", err)
-		}
-	}
+	return held, heldOrder
+}
+
+func danglingIDs(heldOrder, stored []string) []string {
 	storedSet := make(map[string]struct{}, len(stored))
 	for _, id := range stored {
 		storedSet[id] = struct{}{}
 	}
+	dangling := []string{}
 	for _, id := range heldOrder {
 		if _, ok := storedSet[id]; !ok {
-			report.Dangling = append(report.Dangling, id)
+			dangling = append(dangling, id)
 		}
 	}
-	slices.SortFunc(report.Dangling, CompareIDs)
+	slices.SortFunc(dangling, CompareIDs)
 
+	return dangling
+}
+
+func unheldIDs(stored []string, held map[string]struct{}) []string {
 	unheld := []string{}
 	for _, id := range stored {
 		if _, ok := held[id]; !ok {
 			unheld = append(unheld, id)
 		}
 	}
+
+	return unheld
+}
+
+func reapableIDs(ctx context.Context, deps Deps, unheld []string) ([]string, error) {
 	previous, err := deps.GC.ReadMarks(ctx)
 	if err != nil {
-		return report, fmt.Errorf("blobs.GcStore.ReadMarks: %w", err)
+		return nil, fmt.Errorf("blobs.GcStore.ReadMarks: %w", err)
 	}
 	reapable := []string{}
 	for _, id := range unheld {
@@ -127,24 +169,19 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 		}
 	}
 
-	if opts.Execute {
-		_, err = deps.GC.Reap(ctx, reapable)
-		if err != nil {
-			return report, fmt.Errorf("blobs.GcStore.Reap: %w", err)
-		}
-		report.Reaped = reapable
-		report.Executed = true
-	}
-	for _, id := range unheld {
-		if !slices.Contains(report.Reaped, id) {
-			report.Marked = append(report.Marked, id)
-		}
-	}
+	return reapable, nil
+}
 
-	err = deps.GC.WriteMarks(ctx, report.Marked)
+func reapRound(ctx context.Context, deps Deps, opts Options, report *Report, reapable []string) error {
+	if !opts.Execute {
+		return nil
+	}
+	_, err := deps.GC.Reap(ctx, reapable)
 	if err != nil {
-		return report, fmt.Errorf("write marks: %w", err)
+		return fmt.Errorf("blobs.GcStore.Reap: %w", err)
 	}
+	report.Reaped = reapable
+	report.Executed = true
 
-	return report, nil
+	return nil
 }

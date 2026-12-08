@@ -244,6 +244,10 @@ func TestExecRunner(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "sh -c exit 3") {
 		t.Fatalf("err %v", err)
 	}
+	err = execRunner(context.Background(), dir, nil, "calliope-no-such-tool")
+	if err == nil || !strings.Contains(err.Error(), "exec.LookPath") {
+		t.Fatalf("a tool that is not on PATH: err %v", err)
+	}
 }
 
 func TestRunDefaultsAndSuccess(t *testing.T) {

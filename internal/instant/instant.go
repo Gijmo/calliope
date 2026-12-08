@@ -243,34 +243,47 @@ func monthLength(year, month int) int {
 // impossible dates, offsets past 23:59.
 func AsDateTime(text string) (string, bool) {
 	entries := dateTimeFormatRE.FindStringSubmatch(text)
-	if entries == nil {
+	if entries == nil || !validDateTimeParts(entries) {
 		return "", false
 	}
-	num := func(s string) int {
-		n, _ := strconv.Atoi(s)
-
-		return n
-	}
-	year, month, day := num(entries[1]), num(entries[2]), num(entries[3])
-	if month < 1 || month > 12 || day < 1 || day > monthLength(year, month) ||
-		num(entries[4]) > 23 || num(entries[5]) > 59 || num(entries[6]) > 60 {
+	offset, ok := normalizedOffset(strings.ToUpper(entries[8]))
+	if !ok {
 		return "", false
-	}
-	offset := strings.ToUpper(entries[8])
-	if offset != "Z" {
-		digits := strings.ReplaceAll(offset[1:], ":", "")
-		held, minutes := digits[:2], "00"
-		if len(digits) > hourDigits {
-			minutes = digits[2:]
-		}
-		if num(held) > 23 || num(minutes) > 59 {
-			return "", false
-		}
-		offset = offset[:1] + held + ":" + minutes
 	}
 
 	return entries[1] + "-" + entries[2] + "-" + entries[3] + "T" +
 		entries[4] + ":" + entries[5] + ":" + entries[6] + entries[7] + offset, true
+}
+
+func num(s string) int {
+	n, _ := strconv.Atoi(s)
+
+	return n
+}
+
+func validDateTimeParts(entries []string) bool {
+	year, month, day := num(entries[1]), num(entries[2]), num(entries[3])
+	if month < 1 || month > 12 || day < 1 || day > monthLength(year, month) {
+		return false
+	}
+
+	return num(entries[4]) <= 23 && num(entries[5]) <= 59 && num(entries[6]) <= 60
+}
+
+func normalizedOffset(offset string) (string, bool) {
+	if offset == "Z" {
+		return offset, true
+	}
+	digits := strings.ReplaceAll(offset[1:], ":", "")
+	held, minutes := digits[:2], "00"
+	if len(digits) > hourDigits {
+		minutes = digits[2:]
+	}
+	if num(held) > 23 || num(minutes) > 59 {
+		return "", false
+	}
+
+	return offset[:1] + held + ":" + minutes, true
 }
 
 // IsDateTime reports whether text already is a date-time AsDateTime accepts,

@@ -12,8 +12,8 @@ const styxWords = `[a-z]{3,6}-[a-z]{3,6}-[a-z]{3,6}`
 // The styx grammar chaos pins on the wire (stellar-core kafkatopics
 // source_ref): three lowercase 3-6 letter words, bare or styx://.
 const (
-	// NodeTokenPattern is a graph node token: 64 lowercase hex.
-	NodeTokenPattern = `^[0-9a-f]{64}$`
+	// NodeHexPattern is a graph node token: 64 lowercase hex.
+	NodeHexPattern = `^[0-9a-f]{64}$`
 	// NodeRefPattern is a container ref, a 64-hex token or a styx address, as
 	// the JSON-schema pattern the advertised input schema carries.
 	NodeRefPattern = `^(?:[0-9a-f]{64}|(?:styx://)?` + styxWords + `)$`
@@ -53,24 +53,13 @@ func ResolveStyx(ctx context.Context, dial Dial, refs []string) (Resolved, error
 		return out, fmt.Errorf("chaosdial.Dial.ResolveRefsEcho: %w", err)
 	}
 	out.Missing = append(out.Missing, echo.Missing...)
-	var found []string
-	for _, row := range echo.Refs {
-		if !slices.Contains(out.Missing, row.Ref) {
-			found = append(found, row.Ref)
-		}
-	}
+	found := foundRefs(echo, out.Missing)
 	if len(found) == 0 {
 		return out, nil
 	}
-	byToken, err := dial.ResolveNodeRefs(ctx, found)
+	tokenOf, err := tokensByRef(ctx, dial, found)
 	if err != nil {
-		return out, fmt.Errorf("chaosdial.Dial.ResolveNodeRefs: %w", err)
-	}
-	tokenOf := map[string]string{}
-	for token, row := range byToken {
-		if row.Ref != "" {
-			tokenOf[row.Ref] = token
-		}
+		return out, err
 	}
 	for _, ref := range found {
 		token, ok, err := tokenFor(ctx, dial, tokenOf, ref)
@@ -86,6 +75,32 @@ func ResolveStyx(ctx context.Context, dial Dial, refs []string) (Resolved, error
 	}
 
 	return out, nil
+}
+
+func foundRefs(echo RefsEcho, missing []string) []string {
+	var found []string
+	for _, row := range echo.Refs {
+		if !slices.Contains(missing, row.Ref) {
+			found = append(found, row.Ref)
+		}
+	}
+
+	return found
+}
+
+func tokensByRef(ctx context.Context, dial Dial, found []string) (map[string]string, error) {
+	byToken, err := dial.ResolveNodeRefs(ctx, found)
+	if err != nil {
+		return nil, fmt.Errorf("chaosdial.Dial.ResolveNodeRefs: %w", err)
+	}
+	tokenOf := map[string]string{}
+	for token, row := range byToken {
+		if row.Ref != "" {
+			tokenOf[row.Ref] = token
+		}
+	}
+
+	return tokenOf, nil
 }
 
 // tokenFor is the token a ref names: the joined one, else the one a lone ask

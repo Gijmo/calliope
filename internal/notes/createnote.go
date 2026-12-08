@@ -141,10 +141,7 @@ func CreateNote(
 	blobs Minter,
 ) (CreateNoteResult, error) {
 	title := strings.TrimSpace(input.Title)
-	hasType := NoteKind
-	if input.Type != nil {
-		hasType = *input.Type
-	}
+	hasType := noteTypeOf(input)
 	invalid := checkCreateInput(title, input.Tags)
 	if invalid != nil {
 		return CreateNoteResult{}, invalid
@@ -166,10 +163,7 @@ func CreateNote(
 		return CreateNoteResult{}, miss
 	}
 
-	attrOps := make([]chaosdial.Op, 0, len(input.Attrs))
-	for _, a := range input.Attrs {
-		attrOps = append(attrOps, chaosdial.OpAdd(title, a.Predicate, chaosdial.LiteralTarget(a.Predicate, a.Value)))
-	}
+	attrOps := attrOpsOf(title, input.Attrs)
 	token, err := mintNoteNode(ctx, dial, scope, blobs, title, edgeBatch(title, title, hasType, parent), attrOps)
 	if err != nil {
 		return CreateNoteResult{}, err
@@ -183,6 +177,23 @@ func CreateNote(
 	}
 
 	return CreateNoteResult{NodeID: token, Created: true, AttrOps: attrOps}, nil
+}
+
+func noteTypeOf(input CreateNoteInput) string {
+	if input.Type != nil {
+		return *input.Type
+	}
+
+	return NoteKind
+}
+
+func attrOpsOf(title string, attrs []Attr) []chaosdial.Op {
+	attrOps := make([]chaosdial.Op, 0, len(attrs))
+	for _, a := range attrs {
+		attrOps = append(attrOps, chaosdial.OpAdd(title, a.Predicate, chaosdial.LiteralTarget(a.Predicate, a.Value)))
+	}
+
+	return attrOps
 }
 
 func checkCreateInput(title string, tags []string) *CreateNoteError {

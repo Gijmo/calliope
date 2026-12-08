@@ -1,6 +1,7 @@
 package chaosdial
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -26,6 +27,29 @@ func TestExpectMapsIsNilForNoExpectationsAndOneMapPerExpectation(t *testing.T) {
 	got := ExpectMaps([]Expect{ExpectHeldBlob("s", "p", "7")})
 	if len(got) != 1 || got[0]["s"] != "s" || got[0][predicate2] != "p" {
 		t.Fatalf("maps = %v", got)
+	}
+}
+
+func TestExpectMapsReadsAsTheWireFormOfEveryHeldKind(t *testing.T) {
+	t.Parallel()
+	graph, literal, node, blob := "g", "v", "n", "b"
+	expect := []Expect{
+		{S: "s", Predicate: "p", Held: nil},
+		{S: "s", Predicate: "p", G: &graph, Held: []Held{
+			{Literal: &literal, Dtype: testInstant, Lang: "en"}, {Node: &node}, {Blob: &blob},
+		}},
+	}
+	raw, err := json.Marshal(expect)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var want []map[string]any
+	err = json.Unmarshal(raw, &want)
+	if err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got := ExpectMaps(expect); !reflect.DeepEqual(got, want) {
+		t.Fatalf("maps = %v, want the wire form %v", got, want)
 	}
 }
 

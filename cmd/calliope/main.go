@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -129,11 +130,11 @@ func probes(mux *http.ServeMux, ready *ops.Ready) {
 // bootstrap, or a facet that will not build, ends the process before it serves.
 func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 	reg := ops.Registry(ops.RegistryOpts{Star: Star, Version: Version})
-	shutdownTelemetry := cfg.Seams.startTelemetry()(context.Background(), telemetry.Config{
+	shutdownTelemetry := cfg.Seams.startTelemetry()(context.WithoutCancel(ctx), telemetry.Config{
 		Endpoint: cfg.OTLPEndpoint, Service: Star, Version: Version, Gatherer: reg,
 	}, healthTimeout)
 	defer func() {
-		fctx, cancel := context.WithTimeout(context.Background(), flushTimeout)
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), flushTimeout)
 		defer cancel()
 		err := shutdownTelemetry(fctx)
 		if err != nil {
@@ -145,7 +146,7 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 	if cfg.Backend == fixture {
 		backing = fixtureBackend(cfg.Getenv)
 	} else {
-		identity := mtls.NewSource(context.Background())
+		identity := mtls.NewSource(context.WithoutCancel(ctx))
 		defer identity.Close()
 		var err error
 		backing, err = pgBackend(ctx, cfg, identity)
@@ -159,7 +160,7 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 		return err
 	}
 
-	deps, closeBus, err := busDeps(cfg, backing)
+	deps, closeBus, err := busDeps(ctx, cfg, backing, log)
 	if err != nil {
 		return err
 	}
@@ -183,7 +184,7 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 }
 
 // busDeps wires the verbs' facets over the backend and the bus.
-func busDeps(cfg Config, backing *backend) (verbs.Deps, func(), error) {
+func busDeps(ctx context.Context, cfg Config, backing *backend, log *slog.Logger) (verbs.Deps, func(), error) {
 	deps := verbs.Deps{
 		Revisions: backing.revisions, Chaos: backing.chaos, Tags: backing.tags, Containers: backing.containers,
 		Getenv: cfg.Getenv,
@@ -206,15 +207,15 @@ func busDeps(cfg Config, backing *backend) (verbs.Deps, func(), error) {
 		closers = append(closers, opened.Close)
 
 		return opened, nil
-	})
-	if err != nil {
+	}, log)
+	switch {
+	case err == nil:
+		deps.Consciousness = publisher
+	case !errors.Is(err, bus.ErrPublishingOff):
 		return deps, closeAll, fmt.Errorf("bus.MakeConsciousnessPublisher: %w", err)
 	}
-	if publisher != nil {
-		deps.Consciousness = publisher
-	}
 	focus := &bus.FocusRegister{}
-	consumer := bus.StartFocusConsumer(focus, bus.FocusOptions{Getenv: cfg.Getenv})
+	consumer := bus.StartFocusConsumer(ctx, focus, bus.FocusOptions{Getenv: cfg.Getenv, Log: log})
 	closers = append(closers, consumer.Stop)
 	deps.Focus = focus
 	telemetryProducer, err := newProducer(bus.ResolveBootstrap(cfg.Getenv), bus.TelemetryClientID)

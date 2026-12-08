@@ -170,12 +170,12 @@ const (
 )
 ```
 
-<a name="NodeTokenPattern"></a>The styx grammar chaos pins on the wire \(stellar\-core kafkatopics source\_ref\): three lowercase 3\-6 letter words, bare or styx://.
+<a name="NodeHexPattern"></a>The styx grammar chaos pins on the wire \(stellar\-core kafkatopics source\_ref\): three lowercase 3\-6 letter words, bare or styx://.
 
 ```go
 const (
-    // NodeTokenPattern is a graph node token: 64 lowercase hex.
-    NodeTokenPattern = `^[0-9a-f]{64}$`
+    // NodeHexPattern is a graph node token: 64 lowercase hex.
+    NodeHexPattern = `^[0-9a-f]{64}$`
     // NodeRefPattern is a container ref, a 64-hex token or a styx address, as
     // the JSON-schema pattern the advertised input schema carries.
     NodeRefPattern = `^(?:[0-9a-f]{64}|(?:styx://)?` + styxWords + `)$`

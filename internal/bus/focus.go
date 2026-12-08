@@ -164,16 +164,8 @@ func (d writingDelta) usable() bool {
 // JSON, or is empty (a tombstone), folds nothing. now is the received-at clock
 // (nil is the wall clock).
 func HandleTelemetryMessage(register *FocusRegister, raw []byte, now func() time.Time) {
-	if len(raw) == 0 {
-		return
-	}
-	var event writingDelta
-	err := json.Unmarshal(raw, &event)
-	if err != nil {
-		return
-	}
-	_, err = kafkatopics.Decode(TelemetryTopic, raw)
-	if err != nil {
+	event, ok := decodeTelemetry(raw)
+	if !ok {
 		return
 	}
 	if now == nil {
@@ -183,11 +175,29 @@ func HandleTelemetryMessage(register *FocusRegister, raw []byte, now func() time
 	switch {
 	case event.Type == selectionChange && event.usable():
 		register.Set(*event.Pointer, receivedAt)
-	case event.Type == pointerPin && event.PinID != nil && *event.PinID != "" && event.usable():
+	case event.pins():
 		register.Pin(*event.PinID, *event.Pointer, receivedAt)
 	case event.Type == "pointer-live-clear":
 		register.ClearFocus()
 	}
+}
+
+func decodeTelemetry(raw []byte) (writingDelta, bool) {
+	var event writingDelta
+	if len(raw) == 0 {
+		return event, false
+	}
+	err := json.Unmarshal(raw, &event)
+	if err != nil {
+		return event, false
+	}
+	_, err = kafkatopics.Decode(TelemetryTopic, raw)
+
+	return event, err == nil
+}
+
+func (d writingDelta) pins() bool {
+	return d.Type == pointerPin && d.PinID != nil && *d.PinID != "" && d.usable()
 }
 
 // ResolveBootstrap is the broker bootstrap exactly as the heartbeat resolves it.
@@ -239,16 +249,13 @@ type FocusOptions struct {
 	RetryDelay time.Duration
 	// Getenv reads the environment; required when Bootstrap is empty.
 	Getenv func(string) string
+	// Log carries the consumer's lines; nil is the default logger.
+	Log *slog.Logger
 }
 
 var errStreamEnded = errors.New("stream ended")
 
-// StartFocusConsumer starts the register's consumer: from the latest record,
-// and for the life of the process. A subscription that cannot be opened, or a
-// stream that ends or dies, is logged and retried after the retry delay with a
-// fresh consumer each time, so a redeploy (where the outgoing pod holds the
-// group until its session expires) never loses the register for good.
-func StartFocusConsumer(register *FocusRegister, opts FocusOptions) *FocusConsumer {
+func (opts FocusOptions) resolved() (string, Subscribe, time.Duration, *slog.Logger) {
 	bootstrap := opts.Bootstrap
 	if bootstrap == "" {
 		bootstrap = ResolveBootstrap(opts.Getenv)
@@ -261,7 +268,22 @@ func StartFocusConsumer(register *FocusRegister, opts FocusOptions) *FocusConsum
 	if delay == 0 {
 		delay = FocusRetryDelay
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	log := opts.Log
+	if log == nil {
+		log = slog.Default()
+	}
+
+	return bootstrap, subscribe, delay, log
+}
+
+// StartFocusConsumer starts the register's consumer: from the latest record,
+// and for the life of the process. A subscription that cannot be opened, or a
+// stream that ends or dies, is logged and retried after the retry delay with a
+// fresh consumer each time, so a redeploy (where the outgoing pod holds the
+// group until its session expires) never loses the register for good.
+func StartFocusConsumer(parent context.Context, register *FocusRegister, opts FocusOptions) *FocusConsumer {
+	bootstrap, subscribe, delay, log := opts.resolved()
+	ctx, cancel := context.WithCancel(parent)
 	consumer := &FocusConsumer{cancel: cancel, done: make(chan struct{})}
 
 	attempt := func(ctx context.Context) error {
@@ -270,7 +292,7 @@ func StartFocusConsumer(register *FocusRegister, opts FocusOptions) *FocusConsum
 			return err
 		}
 		defer stream.Close()
-		slog.Info("calliope-focus: consuming", "topic", TelemetryTopic, "bootstrap", bootstrap)
+		log.Info("calliope-focus: consuming", "topic", TelemetryTopic, "bootstrap", bootstrap)
 		for {
 			value, err := stream.Next(ctx)
 			if errors.Is(err, io.EOF) {
@@ -292,11 +314,11 @@ func StartFocusConsumer(register *FocusRegister, opts FocusOptions) *FocusConsum
 				return
 			}
 			if errors.Is(err, errStreamEnded) {
-				slog.Warn("calliope-focus: stream ended; reconnecting", "retry_in", delay)
+				log.Warn("calliope-focus: stream ended; reconnecting", "retry_in", delay)
 
 				return
 			}
-			slog.Warn("calliope-focus: consumer unavailable; serving without live focus", "retry_in", delay, "err", err)
+			log.Warn("calliope-focus: consumer unavailable; serving without live focus", "retry_in", delay, "err", err)
 		},
 	}
 	go func() {

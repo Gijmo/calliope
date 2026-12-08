@@ -164,7 +164,7 @@ func decode(raw []byte) (any, error) {
 func ShapeFromTexts(texts []string) (any, error) {
 	switch len(texts) {
 	case 0:
-		return nil, nil
+		return decode([]byte("null"))
 	case 1:
 		return decode([]byte(texts[0]))
 	}
@@ -213,15 +213,7 @@ func (l *Live) Admit(ctx context.Context, ops []Op, scope string, expect []Expec
 	}
 	reply, err := l.themis.CallReply(ctx, "admit", args)
 	if err != nil {
-		if tool, ok := refusal(err); ok {
-			if tool.Code == CodeConflict {
-				return AdmitResult{}, newError(CodeConflict, "admit: conflict: "+tool.Detail)
-			}
-
-			return AdmitResult{}, newError(CodeWireError, "admit: "+tool.Text)
-		}
-
-		return AdmitResult{}, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
+		return AdmitResult{}, callError("admit", err)
 	}
 	body, err := replyBody(reply)
 	if err != nil {
@@ -231,6 +223,11 @@ func (l *Live) Admit(ctx context.Context, ops []Op, scope string, expect []Expec
 	if raw == nil {
 		return AdmitResult{}, newError(CodeBadResult, "admit: empty result")
 	}
+
+	return admitResultOf(raw), nil
+}
+
+func admitResultOf(raw map[string]any) AdmitResult {
 	out := AdmitResult{Minted: []string{}, Violations: []any{}}
 	switch {
 	case raw[admitted] != nil:
@@ -248,7 +245,19 @@ func (l *Live) Admit(ctx context.Context, ops []Op, scope string, expect []Expec
 		out.Tx = &tx
 	}
 
-	return out, nil
+	return out
+}
+
+func callError(verb string, err error) error {
+	tool, ok := refusal(err)
+	if !ok {
+		return fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
+	}
+	if tool.Code == CodeConflict {
+		return newError(CodeConflict, fmt.Sprintf("%s: conflict: %s", verb, tool.Detail))
+	}
+
+	return newError(CodeWireError, fmt.Sprintf("%s: %s", verb, tool.Text))
 }
 
 // replyBody is a call's answer boxed so a null answer is still an answer:
@@ -264,7 +273,7 @@ func replyBody(reply mcpclient.Reply) (any, error) {
 		}
 	}
 	if len(reply.Texts) == 0 || reply.Texts[0] == "" {
-		return nil, nil
+		return decode([]byte("null"))
 	}
 
 	return decode([]byte(reply.Texts[0]))
@@ -422,11 +431,44 @@ func expectMaps(expect []Expect) []map[string]any {
 	if len(expect) == 0 {
 		return nil
 	}
-	raw, _ := json.Marshal(expect)
-	var out []map[string]any
-	_ = json.Unmarshal(raw, &out)
+	out := make([]map[string]any, 0, len(expect))
+	for _, e := range expect {
+		entry := map[string]any{"s": e.S, "predicate": e.Predicate, "held": heldMaps(e.Held)}
+		if e.G != nil {
+			entry["g"] = *e.G
+		}
+		out = append(out, entry)
+	}
 
 	return out
+}
+
+func heldMaps(held []Held) any {
+	if held == nil {
+		return nil
+	}
+	out := make([]any, 0, len(held))
+	for _, item := range held {
+		entry := map[string]any{}
+		setIfSet(entry, "literal", item.Literal)
+		setIfSet(entry, "node", item.Node)
+		setIfSet(entry, "$blob", item.Blob)
+		if item.Dtype != "" {
+			entry["dtype"] = item.Dtype
+		}
+		if item.Lang != "" {
+			entry["lang"] = item.Lang
+		}
+		out = append(out, entry)
+	}
+
+	return out
+}
+
+func setIfSet(entry map[string]any, key string, value *string) {
+	if value != nil {
+		entry[key] = *value
+	}
 }
 
 // ResolveNodeRefs is the node dictionary's rows for these refs, keyed by token.
@@ -699,15 +741,7 @@ func (l *Live) HeldBlobs(ctx context.Context, graph string) ([]string, error) {
 func (l *Live) chaosRPC(ctx context.Context, verb string, args map[string]any) (any, error) {
 	reply, err := l.chaos.CallReply(ctx, verb, args)
 	if err != nil {
-		if tool, ok := refusal(err); ok {
-			if tool.Code == CodeConflict {
-				return nil, newError(CodeConflict, fmt.Sprintf("%s: conflict: %s", verb, tool.Detail))
-			}
-
-			return nil, newError(CodeWireError, fmt.Sprintf("%s: %s", verb, tool.Text))
-		}
-
-		return nil, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
+		return nil, callError(verb, err)
 	}
 	if len(reply.Structured) == 0 {
 		return ShapeFromTexts(reply.Texts)
@@ -745,20 +779,7 @@ func (l *Live) admitDirect(ctx context.Context, ops []Op, scope string, expect [
 	}
 	reply, err := l.chaos.CallReply(ctx, "capture", args)
 	if err != nil {
-		tool, ok := refusal(err)
-		if !ok {
-			return AdmitResult{}, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
-		}
-		if tool.Code == CodeConflict {
-			return AdmitResult{}, newError(CodeConflict, "capture: conflict: "+tool.Detail)
-		}
-		answer := admitcapture.Reply(nil, err)
-		if _, inDoubt := answer["error"]; inDoubt {
-			return AdmitResult{}, newError(CodeWireError, "capture: "+tool.Text)
-		}
-		violations, _ := answer["violations"].([]any)
-
-		return AdmitResult{Admitted: false, Minted: []string{}, Violations: violations}, nil
+		return captureFailure(err)
 	}
 	body, err := replyBody(reply)
 	if err != nil {
@@ -774,6 +795,23 @@ func (l *Live) admitDirect(ctx context.Context, ops []Op, scope string, expect [
 	}
 
 	return out, nil
+}
+
+func captureFailure(err error) (AdmitResult, error) {
+	tool, ok := refusal(err)
+	if !ok {
+		return AdmitResult{}, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
+	}
+	if tool.Code == CodeConflict {
+		return AdmitResult{}, newError(CodeConflict, "capture: conflict: "+tool.Detail)
+	}
+	answer := admitcapture.Reply(nil, err)
+	if _, inDoubt := answer["error"]; inDoubt {
+		return AdmitResult{}, newError(CodeWireError, "capture: "+tool.Text)
+	}
+	violations, _ := answer["violations"].([]any)
+
+	return AdmitResult{Admitted: false, Minted: []string{}, Violations: violations}, nil
 }
 
 const minRowCols = 4
