@@ -17,17 +17,14 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
 - [func BuildQuery\(observation Observation\) converge.FactsQuery](<#BuildQuery>)
 - [func Collate\(a, b string\) int](<#Collate>)
 - [func ConvergeCases\(\) \[\]string](<#ConvergeCases>)
-- [func ConvergeMetrics\(\) map\[string\]int64](<#ConvergeMetrics>)
 - [func ConvergeMode\(getenv func\(string\) string\) string](<#ConvergeMode>)
 - [func ExtractInlineTags\(text string\) \[\]string](<#ExtractInlineTags>)
 - [func FrontmatterOf\(edges \[\]chaosdial.NodeEdge\) \(string, bool\)](<#FrontmatterOf>)
 - [func IsJunkTag\(normalized string\) bool](<#IsJunkTag>)
 - [func MaskCode\(text string\) string](<#MaskCode>)
 - [func NormalizeTag\(raw string\) string](<#NormalizeTag>)
-- [func Observe\(ctx context.Context, observation Observation, getenv func\(string\) string\)](<#Observe>)
 - [func ReconcileAttrs\(ctx context.Context, dial chaosdial.Dial, scope, nodeID string, next \*Attrs\) error](<#ReconcileAttrs>)
 - [func ReservedPredicates\(\) map\[string\]struct\{\}](<#ReservedPredicates>)
-- [func ResetConvergeMetrics\(\)](<#ResetConvergeMetrics>)
 - [func Visible\[T any\]\(items \[\]T, hidden IDSet, idOf func\(T\) string\) \[\]T](<#Visible>)
 - [func WithFrontmatter\(markdown string, yaml \*string\) string](<#WithFrontmatter>)
 - [type ActConfig](<#ActConfig>)
@@ -39,6 +36,10 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
   - [func \(a \*Attrs\) Get\(predicate string\) \(string, bool\)](<#Attrs.Get>)
   - [func \(a \*Attrs\) Pairs\(\) \[\]Attr](<#Attrs.Pairs>)
   - [func \(a \*Attrs\) Set\(predicate, value string\)](<#Attrs.Set>)
+- [type Converger](<#Converger>)
+  - [func NewConverger\(\) \*Converger](<#NewConverger>)
+  - [func \(c \*Converger\) Metrics\(\) map\[string\]int64](<#Converger.Metrics>)
+  - [func \(c \*Converger\) Observe\(ctx context.Context, observation Observation, getenv func\(string\) string\)](<#Converger.Observe>)
 - [type CreateNoteError](<#CreateNoteError>)
   - [func \(e \*CreateNoteError\) Error\(\) string](<#CreateNoteError.Error>)
 - [type CreateNoteInput](<#CreateNoteInput>)
@@ -368,15 +369,6 @@ func ConvergeCases() []string
 
 ConvergeCases are the disagreement cases; all three gate the enforce flip.
 
-<a name="ConvergeMetrics"></a>
-## func ConvergeMetrics
-
-```go
-func ConvergeMetrics() map[string]int64
-```
-
-ConvergeMetrics are the counters as heartbeat metrics: always present, zero until counted.
-
 <a name="ConvergeMode"></a>
 ## func ConvergeMode
 
@@ -431,15 +423,6 @@ func NormalizeTag(raw string) string
 
 NormalizeTag is the canonical stored form of a tag: \#lowercase, trailing slashes stripped.
 
-<a name="Observe"></a>
-## func Observe
-
-```go
-func Observe(ctx context.Context, observation Observation, getenv func(string) string)
-```
-
-Observe asks the core and compares. It never changes the caller's answer and never fails: a core that cannot answer is a counted fault.
-
 <a name="ReconcileAttrs"></a>
 ## func ReconcileAttrs
 
@@ -457,15 +440,6 @@ func ReservedPredicates() map[string]struct{}
 ```
 
 ReservedPredicates are the predicates another writer owns: identity and structure \(create\_note, the tree\), the tag path, the dissolve sink's provenance attributes and the migration plumbing.
-
-<a name="ResetConvergeMetrics"></a>
-## func ResetConvergeMetrics
-
-```go
-func ResetConvergeMetrics()
-```
-
-ResetConvergeMetrics zeroes the counters \(tests\).
 
 <a name="Visible"></a>
 ## func Visible
@@ -576,6 +550,44 @@ func (a *Attrs) Set(predicate, value string)
 ```
 
 Set holds value under predicate.
+
+<a name="Converger"></a>
+## type Converger
+
+Converger counts what the converge witness sees. Each one owns its counters, its logger and the source of the core it asks.
+
+```go
+type Converger struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewConverger"></a>
+### func NewConverger
+
+```go
+func NewConverger() *Converger
+```
+
+NewConverger is a witness over the process\-wide core, logging to the default logger.
+
+<a name="Converger.Metrics"></a>
+### func \(\*Converger\) Metrics
+
+```go
+func (c *Converger) Metrics() map[string]int64
+```
+
+Metrics are the counters as heartbeat metrics: always present, zero until counted.
+
+<a name="Converger.Observe"></a>
+### func \(\*Converger\) Observe
+
+```go
+func (c *Converger) Observe(ctx context.Context, observation Observation, getenv func(string) string)
+```
+
+Observe asks the core and compares. It never changes the caller's answer and never fails: a core that cannot answer is a counted fault.
 
 <a name="CreateNoteError"></a>
 ## type CreateNoteError
@@ -1627,6 +1639,9 @@ type SinkOptions struct {
     // AdditiveAttrs are additive attribute edges, asserted if missing and never
     // retracted: the document_id handles that outlive the table (multi-valued).
     AdditiveAttrs []Attr
+    // Converge is the witness counting what the converge core says about the
+    // land; nil is a fresh one.
+    Converge *Converger
 }
 ```
 

@@ -444,17 +444,14 @@ No exported identifiers.
 - `func BuildQuery(observation Observation) converge.FactsQuery`
 - `func Collate(a, b string) int`
 - `func ConvergeCases() []string`
-- `func ConvergeMetrics() map[string]int64`
 - `func ConvergeMode(getenv func(string) string) string`
 - `func ExtractInlineTags(text string) []string`
 - `func FrontmatterOf(edges []chaosdial.NodeEdge) (string, bool)`
 - `func IsJunkTag(normalized string) bool`
 - `func MaskCode(text string) string`
 - `func NormalizeTag(raw string) string`
-- `func Observe(ctx context.Context, observation Observation, getenv func(string) string)`
 - `func ReconcileAttrs(ctx context.Context, dial chaosdial.Dial, scope, nodeID string, next *Attrs) error`
 - `func ReservedPredicates() map[string]struct{}`
-- `func ResetConvergeMetrics()`
 - `func Visible[T any](items []T, hidden IDSet, idOf func(T) string) []T`
 - `func WithFrontmatter(markdown string, yaml *string) string`
 - `type ActConfig`
@@ -466,6 +463,10 @@ No exported identifiers.
     - `func (a *Attrs) Get(predicate string) (string, bool)`
     - `func (a *Attrs) Pairs() []Attr`
     - `func (a *Attrs) Set(predicate, value string)`
+- `type Converger`
+    - `func NewConverger() *Converger`
+    - `func (c *Converger) Metrics() map[string]int64`
+    - `func (c *Converger) Observe(ctx context.Context, observation Observation, getenv func(string) string)`
 - `type CreateNoteError`
     - `func (e *CreateNoteError) Error() string`
 - `type CreateNoteInput`
@@ -597,6 +598,7 @@ No exported identifiers.
 
 - `func Open(ctx context.Context, dsn string, src dbauth.SVIDSource) (*pgxpool.Pool, error)`
 - `type Conn`
+    - `func FromFuncs( exec func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error), query func(ctx context.Context, sql string, args ...any) (pgx.Rows, error), queryRow func(ctx context.Context, sql string, args ...any) pgx.Row, ) Conn`
     - `func FromPgx(q Querier) Conn`
 - `type DB`
 - `type Querier`
