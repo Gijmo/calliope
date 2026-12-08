@@ -11,8 +11,8 @@ Package bus is calliope's edge to the rest of the fleet: the Kafka producers \(t
 ## Index
 
 - [Constants](<#constants>)
+- [Variables](<#variables>)
 - [func Bootstrap\(getenv func\(string\) string\) string](<#Bootstrap>)
-- [func ConsciousnessMetrics\(\) map\[string\]int64](<#ConsciousnessMetrics>)
 - [func EmitEnabled\(getenv func\(string\) string\) bool](<#EmitEnabled>)
 - [func ErosURL\(getenv func\(string\) string\) string](<#ErosURL>)
 - [func Escalates\(total int64\) bool](<#Escalates>)
@@ -23,7 +23,6 @@ Package bus is calliope's edge to the rest of the fleet: the Kafka producers \(t
 - [func NoteKey\(node string\) \(string, error\)](<#NoteKey>)
 - [func ReadTagSeed\(getenv func\(string\) string\) \(TagSeed, \*AglaiaRefusalError\)](<#ReadTagSeed>)
 - [func RecordSourceID\(ref string\) int64](<#RecordSourceID>)
-- [func ResetConsciousnessMetrics\(\)](<#ResetConsciousnessMetrics>)
 - [func ResolveBootstrap\(getenv func\(string\) string\) string](<#ResolveBootstrap>)
 - [func StyxRef\(node string\) \(string, error\)](<#StyxRef>)
 - [func TelemetryRecords\(events \[\]json.RawMessage\) \(\[\]\*kgo.Record, error\)](<#TelemetryRecords>)
@@ -32,8 +31,9 @@ Package bus is calliope's edge to the rest of the fleet: the Kafka producers \(t
 - [type BodyPointer](<#BodyPointer>)
 - [type Caller](<#Caller>)
 - [type ConsciousnessPublisher](<#ConsciousnessPublisher>)
-  - [func MakeConsciousnessPublisher\(getenv func\(string\) string, open func\(bootstrap, clientID string\) \(Producer, error\)\) \(\*ConsciousnessPublisher, error\)](<#MakeConsciousnessPublisher>)
+  - [func MakeConsciousnessPublisher\(getenv func\(string\) string, open func\(bootstrap, clientID string\) \(Producer, error\), log \*slog.Logger\) \(\*ConsciousnessPublisher, error\)](<#MakeConsciousnessPublisher>)
   - [func NewConsciousnessPublisher\(producer Producer, now func\(\) time.Time\) \*ConsciousnessPublisher](<#NewConsciousnessPublisher>)
+  - [func \(p \*ConsciousnessPublisher\) Metrics\(\) map\[string\]int64](<#ConsciousnessPublisher.Metrics>)
   - [func \(p \*ConsciousnessPublisher\) Publish\(ctx context.Context, projection NoteProjection\) bool](<#ConsciousnessPublisher.Publish>)
   - [func \(p \*ConsciousnessPublisher\) Retract\(ctx context.Context, node string\) bool](<#ConsciousnessPublisher.Retract>)
 - [type ErosSearchProvider](<#ErosSearchProvider>)
@@ -41,7 +41,7 @@ Package bus is calliope's edge to the rest of the fleet: the Kafka producers \(t
   - [func NewErosSearchProvider\(caller Caller\) \*ErosSearchProvider](<#NewErosSearchProvider>)
   - [func \(p \*ErosSearchProvider\) Search\(ctx context.Context, query, \_ string, key int\) \(search.SearchResponse, error\)](<#ErosSearchProvider.Search>)
 - [type FocusConsumer](<#FocusConsumer>)
-  - [func StartFocusConsumer\(register \*FocusRegister, opts FocusOptions\) \*FocusConsumer](<#StartFocusConsumer>)
+  - [func StartFocusConsumer\(parent context.Context, register \*FocusRegister, opts FocusOptions\) \*FocusConsumer](<#StartFocusConsumer>)
   - [func \(c \*FocusConsumer\) Stop\(\)](<#FocusConsumer.Stop>)
 - [type FocusEntry](<#FocusEntry>)
 - [type FocusOptions](<#FocusOptions>)
@@ -148,6 +148,14 @@ const (
 )
 ```
 
+## Variables
+
+<a name="ErrPublishingOff"></a>ErrPublishingOff is what MakeConsciousnessPublisher answers when publishing is switched off: no publisher, and not a fault.
+
+```go
+var ErrPublishingOff = errors.New("calliope-consciousness: publishing is off")
+```
+
 <a name="Bootstrap"></a>
 ## func Bootstrap
 
@@ -156,15 +164,6 @@ func Bootstrap(getenv func(string) string) string
 ```
 
 Bootstrap is the trimmed KAFKA\_BOOTSTRAP, or "" when publishing is off: an explicit CALLIOPE\_CONSCIOUSNESS\_EMIT=0, or nothing \(or only blank\) in KAFKA\_BOOTSTRAP.
-
-<a name="ConsciousnessMetrics"></a>
-## func ConsciousnessMetrics
-
-```go
-func ConsciousnessMetrics() map[string]int64
-```
-
-ConsciousnessMetrics are the heartbeat metrics: always present, so the absence of a writer is a value.
 
 <a name="EmitEnabled"></a>
 ## func EmitEnabled
@@ -255,15 +254,6 @@ func RecordSourceID(ref string) int64
 ```
 
 RecordSourceID is eros's keys.record\_source\_id: blake2b with an 8\-byte digest of the ref, masked to 63 bits.
-
-<a name="ResetConsciousnessMetrics"></a>
-## func ResetConsciousnessMetrics
-
-```go
-func ResetConsciousnessMetrics()
-```
-
-ResetConsciousnessMetrics zeroes the counters \(tests\).
 
 <a name="ResolveBootstrap"></a>
 ## func ResolveBootstrap
@@ -363,10 +353,10 @@ type ConsciousnessPublisher struct {
 ### func MakeConsciousnessPublisher
 
 ```go
-func MakeConsciousnessPublisher(getenv func(string) string, open func(bootstrap, clientID string) (Producer, error)) (*ConsciousnessPublisher, error)
+func MakeConsciousnessPublisher(getenv func(string) string, open func(bootstrap, clientID string) (Producer, error), log *slog.Logger) (*ConsciousnessPublisher, error)
 ```
 
-MakeConsciousnessPublisher is the boot\-time factory: a publisher when enabled, else nil, and a log line either way, so the absence of a writer is never quiet.
+MakeConsciousnessPublisher is the boot\-time factory: a publisher when enabled, else ErrPublishingOff, and a log line either way, so the absence of a writer is never quiet.
 
 <a name="NewConsciousnessPublisher"></a>
 ### func NewConsciousnessPublisher
@@ -376,6 +366,15 @@ func NewConsciousnessPublisher(producer Producer, now func() time.Time) *Conscio
 ```
 
 NewConsciousnessPublisher is a publisher over producer; now is its clock \(nil is the wall clock\).
+
+<a name="ConsciousnessPublisher.Metrics"></a>
+### func \(\*ConsciousnessPublisher\) Metrics
+
+```go
+func (p *ConsciousnessPublisher) Metrics() map[string]int64
+```
+
+Metrics are the heartbeat metrics: always present, so the absence of a writer \(a nil publisher\) is a value.
 
 <a name="ConsciousnessPublisher.Publish"></a>
 ### func \(\*ConsciousnessPublisher\) Publish
@@ -448,7 +447,7 @@ type FocusConsumer struct {
 ### func StartFocusConsumer
 
 ```go
-func StartFocusConsumer(register *FocusRegister, opts FocusOptions) *FocusConsumer
+func StartFocusConsumer(parent context.Context, register *FocusRegister, opts FocusOptions) *FocusConsumer
 ```
 
 StartFocusConsumer starts the register's consumer: from the latest record, and for the life of the process. A subscription that cannot be opened, or a stream that ends or dies, is logged and retried after the retry delay with a fresh consumer each time, so a redeploy \(where the outgoing pod holds the group until its session expires\) never loses the register for good.
@@ -494,6 +493,8 @@ type FocusOptions struct {
     RetryDelay time.Duration
     // Getenv reads the environment; required when Bootstrap is empty.
     Getenv func(string) string
+    // Log carries the consumer's lines; nil is the default logger.
+    Log *slog.Logger
 }
 ```
 

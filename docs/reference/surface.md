@@ -108,8 +108,8 @@ No exported identifiers.
 - `const FocusRebalanceTimeout`
 - `const FocusRetryDelay`
 - `const DefaultBootstrap`
+- `var ErrPublishingOff`
 - `func Bootstrap(getenv func(string) string) string`
-- `func ConsciousnessMetrics() map[string]int64`
 - `func EmitEnabled(getenv func(string) string) bool`
 - `func ErosURL(getenv func(string) string) string`
 - `func Escalates(total int64) bool`
@@ -120,7 +120,6 @@ No exported identifiers.
 - `func NoteKey(node string) (string, error)`
 - `func ReadTagSeed(getenv func(string) string) (TagSeed, *AglaiaRefusalError)`
 - `func RecordSourceID(ref string) int64`
-- `func ResetConsciousnessMetrics()`
 - `func ResolveBootstrap(getenv func(string) string) string`
 - `func StyxRef(node string) (string, error)`
 - `func TelemetryRecords(events []json.RawMessage) ([]*kgo.Record, error)`
@@ -129,8 +128,9 @@ No exported identifiers.
 - `type BodyPointer`
 - `type Caller`
 - `type ConsciousnessPublisher`
-    - `func MakeConsciousnessPublisher( getenv func(string) string, open func(bootstrap, clientID string) (Producer, error), ) (*ConsciousnessPublisher, error)`
+    - `func MakeConsciousnessPublisher( getenv func(string) string, open func(bootstrap, clientID string) (Producer, error), log *slog.Logger, ) (*ConsciousnessPublisher, error)`
     - `func NewConsciousnessPublisher(producer Producer, now func() time.Time) *ConsciousnessPublisher`
+    - `func (p *ConsciousnessPublisher) Metrics() map[string]int64`
     - `func (p *ConsciousnessPublisher) Publish(ctx context.Context, projection NoteProjection) bool`
     - `func (p *ConsciousnessPublisher) Retract(ctx context.Context, node string) bool`
 - `type ErosSearchProvider`
@@ -138,7 +138,7 @@ No exported identifiers.
     - `func NewErosSearchProvider(caller Caller) *ErosSearchProvider`
     - `func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, key int) (search.SearchResponse, error)`
 - `type FocusConsumer`
-    - `func StartFocusConsumer(register *FocusRegister, opts FocusOptions) *FocusConsumer`
+    - `func StartFocusConsumer(parent context.Context, register *FocusRegister, opts FocusOptions) *FocusConsumer`
     - `func (c *FocusConsumer) Stop()`
 - `type FocusEntry`
 - `type FocusOptions`
@@ -267,6 +267,7 @@ No exported identifiers.
     - `func (l *Live) ResolveNodes(ctx context.Context, tokens []string) (map[string]string, error)`
     - `func (l *Live) ResolveRefsEcho(ctx context.Context, refs []string) (RefsEcho, error)`
     - `func (l *Live) ResolveScalars(ctx context.Context, hashes []string) (map[string]string, error)`
+- `type NodeDictionary`
 - `type NodeEdge`
 - `type NodeRefRow`
 - `type Op`
@@ -278,6 +279,7 @@ No exported identifiers.
 - `type PlacedEdge`
 - `type PlacedReader`
     - `func AsPlaced(dial Dial) (PlacedReader, bool)`
+- `type QuadReader`
 - `type QuadRow`
 - `type RefsEcho`
 - `type RefusalBody`
