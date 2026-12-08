@@ -271,7 +271,8 @@ func startDoor(t *testing.T, client tapeCase, logs *logBuffer) *running {
 	mux.Handle("/metrics", unvaried(ops.HandlerForRegistry(reg)))
 	dctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	err = mountDoor(dctx, mux, verbs.NewServer("test", deps), reg, nil, getenv, gate)
+	logger := slog.New(slog.NewJSONHandler(logs, nil))
+	err = mountDoor(dctx, mux, verbs.NewServer("test", deps), reg, nil, getenv, gate, logger)
 	if err != nil {
 		t.Fatalf("mountDoor: %v", err)
 	}
@@ -612,15 +613,14 @@ func (r *running) chaosAdmitFault(raw json.RawMessage) {
 
 func TestContractTape(t *testing.T) {
 	t.Parallel()
-	logs := &logBuffer{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
 	cases := 0
 	for _, file := range loadTapes(t) {
 		for _, c := range file.Cases {
 			cases++
-			t.Run(c.ID, func(t *testing.T) { replay(t, c, logs) })
+			t.Run(c.ID, func(t *testing.T) {
+				t.Parallel()
+				replay(t, c, &logBuffer{})
+			})
 		}
 	}
 	if cases != restCases {
