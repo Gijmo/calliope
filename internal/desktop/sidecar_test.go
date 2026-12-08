@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/pgdb"
 )
@@ -84,14 +86,14 @@ type tweaks struct {
 	dial    func(string) chaosdial.Dial
 }
 
-func launch(t *testing.T, root string, tw tweaks) *sidecar {
+func launch(t *testing.T, root string, twoWay tweaks) *sidecar {
 	t.Helper()
 	base, _ := payloadOf(t, "1")
-	pool := tw.pool
+	pool := twoWay.pool
 	if pool == nil {
 		pool = &fakePool{}
 	}
-	boot := tw.boot
+	boot := twoWay.boot
 	if boot.Connect == nil {
 		boot = fastBoot(&fakePool{})
 	}
@@ -101,11 +103,11 @@ func launch(t *testing.T, root string, tw tweaks) *sidecar {
 		stdout: &syncBuffer{}, stderr: &syncBuffer{}, stdin: stdinW, cancel: cancel,
 		exited: make(chan struct{}), closed: make(chan struct{}),
 	}
-	dial := tw.dial
+	dial := twoWay.dial
 	if dial == nil {
 		dial = func(string) chaosdial.Dial { return chaosdial.NewFixture() }
 	}
-	args := tw.args
+	args := twoWay.args
 	if args == nil {
 		args = []string{root2, root, port2, "0", "--parent-guard"}
 	}
@@ -115,8 +117,8 @@ func launch(t *testing.T, root string, tw tweaks) *sidecar {
 			Args: args, Env: lookupOf(map[string]string{EnvPayloadDir: base}),
 			Stdin: stdinR, Stdout: text.stdout, Stderr: text.stderr, Boot: boot,
 			OpenPool: func(context.Context, string) (pgdb.DB, func(), error) {
-				if tw.openErr != nil {
-					return nil, nil, tw.openErr
+				if twoWay.openErr != nil {
+					return nil, nil, twoWay.openErr
 				}
 
 				return pool, func() { close(text.closed) }, nil
@@ -167,7 +169,7 @@ func (s *sidecar) handshake(t *testing.T) int {
 
 func (s *sidecar) get(t *testing.T, port int, path string) map[string]any {
 	t.Helper()
-	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d%s", port, path))
+	resp, err := httpGet(t, fmt.Sprintf("http://127.0.0.1:%d%s", port, path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +187,7 @@ func (s *sidecar) engine(t *testing.T, port int, state string) {
 
 func (s *sidecar) post(t *testing.T, port int, body string) (int, map[string]any) {
 	t.Helper()
-	resp, err := http.Post(fmt.Sprintf("http://127.0.0.1:%d/body", port), "application/json", strings.NewReader(body))
+	resp, err := httpPost(t, fmt.Sprintf("http://127.0.0.1:%d/body", port), strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,8 +219,8 @@ func TestTheSidecarBootsServesAndStopsOnItsSignal(t *testing.T) {
 	if health["ok"] != true || health["backend"] != "engine" || health["root"] != root {
 		t.Fatalf("health = %v", health)
 	}
-	ports := health["engine_ports"].(map[string]any)
-	if ports["pg"].(float64) == 0 || ports["chaos"].(float64) == 0 {
+	ports := asserts.As[map[string]any](t, health["engine_ports"])
+	if asserts.As[float64](t, ports["pg"]) == 0 || asserts.As[float64](t, ports["chaos"]) == 0 {
 		t.Fatalf("ports = %v", ports)
 	}
 	status, body := sidecar.post(
@@ -358,13 +360,13 @@ func TestRunRefusesWhatItCannotServe(t *testing.T) {
 }
 
 func TestRunExitsWhenItsPortIsTaken(t *testing.T) {
-	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	taken, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = taken.Close() }()
 	root := t.TempDir()
-	port := taken.Addr().(*net.TCPAddr).Port
+	port := asserts.As[*net.TCPAddr](t, taken.Addr()).Port
 	s := launch(t, root, tweaks{args: []string{root2, root, port2, strconv.Itoa(port)}})
 	if code := s.exit(t); code != 1 {
 		t.Fatalf("exit = %d", code)
@@ -408,3 +410,24 @@ func TestReadyGivesUpWhenItsRequestDoes(t *testing.T) {
 var errNoGraph = errors.New("no graph")
 
 var errNoSchema = errors.New("no schema")
+
+func httpGet(t *testing.T, url string) (*http.Response, error) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return http.DefaultClient.Do(req)
+}
+
+func httpPost(t *testing.T, url string, body io.Reader) (*http.Response, error) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	return http.DefaultClient.Do(req)
+}

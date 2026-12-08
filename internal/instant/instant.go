@@ -4,6 +4,7 @@
 package instant
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -206,7 +207,12 @@ func CompareTimes(arg, buf string) int {
 // RenderEastern is how chaos answers a stored instant: America/New_York
 // RFC 3339 with an explicit offset, the fraction six digits or absent.
 func RenderEastern(micros int64) (string, error) {
-	return timefmt.RenderMicros(micros)
+	out, err := timefmt.RenderMicros(micros)
+	if err != nil {
+		return "", fmt.Errorf("render micros: %w", err)
+	}
+
+	return out, nil
 }
 
 var dateTimeFormatRE = regexp.MustCompile(
@@ -251,14 +257,14 @@ func AsDateTime(text string) (string, bool) {
 	offset := strings.ToUpper(entries[8])
 	if offset != "Z" {
 		digits := strings.ReplaceAll(offset[1:], ":", "")
-		hh, mm := digits[:2], "00"
+		held, minutes := digits[:2], "00"
 		if len(digits) > hourDigits {
-			mm = digits[2:]
+			minutes = digits[2:]
 		}
-		if num(hh) > 23 || num(mm) > 59 {
+		if num(held) > 23 || num(minutes) > 59 {
 			return "", false
 		}
-		offset = offset[:1] + hh + ":" + mm
+		offset = offset[:1] + held + ":" + minutes
 	}
 
 	return entries[1] + "-" + entries[2] + "-" + entries[3] + "T" + entries[4] + ":" + entries[5] + ":" + entries[6] + entries[7] + offset, true

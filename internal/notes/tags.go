@@ -188,9 +188,9 @@ func collateWeight(reader rune) rune {
 
 // Collate is localeCompare for tags: the order a tag listing is returned in.
 func Collate(a, b string) int {
-	ra, rb := []rune(a), []rune(b)
-	for i := range min(len(ra), len(rb)) {
-		if wa, wb := collateWeight(ra[i]), collateWeight(rb[i]); wa != wb {
+	readA, readB := []rune(a), []rune(b)
+	for i := range min(len(readA), len(readB)) {
+		if wa, wb := collateWeight(readA[i]), collateWeight(readB[i]); wa != wb {
 			if wa < wb {
 				return -1
 			}
@@ -199,7 +199,7 @@ func Collate(a, b string) int {
 		}
 	}
 
-	return len(ra) - len(rb)
+	return len(readA) - len(readB)
 }
 
 // ComputeTagDelta is the reconcile against the standing rows.

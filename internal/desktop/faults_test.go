@@ -202,8 +202,9 @@ type scenario struct {
 
 func idsOf(t *testing.T, r *rig, nodeID string) []string {
 	t.Helper()
-	var ids []string
-	for _, s := range r.body(t, nodeID) {
+	sections := r.body(t, nodeID)
+	ids := make([]string, 0, len(sections))
+	for _, s := range sections {
 		ids = append(ids, s.ID)
 	}
 
@@ -321,13 +322,13 @@ func scenarios() []scenario {
 func TestAnEngineFailureAtAnyCallSurfacesAndNeverCorruptsTheStore(t *testing.T) {
 	t.Parallel()
 	for _, scenario := range scenarios() {
-		for at := 1; at <= 60; at++ {
+		for faultAt := 1; faultAt <= 60; faultAt++ {
 			rig, faults := faultRig(t)
 			ids := scenario.setup(t, rig)
-			faults.arm(at)
+			faults.arm(faultAt)
 			err := scenario.run(rig, ids)
 			if !faults.didFire() && err != nil {
-				t.Fatalf("%s: failing call %d, which never ran, still erred: %v", scenario.name, at, err)
+				t.Fatalf("%s: failing call %d, which never ran, still erred: %v", scenario.name, faultAt, err)
 			}
 			if faults.didFire() && errors.Is(err, errFault) {
 				continue
@@ -335,7 +336,7 @@ func TestAnEngineFailureAtAnyCallSurfacesAndNeverCorruptsTheStore(t *testing.T) 
 			faults.arm(0)
 			_, rerr := rig.store.ReadBody(bg, testNoteMd)
 			if rerr != nil {
-				t.Fatalf("%s: after a fault at call %d the store cannot read: %v", scenario.name, at, rerr)
+				t.Fatalf("%s: after a fault at call %d the store cannot read: %v", scenario.name, faultAt, rerr)
 			}
 		}
 	}

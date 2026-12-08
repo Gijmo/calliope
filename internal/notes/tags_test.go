@@ -66,14 +66,14 @@ func TestMaskCode(t *testing.T) {
 
 func TestNormalizeTag(t *testing.T) {
 	t.Parallel()
-	for in, want := range map[string]string{
+	for input, want := range map[string]string{
 		"Journal":     testJournal,
 		"#Brain-Soup": testBrainSoup,
 		"#brainsoup/": "#brainsoup",
 		"brainsoup//": "#brainsoup",
 	} {
-		if got := NormalizeTag(in); got != want {
-			t.Errorf("NormalizeTag(%q) = %q, want %q", in, got, want)
+		if got := NormalizeTag(input); got != want {
+			t.Errorf("NormalizeTag(%q) = %q, want %q", input, got, want)
 		}
 	}
 }
@@ -132,7 +132,7 @@ func TestComputeTagDelta(t *testing.T) {
 	t.Run("additions are ordered by collation", func(t *testing.T) {
 		t.Parallel()
 		delta := ComputeTagDelta(nil, TagNext{Explicit: []string{testAb, testAB2, testAB3, testA1, testAB}})
-		got := []string{}
+		got := make([]string, 0, len(delta.ToAdd))
 		for _, r := range delta.ToAdd {
 			got = append(got, r.Tag)
 		}

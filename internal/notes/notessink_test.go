@@ -21,7 +21,7 @@ func bAttr(edges []chaosdial.NodeEdge, predicate string) (string, bool) {
 }
 
 func bTexts(sections []tree.Section) []string {
-	out := []string{}
+	out := make([]string, 0, len(sections))
 	for _, s := range sections {
 		out = append(out, s.Text)
 	}
@@ -320,7 +320,7 @@ func bWant(predicate, value string) *Attrs {
 
 func TestReconcileAttrsOverPlacedReads(t *testing.T) {
 	t.Parallel()
-	count, g1, g2 := hex64("a"), hex64("1"), hex64("2")
+	count, graphA, graphB := hex64("a"), hex64("1"), hex64("2")
 	placed := func(value, graph string, isNode bool) chaosdial.PlacedEdge {
 		domain := chaosdial.DomainScalar
 		if isNode {
@@ -337,7 +337,11 @@ func TestReconcileAttrsOverPlacedReads(t *testing.T) {
 		}
 	}
 	stub := &bPlacedStub{bStub: &bStub{}, placed: []chaosdial.PlacedEdge{
-		placed("Want", g1, false), placed("Want", g2, false), placed(testStale, "", false), placed(count, g1, true),
+		placed(
+			"Want",
+			graphA,
+			false,
+		), placed("Want", graphB, false), placed(testStale, "", false), placed(count, graphA, true),
 	}}
 	err := ReconcileAttrs(bg, stub, scope, count, bWant(title, "Want"))
 	if err != nil {
@@ -347,12 +351,12 @@ func TestReconcileAttrsOverPlacedReads(t *testing.T) {
 		t.Fatalf("sent = %v, want one batch of three removals", stub.sent)
 	}
 	ops := stub.sent[0]
-	bEq(t, "dupe", [3]any{ops[0].Name(), ops[0]["to_literal"], ops[0]["graph"]}, [3]any{removeedge, "Want", g2})
+	bEq(t, "dupe", [3]any{ops[0].Name(), ops[0]["to_literal"], ops[0]["graph"]}, [3]any{removeedge, "Want", graphB})
 	_, pinned := ops[1]["graph"]
 	bEq(t, "stale", [3]any{ops[1].Name(), ops[1]["to_literal"], pinned}, [3]any{removeedge, testStale, false})
-	bEq(t, "node", [3]any{ops[2].Name(), ops[2]["to_node"], ops[2]["graph"]}, [3]any{removeedge, count, g1})
+	bEq(t, "node", [3]any{ops[2].Name(), ops[2]["to_node"], ops[2]["graph"]}, [3]any{removeedge, count, graphA})
 
-	exact := &bPlacedStub{bStub: &bStub{}, placed: []chaosdial.PlacedEdge{placed("Want", g1, false)}}
+	exact := &bPlacedStub{bStub: &bStub{}, placed: []chaosdial.PlacedEdge{placed("Want", graphA, false)}}
 	err = ReconcileAttrs(bg, exact, scope, count, bWant(title, "Want"))
 	if err != nil {
 		t.Fatal(err)
@@ -364,7 +368,8 @@ func TestReconcileAttrsFallsBackToEdgesAndSurfacesFailures(t *testing.T) {
 	t.Parallel()
 	count := hex64("a")
 	bare := &bStub{edges: []chaosdial.NodeEdge{{Predicate: title, Value: testStale}}}
-	if err := ReconcileAttrs(bg, bare, scope, count, bWant(title, "Want")); err != nil {
+	err := ReconcileAttrs(bg, bare, scope, count, bWant(title, "Want"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	ops := bare.sent[0]
@@ -375,7 +380,7 @@ func TestReconcileAttrsFallsBackToEdgesAndSurfacesFailures(t *testing.T) {
 		[4]any{removeedge, testStale, addedge, "Want"},
 	)
 
-	err := ReconcileAttrs(bg, &bStub{edgesErr: errFault}, scope, count, bWant(title, "Want"))
+	err = ReconcileAttrs(bg, &bStub{edgesErr: errFault}, scope, count, bWant(title, "Want"))
 	bEq(t, "edges error", errors.Is(err, errFault), true)
 	err = ReconcileAttrs(bg, &bPlacedStub{bStub: &bStub{}, placedErr: errFault}, scope, count, bWant(title, "Want"))
 	bEq(t, "placed error", errors.Is(err, errFault), true)
@@ -445,7 +450,8 @@ func TestAssertAdditiveAttrs(t *testing.T) {
 		t.Fatal(err)
 	}
 	admits := len(bRig.fx.Admits)
-	if err := AssertAdditiveAttrs(bg, bRig.fx, scope, first.NodeID, nil); err != nil {
+	err = AssertAdditiveAttrs(bg, bRig.fx, scope, first.NodeID, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := AssertAdditiveAttrs(
@@ -460,11 +466,12 @@ func TestAssertAdditiveAttrs(t *testing.T) {
 	bEq(t, "nothing to assert", len(bRig.fx.Admits), admits)
 
 	pairs := []Attr{{documentID, "d1"}, {documentID, "d2"}, {documentID, "d2"}, {testOther, "d1"}}
-	if err := AssertAdditiveAttrs(bg, bRig.fx, scope, first.NodeID, pairs); err != nil {
+	err = AssertAdditiveAttrs(bg, bRig.fx, scope, first.NodeID, pairs)
+	if err != nil {
 		t.Fatal(err)
 	}
 	bEq(t, "one admit", len(bRig.fx.Admits), admits+1)
-	got := [][3]any{}
+	got := make([][3]any, 0, len(bRig.fx.Admits[admits].Ops))
 	for _, op := range bRig.fx.Admits[admits].Ops {
 		got = append(got, [3]any{op.Name(), op["predicate"], op["to_literal"]})
 	}
@@ -554,19 +561,19 @@ func TestSinkSwallowsATagMirrorFault(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, legacy)
 	for key := 1; ; key++ {
 		r, bodies := newBRig(t), newMemBodies()
-		ft := &faultTags{TagStore: r.tags, failAt: key}
+		factTypes := &faultTags{TagStore: r.tags, failAt: key}
 		_, err := DissolveContainer(
 			bg,
 			bodies,
 			r.fx,
 			scope,
-			ft,
+			factTypes,
 			DissolveContainerInput{SourcePath: "S/t.md", Blocks: []string{"para #f9"}},
 		)
 		if err != nil {
 			t.Fatalf("tag call %d: %v", key, err)
 		}
-		if ft.calls < key {
+		if factTypes.calls < key {
 			break
 		}
 	}

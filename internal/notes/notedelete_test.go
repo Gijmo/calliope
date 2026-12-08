@@ -233,23 +233,23 @@ func TestDeleteNotesNamesEveryStrayChild(t *testing.T) {
 	t.Parallel()
 	bRig := newBRig(t)
 	parent := bRig.note("Parent", nil, nil)
-	c1 := bRig.note("C1", nil, &parent)
-	c2 := bRig.note("C2", nil, &parent)
-	_, err := bPurge(bRig, parent, c1)
+	first := bRig.note("C1", nil, &parent)
+	second := bRig.note("C2", nil, &parent)
+	_, err := bPurge(bRig, parent, first)
 	miss := bRefusals(t, err)
 	bEq(t, "detail", miss.Detail, "1 of 2 id(s) refused; nothing was written")
 	bEq(
 		t,
 		"refusal",
 		miss.Refused[0].Detail,
-		fmt.Sprintf("%s is the parent of 1 note(s) outside this call (%s)", parent, c2),
+		fmt.Sprintf("%s is the parent of 1 note(s) outside this call (%s)", parent, second),
 	)
 	_, err = bPurge(bRig, parent)
 	bEq(
 		t,
 		"both",
 		bRefusals(t, err).Refused[0].Detail,
-		fmt.Sprintf("%s is the parent of 2 note(s) outside this call (%s, %s)", parent, c1, c2),
+		fmt.Sprintf("%s is the parent of 2 note(s) outside this call (%s, %s)", parent, first, second),
 	)
 }
 
@@ -597,11 +597,11 @@ func TestDeleteNotesPlacementsInsideTheCallAreNotOrphans(t *testing.T) {
 
 func TestDeleteNotesFaultsAtEveryDialCall(t *testing.T) {
 	t.Parallel()
-	var x bRich
+	var value bRich
 	var tags TagStore
 	build := func() *chaosdial.Fixture {
 		r := newBRig(t)
-		x = r.rich(true)
+		value = r.rich(true)
 		r.placedPair()
 		tags = r.tags
 
@@ -609,7 +609,13 @@ func TestDeleteNotesFaultsAtEveryDialCall(t *testing.T) {
 	}
 	for _, dry := range []bool{true, false} {
 		sweepFaults(t, build, func(d *faultDial) error {
-			_, err := DeleteNotes(bg, d, scope, tags, DeleteNotesInput{IDs: []string{x.a}, DryRun: new(dry), Placements: orphan})
+			_, err := DeleteNotes(
+				bg,
+				d,
+				scope,
+				tags,
+				DeleteNotesInput{IDs: []string{value.a}, DryRun: new(dry), Placements: orphan},
+			)
 
 			return err
 		})

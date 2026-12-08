@@ -2,6 +2,7 @@ package blobs
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
@@ -65,7 +66,7 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 
 	snapshot, hasSnapshot, err := deps.GC.MaxID(ctx)
 	if err != nil {
-		return report, err
+		return report, fmt.Errorf("blobs.GcStore.MaxID: %w", err)
 	}
 
 	held := map[string]struct{}{}
@@ -93,8 +94,9 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 
 	stored := []string{}
 	if hasSnapshot {
-		if stored, err = deps.GC.ListIDsUpTo(ctx, snapshot); err != nil {
-			return report, err
+		stored, err = deps.GC.ListIDsUpTo(ctx, snapshot)
+		if err != nil {
+			return report, fmt.Errorf("blobs.GcStore.ListIDsUpTo: %w", err)
 		}
 	}
 	storedSet := make(map[string]struct{}, len(stored))
@@ -116,7 +118,7 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 	}
 	previous, err := deps.GC.ReadMarks(ctx)
 	if err != nil {
-		return report, err
+		return report, fmt.Errorf("blobs.GcStore.ReadMarks: %w", err)
 	}
 	reapable := []string{}
 	for _, id := range unheld {
@@ -126,9 +128,9 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 	}
 
 	if opts.Execute {
-		_, err := deps.GC.Reap(ctx, reapable)
+		_, err = deps.GC.Reap(ctx, reapable)
 		if err != nil {
-			return report, err
+			return report, fmt.Errorf("blobs.GcStore.Reap: %w", err)
 		}
 		report.Reaped = reapable
 		report.Executed = true
@@ -139,5 +141,10 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 		}
 	}
 
-	return report, deps.GC.WriteMarks(ctx, report.Marked)
+	err = deps.GC.WriteMarks(ctx, report.Marked)
+	if err != nil {
+		return report, fmt.Errorf("write marks: %w", err)
+	}
+
+	return report, nil
 }

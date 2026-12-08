@@ -54,37 +54,37 @@ func mismatch(want, got any, at string) []string {
 
 // diff is every difference between a recorded value and an observed one: a
 // string equal to a placeholder is a typed match, objects compare both ways.
-func diff(want, got any, at string) []string {
-	switch w := want.(type) {
+func diff(want, got any, where string) []string {
+	switch wanted := want.(type) {
 	case string:
-		if rule, ok := placeholders[w]; ok {
+		if rule, ok := placeholders[wanted]; ok {
 			if rule(got) {
 				return nil
 			}
 
-			return mismatch(want, got, at)
+			return mismatch(want, got, where)
 		}
 	case []any:
-		g, ok := got.([]any)
-		if !ok || len(g) != len(w) {
-			return mismatch(want, got, at)
+		gotList, ok := got.([]any)
+		if !ok || len(gotList) != len(wanted) {
+			return mismatch(want, got, where)
 		}
 		var out []string
-		for i := range w {
-			out = append(out, diff(w[i], g[i], fmt.Sprintf("%s[%d]", at, i))...)
+		for i := range wanted {
+			out = append(out, diff(wanted[i], gotList[i], fmt.Sprintf("%s[%d]", where, i))...)
 		}
 
 		return out
 	case map[string]any:
-		g, ok := got.(map[string]any)
+		gotList, ok := got.(map[string]any)
 		if !ok {
-			return mismatch(want, got, at)
+			return mismatch(want, got, where)
 		}
 		keys := map[string]bool{}
-		for k := range w {
+		for k := range wanted {
 			keys[k] = true
 		}
-		for k := range g {
+		for k := range gotList {
 			keys[k] = true
 		}
 		names := make([]string, 0, len(keys))
@@ -94,15 +94,15 @@ func diff(want, got any, at string) []string {
 		slices.Sort(names)
 		var out []string
 		for _, key := range names {
-			wv, inWant := w[key]
-			gv, inGot := g[key]
+			wantValue, inWant := wanted[key]
+			gotValue, inGot := gotList[key]
 			switch {
 			case !inWant:
-				out = append(out, fmt.Sprintf("%s.%s: unexpected %s", at, key, render(gv)))
+				out = append(out, fmt.Sprintf("%s.%s: unexpected %s", where, key, render(gotValue)))
 			case !inGot:
-				out = append(out, fmt.Sprintf("%s.%s: missing, want %s", at, key, render(wv)))
+				out = append(out, fmt.Sprintf("%s.%s: missing, want %s", where, key, render(wantValue)))
 			default:
-				out = append(out, diff(wv, gv, at+"."+key)...)
+				out = append(out, diff(wantValue, gotValue, where+"."+key)...)
 			}
 		}
 
@@ -112,5 +112,5 @@ func diff(want, got any, at string) []string {
 		return nil
 	}
 
-	return mismatch(want, got, at)
+	return mismatch(want, got, where)
 }

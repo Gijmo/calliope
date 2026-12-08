@@ -35,11 +35,13 @@ func run(
 	platform := fs.String("platform", "", "linux or windows (required)")
 	out := fs.String("out", "", "payload directory (default dist/babychaos-<platform>)")
 	chaos := fs.String("chaos", "", "chaos repository (default $CHAOS_REPO, else ../chaos)")
-	if err := fs.Parse(args); err != nil {
+	err := fs.Parse(args)
+	if err != nil {
 		return exitUsage
 	}
 	pool := Platform(*platform)
-	if _, err := pool.flavor(); err != nil {
+	_, err = pool.flavor()
+	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "--platform linux|windows is required")
 
 		return exitUsage

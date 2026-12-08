@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
 )
 
 // staticBackend is a Backend over one store.
@@ -49,7 +51,7 @@ type answer struct {
 
 func call(t *testing.T, srv *httptest.Server, method, path string, headers map[string]string, body string) answer {
 	t.Helper()
-	req, err := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(t.Context(), method, srv.URL+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,10 +77,12 @@ func ferry(t *testing.T, srv *httptest.Server, verb string, args any) answer {
 	return call(t, srv, http.MethodPost, "/body", map[string]string{"content-type": "application/json"}, string(body))
 }
 
-func sectionsOfAnswer(a answer) []map[string]any {
-	var out []map[string]any
-	for _, s := range a.body[sections2].([]any) {
-		out = append(out, s.(map[string]any))
+func sectionsOfAnswer(t *testing.T, a answer) []map[string]any {
+	t.Helper()
+	sections := asserts.As[[]any](t, a.body[sections2])
+	out := make([]map[string]any, 0, len(sections))
+	for _, s := range sections {
+		out = append(out, asserts.As[map[string]any](t, s))
 	}
 
 	return out
@@ -92,7 +96,7 @@ func TestHealthReportsTheEngineBackend(t *testing.T) {
 		a.body["root"] != r.root {
 		t.Fatalf("health = %d %s", a.status, a.raw)
 	}
-	ports := a.body["engine_ports"].(map[string]any)
+	ports := asserts.As[map[string]any](t, a.body["engine_ports"])
 	if ports["pg"] != 1.0 || ports["chaos"] != 2.0 {
 		t.Fatalf("ports = %v", ports)
 	}
@@ -113,7 +117,7 @@ func TestWriteBodyLandsInTheEngineAndProjectsTheWorkingTree(t *testing.T) {
 		t.Fatalf("file = %q", got)
 	}
 	read := ferry(t, srv, readBody, map[string]any{nodeID: testNoteMd})
-	sections := sectionsOfAnswer(read)
+	sections := sectionsOfAnswer(t, read)
 	if read.status != 200 || len(sections) != 1 || sections[0][text2] != "alpha\n\nbeta" || sections[0]["id"] == "" {
 		t.Fatalf("read = %d %s", read.status, read.raw)
 	}
@@ -129,7 +133,7 @@ func TestAnExternalEditIngestsOnReadTheWorkingTreeIsAuthoritative(t *testing.T) 
 		map[string]any{nodeID: testNoteMd, sections2: []any{map[string]any{text2: "from the app"}}},
 	)
 	rig.write(t, testNoteMd, "from obsidian")
-	sections := sectionsOfAnswer(ferry(t, srv, readBody, map[string]any{nodeID: testNoteMd}))
+	sections := sectionsOfAnswer(t, ferry(t, srv, readBody, map[string]any{nodeID: testNoteMd}))
 	if len(sections) != 1 || sections[0][text2] != "from obsidian" {
 		t.Fatalf("sections = %v", sections)
 	}
@@ -139,7 +143,7 @@ func TestApplySectionOpsGoesLiveWithDurableSlotIdentity(t *testing.T) {
 	t.Parallel()
 	rig, srv := serving(t)
 	ferry(t, srv, "write_body", map[string]any{nodeID: testNoteMd, sections2: []any{map[string]any{text2: "alpha"}}})
-	id := sectionsOfAnswer(ferry(t, srv, readBody, map[string]any{nodeID: testNoteMd}))[0]["id"]
+	id := sectionsOfAnswer(t, ferry(t, srv, readBody, map[string]any{nodeID: testNoteMd}))[0]["id"]
 	answer := ferry(
 		t,
 		srv,
@@ -158,18 +162,18 @@ func TestHistoryIsTheGraphRevisionsListAndReconstruct(t *testing.T) {
 		ferry(t, srv, "write_body", map[string]any{nodeID: testNoteMd, sections2: []any{map[string]any{text2: text}}})
 	}
 	a := ferry(t, srv, "read_body_revisions", map[string]any{nodeID: testNoteMd})
-	revisions := a.body["revisions"].([]any)
+	revisions := asserts.As[[]any](t, a.body["revisions"])
 	if a.status != 200 || len(revisions) < 2 {
 		t.Fatalf("revisions = %d %s", a.status, a.raw)
 	}
-	oldest := revisions[len(revisions)-1].(map[string]any)["revision"]
+	oldest := asserts.As[map[string]any](t, revisions[len(revisions)-1])["revision"]
 	at := ferry(t, srv, "read_body_at", map[string]any{nodeID: testNoteMd, "revision": oldest})
-	sections := sectionsOfAnswer(at)
+	sections := sectionsOfAnswer(t, at)
 	if at.status != 200 || len(sections) != 1 || sections[0][text2] != "v1" {
 		t.Fatalf("at = %d %s", at.status, at.raw)
 	}
 	one := ferry(t, srv, "read_body_revisions", map[string]any{nodeID: testNoteMd, "limit": 1.9})
-	if got := one.body["revisions"].([]any); len(got) != 1 {
+	if got := asserts.As[[]any](t, one.body["revisions"]); len(got) != 1 {
 		t.Fatalf("limit 1.9 = %s", one.raw)
 	}
 }
@@ -384,7 +388,7 @@ func TestARequestThatGivesUpWhileWaitingIsDroppedQuietly(t *testing.T) {
 		return nil, ctx.Err()
 	}}
 	ctx, cancel := context.WithCancel(bg)
-	req := httptest.NewRequest(http.MethodPost, "/body", strings.NewReader(`{"verb":"read_body"}`)).WithContext(ctx)
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/body", strings.NewReader(`{"verb":"read_body"}`))
 	rec := httptest.NewRecorder()
 	cancel()
 	NewHandler(backend).ServeHTTP(rec, req)
@@ -423,7 +427,7 @@ func TestABodyThatCannotBeReadAnswers500(t *testing.T) {
 		root:  r.root,
 		ready: func(context.Context) (*Store, error) { return r.store, nil },
 	}
-	req := httptest.NewRequest(http.MethodPost, "/body", brokenBody{})
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/body", brokenBody{})
 	rec := httptest.NewRecorder()
 	NewHandler(backend).ServeHTTP(rec, req)
 	if rec.Code != 500 || !strings.Contains(rec.Body.String(), "connection reset") {

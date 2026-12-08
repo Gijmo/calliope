@@ -2,6 +2,7 @@ package notes
 
 import (
 	"context"
+	"fmt"
 
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
@@ -19,7 +20,7 @@ const (
 func SuppressedNotes(ctx context.Context, dial chaosdial.Dial, scope string) (IDSet, error) {
 	ids, err := dial.FindByValue(ctx, scope, SuppressedPredicate, SuppressedValue)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.FindByValue: %w", err)
 	}
 	set := make(IDSet, len(ids))
 	for _, id := range ids {
@@ -126,7 +127,7 @@ func SuppressNotes(
 			pending = append(pending, i)
 		}
 	}
-	var tx *int64
+	var txn *int64
 	if !dryRun && len(pending) > 0 {
 		ops := make([]chaosdial.Op, 0, len(pending))
 		for _, i := range pending {
@@ -134,7 +135,7 @@ func SuppressNotes(
 		}
 		res, err := dial.Admit(ctx, ops, scope, nil)
 		if err != nil {
-			return SuppressNotesResult{}, err
+			return SuppressNotesResult{}, fmt.Errorf("%w", err)
 		}
 		if !res.Admitted {
 			return SuppressNotesResult{}, &DeleteNotesError{
@@ -143,7 +144,7 @@ func SuppressNotes(
 				Violations: res.Violations,
 			}
 		}
-		tx = res.Tx
+		txn = res.Tx
 		for _, i := range pending {
 			notes[i].Status = suppressed
 		}
@@ -162,7 +163,7 @@ func SuppressNotes(
 			AlreadySuppressed: countSuppression(notes, alreadySuppressed),
 			NotFound:          countSuppression(notes, notFound),
 		},
-		Tx: tx,
+		Tx: txn,
 	}, nil
 }
 
@@ -219,7 +220,7 @@ func RestoreNotes(
 	for _, ident := range ids {
 		all, err := placed.PlacedEdges(ctx, ident)
 		if err != nil {
-			return RestoreNotesResult{}, err
+			return RestoreNotesResult{}, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 		}
 		out := semantic(all)
 		if len(out) == 0 {
@@ -247,11 +248,11 @@ func RestoreNotes(
 	if len(refused) > 0 {
 		return RestoreNotesResult{}, refusedBatch(refused, len(ids))
 	}
-	var tx *int64
+	var txID *int64
 	if len(ops) > 0 {
 		res, err := dial.Admit(ctx, ops, scope, nil)
 		if err != nil {
-			return RestoreNotesResult{}, err
+			return RestoreNotesResult{}, fmt.Errorf("%w", err)
 		}
 		if !res.Admitted {
 			return RestoreNotesResult{}, &DeleteNotesError{
@@ -260,7 +261,7 @@ func RestoreNotes(
 				Violations: res.Violations,
 			}
 		}
-		tx = res.Tx
+		txID = res.Tx
 	}
 	count := func(status string) int {
 		count := 0
@@ -276,7 +277,7 @@ func RestoreNotes(
 	return RestoreNotesResult{
 		Notes:  notes,
 		Totals: RestoreTotals{Restored: count(restored), NotSuppressed: count("not_suppressed"), NotFound: count(notFound)},
-		Tx:     tx,
+		Tx:     txID,
 	}, nil
 }
 

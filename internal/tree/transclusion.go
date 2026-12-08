@@ -2,6 +2,7 @@ package tree
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -27,7 +28,7 @@ func ResolvePlacements(ctx context.Context, dial chaosdial.Dial, slots []Slot, a
 	}
 	rows, err := dial.QuadsFrom(ctx, origins, asOfTx, []string{PredContent, PredRef}, "")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.QuadsFrom: %w", err)
 	}
 	contentHash, refHash := chaosdial.ScopeHash(PredContent), chaosdial.ScopeHash(PredRef)
 	blobOf := map[string]string{}
@@ -66,7 +67,7 @@ func ContainersOf(ctx context.Context, dial chaosdial.Dial, slots []string) (map
 		}
 		referrers, err := placed.Referrers(ctx, slot)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("chaosdial.PlacedReader.Referrers: %w", err)
 		}
 		if i := slices.IndexFunc(referrers, func(e chaosdial.PlacedEdge) bool { return e.Predicate == PredMember }); i >= 0 {
 			out[slot] = referrers[i].Subject
@@ -100,7 +101,7 @@ func PlacementsOf(ctx context.Context, dial chaosdial.Dial, origin string) ([]Pl
 	}
 	referrers, err := placed.Referrers(ctx, origin)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.PlacedReader.Referrers: %w", err)
 	}
 	slots := []string{}
 	for _, e := range referrers {
@@ -136,7 +137,7 @@ func OrphanedPlacements(ctx context.Context, dial chaosdial.Dial, origins []stri
 		seen[origin] = true
 		edges, err := dial.Edges(ctx, origin)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 		}
 		if slices.ContainsFunc(edges, func(e chaosdial.NodeEdge) bool {
 			return e.Predicate == PredContent && e.Domain == chaosdial.DomainBlob
@@ -166,7 +167,7 @@ type SlotState struct {
 func StateOf(ctx context.Context, dial chaosdial.Dial, slot string) (SlotState, error) {
 	edges, err := dial.Edges(ctx, slot)
 	if err != nil {
-		return SlotState{}, err
+		return SlotState{}, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
 	blob, hasBlob := firstOf(edges, PredContent, chaosdial.DomainBlob)
 	ref, hasRef := firstOf(edges, PredRef, chaosdial.DomainNode)
@@ -189,7 +190,7 @@ func TenantOfSlot(
 	}
 	edges, err := placed.PlacedEdges(ctx, slot)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 	}
 	idx := slices.IndexFunc(edges, func(e chaosdial.PlacedEdge) bool {
 		return (e.Predicate == PredContent || e.Predicate == PredRef) && e.Graph != ""

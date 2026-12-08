@@ -114,7 +114,11 @@ func readHeld(ctx context.Context, dial chaosdial.Dial, nodeID string) ([]heldAt
 			out = append(out, heldAttr{e.Predicate, e.Value, e.IsNode, e.Graph})
 		}
 
-		return out, err
+		if err != nil {
+			return out, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
+		}
+
+		return out, nil
 	}
 	edges, err := dial.Edges(ctx, nodeID)
 	out := make([]heldAttr, 0, len(edges))
@@ -122,7 +126,11 @@ func readHeld(ctx context.Context, dial chaosdial.Dial, nodeID string) ([]heldAt
 		out = append(out, heldAttr{e.Predicate, e.Value, e.IsNode, ""})
 	}
 
-	return out, err
+	if err != nil {
+		return out, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
+	}
+
+	return out, nil
 }
 
 // reconcileOps are the ops that bring the note's provenance attribute edges to
@@ -195,7 +203,7 @@ func ReconcileAttrs(ctx context.Context, dial chaosdial.Dial, scope, nodeID stri
 	}
 	res, err := dial.Admit(ctx, ops, scope, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if !res.Admitted {
 		return &NotesSinkError{
@@ -246,7 +254,7 @@ func landAttrs(
 	if len(ops) > 0 {
 		res, err := dial.Admit(ctx, ops, scope, nil)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w", err)
 		}
 		if !res.Admitted {
 			return &NotesSinkError{
@@ -304,7 +312,7 @@ func landContainer(
 
 	active, err := bodies.ReadBody(ctx, minted.NodeID)
 	if err != nil {
-		return SinkResult{}, err
+		return SinkResult{}, fmt.Errorf("%w", err)
 	}
 	same := len(active) == len(blocks)
 	for i := 0; same && i < len(active); i++ {
@@ -316,9 +324,9 @@ func landContainer(
 		for _, text := range blocks {
 			sections = append(sections, tree.SectionInput{Text: text})
 		}
-		err := bodies.SaveBody(ctx, minted.NodeID, sections)
+		err = bodies.SaveBody(ctx, minted.NodeID, sections)
 		if err != nil {
-			return SinkResult{}, err
+			return SinkResult{}, fmt.Errorf("%w", err)
 		}
 		generation = GenerationSuperseded
 		if len(active) == 0 {
@@ -361,7 +369,7 @@ func AssertAdditiveAttrs(ctx context.Context, dial chaosdial.Dial, scope, nodeID
 	}
 	edges, err := dial.Edges(ctx, nodeID)
 	if err != nil {
-		return err
+		return fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
 	held := make([]heldAttr, 0, len(edges))
 	for _, e := range edges {
@@ -373,7 +381,7 @@ func AssertAdditiveAttrs(ctx context.Context, dial chaosdial.Dial, scope, nodeID
 	}
 	res, err := dial.Admit(ctx, ops, scope, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if !res.Admitted {
 		return &NotesSinkError{

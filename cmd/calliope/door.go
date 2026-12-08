@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -39,7 +40,7 @@ func mountDoor(
 	if err := mcpserve.Arm(ctx, server, mcpserve.DoorOpts{
 		Star: Star, Brokers: brokers, Registerer: reg, InputSchemaMode: mcpserve.InputSchemaOff,
 	}); err != nil {
-		return err
+		return fmt.Errorf("mcpserve.Arm: %w", err)
 	}
 	opts := doorOptions()
 	opts.Getenv = getenv
@@ -54,7 +55,7 @@ func mountDoor(
 		Options: withWrap(opts, wrap), Brokers: brokers,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("rest.MountWitnessed: %w", err)
 	}
 	context.AfterFunc(ctx, closeREST)
 

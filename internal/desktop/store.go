@@ -191,7 +191,7 @@ func (s *Store) EditSection(ctx context.Context, nodeID, sectionID, text string)
 	}
 	if sectionOf(*hit).Text != text {
 		op := tree.Op{Kind: tree.KindUpdate, Slot: hit.Slot, OldBlobID: blobOf(*hit), Text: text}
-		_, err := s.write(ctx, s.cached(nodeID), []tree.Op{op})
+		_, err = s.write(ctx, s.cached(nodeID), []tree.Op{op})
 		if err != nil {
 			return tree.Section{}, err
 		}
@@ -224,7 +224,7 @@ func (s *Store) ReadRevisions(ctx context.Context, nodeID string, limit int) ([]
 	}
 	entries, err := tree.ContainerHistory(ctx, s.facet, s.cached(nodeID))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("tree.ContainerHistory: %w", err)
 	}
 	end := limit
 	if end < 0 {
@@ -249,10 +249,11 @@ func (s *Store) ReadRevisions(ctx context.Context, nodeID string, limit int) ([]
 // ReadRevisionAt is the body as it stood at the transaction a revision names.
 // A revision that is no number reads as empty, as does one predating the body.
 func (s *Store) ReadRevisionAt(ctx context.Context, nodeID, revision string) ([]tree.Section, error) {
-	if _, err := resolve(s.root, nodeID); err != nil {
+	_, err := resolve(s.root, nodeID)
+	if err != nil {
 		return nil, err
 	}
-	tx, ok := parseInt(revision)
+	txn, ok := parseInt(revision)
 	if !ok {
 		return []tree.Section{}, nil
 	}
@@ -260,9 +261,9 @@ func (s *Store) ReadRevisionAt(ctx context.Context, nodeID, revision string) ([]
 	if err != nil {
 		return nil, err
 	}
-	read, err := tree.ReadContainer(ctx, s.facet, container, tree.ReadOpts{AsOfTx: &tx})
+	read, err := tree.ReadContainer(ctx, s.facet, container, tree.ReadOpts{AsOfTx: &txn})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("tree.ReadContainer: %w", err)
 	}
 
 	return tree.SectionsOf(read.Blocks), nil
@@ -347,7 +348,7 @@ func (s *Store) container(ctx context.Context, nodeID string) (string, error) {
 	}
 	existing, err := s.facet.Dial.FindByName(ctx, "node", nodeID)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("chaosdial.Dial.FindByName: %w", err)
 	}
 	if len(existing) > 1 {
 		return "", refuse(CodeAmbiguousIdentity,
@@ -359,7 +360,7 @@ func (s *Store) container(ctx context.Context, nodeID string) (string, error) {
 	} else {
 		res, err := s.facet.Dial.Admit(ctx, []chaosdial.Op{chaosdial.OpCreate("node", nodeID)}, notesTenant, nil)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("%w", err)
 		}
 		if len(res.Minted) == 0 {
 			return "", refuse(CodeStoreError, "could not mint a container: "+nodeID)
@@ -397,14 +398,19 @@ func (s *Store) blocks(ctx context.Context, nodeID string) ([]tree.Block, error)
 	}
 	read, err := tree.ReadContainer(ctx, s.facet, container, tree.ReadOpts{})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("tree.ReadContainer: %w", err)
 	}
 
 	return read.Blocks, nil
 }
 
 func (s *Store) write(ctx context.Context, container string, ops []tree.Op) (tree.WriteResult, error) {
-	return tree.WriteContainer(ctx, s.facet, container, ops, notesTenant)
+	res, err := tree.WriteContainer(ctx, s.facet, container, ops, notesTenant)
+	if err != nil {
+		return res, fmt.Errorf("%w", err)
+	}
+
+	return res, nil
 }
 
 func staleSection(sectionID, nodeID string) error {
@@ -458,7 +464,7 @@ func (s *Store) ingest(ctx context.Context, nodeID, abs string) ([]tree.Block, e
 	raw, err := os.ReadFile(abs)
 	missing := isNotExist(err)
 	if err != nil && !missing {
-		return nil, err
+		return nil, fmt.Errorf("os.ReadFile: %w", err)
 	}
 	fileText := newlines.Replace(strings.ToValidUTF8(string(raw), "�"))
 	blocks, err := s.blocks(ctx, nodeID)

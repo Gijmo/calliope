@@ -186,13 +186,15 @@ func TestBetweenBelowALongKeyWithANonZeroTail(t *testing.T) {
 func TestKeyPointsAtACopy(t *testing.T) {
 	t.Parallel()
 
-	src := "abc"
+	src := testAbc
 	got := Key(src)
-	if got == nil || *got != "abc" {
+	if got == nil || *got != testAbc {
 		t.Fatalf("Key(%q) = %v", src, got)
 	}
 	src = "changed"
-	if *got != "abc" {
+	if *got != testAbc || *got == src {
 		t.Fatalf("Key aliased its argument: %q", *got)
 	}
 }
+
+const testAbc = "abc"

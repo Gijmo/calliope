@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -161,7 +162,7 @@ func statusFor(err error) int {
 func readJSON(r *http.Request) (any, error) {
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("io.ReadAll: %w", err)
 	}
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return nil, nil
@@ -169,7 +170,7 @@ func readJSON(r *http.Request) (any, error) {
 	var val any
 	err = json.Unmarshal(raw, &val)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("json.Unmarshal: %w", err)
 	}
 
 	return val, nil

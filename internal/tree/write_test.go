@@ -7,13 +7,16 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
-func predicatesOf(ops []chaosdial.Op) []string {
-	out := []string{}
+func predicatesOf(t *testing.T, ops []chaosdial.Op) []string {
+	t.Helper()
+	out := make([]string, 0, len(ops))
 	for _, o := range ops {
-		out = append(out, o["predicate"].(string))
+		out = append(out, asserts.As[string](t, o["predicate"]))
 	}
 
 	return out
@@ -76,7 +79,7 @@ func TestCarriesOnlyTheRealOpsOfAMixedBatch(t *testing.T) {
 	if res.Noop || !slices.Equal(res.Applied, []int{1}) || len(rig.dial.Admits) != admits+1 {
 		t.Fatalf("res = %+v", res)
 	}
-	eq(t, predicatesOf(rig.dial.lastOps()), []string{PredContent, PredContent}, "ops of the batch")
+	eq(t, predicatesOf(t, rig.dial.lastOps()), []string{PredContent, PredContent}, "ops of the batch")
 }
 
 func TestARefusalIsSurfacedLeavesOrphansAndChangesNoTree(t *testing.T) {
@@ -455,7 +458,7 @@ func TestAFactsOnlyUpdateLeavesTheHeldContentHashAlone(t *testing.T) {
 	r.write(c, []Op{addFacts("v1", "a0", SlotFact{Predicate: contenthash})})
 	s := r.tree(c)[0]
 	r.write(c, []Op{update(s.Slot, blobOf(t, s), "v1", lit(turnsdigest, "0123456789abcdef"))})
-	eq(t, predicatesOf(r.dial.lastOps()), []string{turnsdigest}, "ops")
+	eq(t, predicatesOf(t, r.dial.lastOps()), []string{turnsdigest}, "ops")
 }
 
 func seededWindow(t *testing.T, facts ...SlotFact) (*rig, string, Slot) {
@@ -717,7 +720,7 @@ func TestAMultiDigitExpectationIndexIsRead(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t)
 	client := rig.note("c")
-	ops := []Op{}
+	ops := make([]Op, 0, 12)
 	for i := range 12 {
 		ops = append(ops, add("t"+string(rune('a'+i)), "a"+string(rune('a'+i))))
 	}
@@ -726,7 +729,7 @@ func TestAMultiDigitExpectationIndexIsRead(t *testing.T) {
 	rig.dial.admit = func(context.Context, []chaosdial.Op, string, []chaosdial.Expect) (chaosdial.AdmitResult, error) {
 		return chaosdial.AdmitResult{}, &chaosdial.Error{Code: chaosdial.CodeConflict, Msg: "expect[10] s=zz"}
 	}
-	ups := []Op{}
+	ups := make([]Op, 0, len(tree))
 	for _, s := range tree {
 		ups = append(ups, update(s.Slot, blobOf(t, s), s.Slot[:4]+"x"))
 	}

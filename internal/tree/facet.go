@@ -139,7 +139,7 @@ type WireOp struct {
 func ContainerOps(ops []WireOp) ([]Op, string) {
 	out := make([]Op, 0, len(ops))
 	for idx, wireOp := range ops {
-		op := Op{
+		operation := Op{
 			Kind: wireOp.Op, Position: wireOp.Position, Slot: wireOp.Slot, OldBlobID: wireOp.OldBlobID,
 			OldPosition: wireOp.OldPosition, BlobID: wireOp.BlobID, Facts: wireOp.Facts, Placements: wireOp.Placements,
 		}
@@ -147,12 +147,12 @@ func ContainerOps(ops []WireOp) ([]Op, string) {
 			if (wireOp.Text == nil) == (wireOp.Ref == nil) {
 				return nil, "ops[" + strconv.Itoa(idx) + "]: an add sends exactly one of text or ref"
 			}
-			op.Ref = wireOp.Ref
+			operation.Ref = wireOp.Ref
 		}
 		if wireOp.Text != nil {
-			op.Text = *wireOp.Text
+			operation.Text = *wireOp.Text
 		}
-		out = append(out, op)
+		out = append(out, operation)
 	}
 
 	return out, ""

@@ -248,21 +248,21 @@ func TestSuppressAnIdWithNoFactsIsNotFound(t *testing.T) {
 func TestSuppressedNotesAnswersTheScopedLiteralLookup(t *testing.T) {
 	t.Parallel()
 	fixture := chaosdial.NewFixture()
-	lo, hi := hex64("0"), hex64("f")
+	low, high := hex64("0"), hex64("f")
 	admit := func(from, predicate, value string) {
 		_, err := fixture.Admit(bg, []chaosdial.Op{chaosdial.OpAdd(from, predicate, chaosdial.Literal(value))}, scope, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	admit(hi, SuppressedPredicate, SuppressedValue)
-	admit(lo, SuppressedPredicate, SuppressedValue)
-	admit(hi, testOther, SuppressedValue)
+	admit(high, SuppressedPredicate, SuppressedValue)
+	admit(low, SuppressedPredicate, SuppressedValue)
+	admit(high, testOther, SuppressedValue)
 	set, err := SuppressedNotes(bg, fixture, scope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bEq(t, "set", set, IDSet{lo: {}, hi: {}})
+	bEq(t, "set", set, IDSet{low: {}, high: {}})
 	elsewhere, _ := SuppressedNotes(bg, fixture, "elsewhere")
 	bEq(t, "elsewhere", len(elsewhere), 0)
 }

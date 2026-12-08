@@ -2,6 +2,7 @@ package notes
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 	"sync"
@@ -110,7 +111,7 @@ func (s *MemoryJtiStore) ClaimJti(_ context.Context, jti string, expUnix int64) 
 	if ttl > 0 {
 		err := s.seen.Put(jti, struct{}{}, ttl, now)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("expiring.Map.Put: %w", err)
 		}
 	}
 

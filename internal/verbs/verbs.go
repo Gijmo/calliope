@@ -107,20 +107,20 @@ func NewServer(version string, deps Deps) *mcp.Server {
 
 // add registers one verb: its advertised identity, its schemas and a handler
 // that holds every call to the schema before it runs.
-func (r *registry) add(name string, h handler) {
+func (r *registry) add(name string, handle handler) {
 	def, ok := defs[name]
 	if !ok {
 		panic(fmt.Sprintf("verbs: %s has no definition", name))
 	}
-	in := mustRead(inputSchemas, "inputschema/"+name+".schema.json")
+	input := mustRead(inputSchemas, "inputschema/"+name+".schema.json")
 	out := mustRead(outputSchemas, "outputschema/"+name+".schema.json")
-	parsed := mustParse(name, in)
+	parsed := mustParse(name, input)
 	notDestructive := def.destructive
 	tool := &mcp.Tool{
 		Name:         name,
 		Title:        def.title,
 		Description:  def.description,
-		InputSchema:  json.RawMessage(in),
+		InputSchema:  json.RawMessage(input),
 		OutputSchema: json.RawMessage(out),
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    def.readOnly,
@@ -134,7 +134,7 @@ func (r *registry) add(name string, h handler) {
 			return refused, nil
 		}
 
-		return h(ctx, raw), nil
+		return handle(ctx, raw), nil
 	})
 }
 

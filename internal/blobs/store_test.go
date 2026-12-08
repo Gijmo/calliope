@@ -31,13 +31,13 @@ func TestSchemaSQLIsTheBlobsDDL(t *testing.T) {
 
 func TestEnsureSchemaRunsTheDDLOnce(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{}
-	err := NewStore(db).EnsureSchema(bg)
+	database := &fakeDB{}
+	err := NewStore(database).EnsureSchema(bg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(db.calls) != 1 || db.calls[0].sql != collapse(SchemaSQL) || len(db.calls[0].args) != 0 {
-		t.Fatalf("calls = %+v, want the DDL alone", db.calls)
+	if len(database.calls) != 1 || database.calls[0].sql != collapse(SchemaSQL) || len(database.calls[0].args) != 0 {
+		t.Fatalf("calls = %+v, want the DDL alone", database.calls)
 	}
 }
 
@@ -52,33 +52,33 @@ func TestEnsureSchemaNamesAFailure(t *testing.T) {
 
 func TestMintAnswersTheNewID(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{answers: []answer{{rows: [][]any{{int64(42)}}}}}
-	id, err := NewStore(db).Mint(bg, "prose")
+	dbConn := &fakeDB{answers: []answer{{rows: [][]any{{int64(42)}}}}}
+	id, err := NewStore(dbConn).Mint(bg, "prose")
 	if err != nil || id != "42" {
 		t.Fatalf("Mint = %q, %v; want 42", id, err)
 	}
-	if len(db.calls) != 1 ||
-		!strings.Contains(db.calls[0].sql, "ON CONFLICT (blob_content_hash(text)) DO NOTHING RETURNING id") {
-		t.Fatalf("calls = %+v, want one insert with the conflict key", db.calls)
+	if len(dbConn.calls) != 1 ||
+		!strings.Contains(dbConn.calls[0].sql, "ON CONFLICT (blob_content_hash(text)) DO NOTHING RETURNING id") {
+		t.Fatalf("calls = %+v, want one insert with the conflict key", dbConn.calls)
 	}
-	if got := db.calls[0].args; len(got) != 1 || got[0] != "prose" {
+	if got := dbConn.calls[0].args; len(got) != 1 || got[0] != "prose" {
 		t.Fatalf("args = %v, want the text", got)
 	}
 }
 
 func TestMintOfExistingTextFallsBackToTheFindAndWritesNothing(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{answers: []answer{{}, {rows: [][]any{{int64(7)}}}}}
-	id, err := NewStore(db).Mint(bg, "again")
+	database := &fakeDB{answers: []answer{{}, {rows: [][]any{{int64(7)}}}}}
+	id, err := NewStore(database).Mint(bg, "again")
 	if err != nil || id != "7" {
 		t.Fatalf("Mint = %q, %v; want 7", id, err)
 	}
-	if len(db.calls) != 2 ||
+	if len(database.calls) != 2 ||
 		!strings.HasPrefix(
-			db.calls[1].sql,
+			database.calls[1].sql,
 			"SELECT id FROM blobs WHERE blob_content_hash(text) = blob_content_hash($1) AND text = $1",
 		) {
-		t.Fatalf("calls = %+v, want the insert then the find", db.calls)
+		t.Fatalf("calls = %+v, want the insert then the find", database.calls)
 	}
 }
 
@@ -110,13 +110,13 @@ func TestMintPassesAFindFailureThrough(t *testing.T) {
 
 func TestGetTextAnswersTheTextAndFalseForNoRow(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{answers: []answer{{rows: [][]any{{"hello"}}}, {}}}
-	store := NewStore(db)
+	database := &fakeDB{answers: []answer{{rows: [][]any{{"hello"}}}, {}}}
+	store := NewStore(database)
 	text, found, err := store.GetText(bg, "5")
 	if err != nil || !found || text != "hello" {
 		t.Fatalf("GetText = %q, %v, %v", text, found, err)
 	}
-	if got := db.calls[0].args; len(got) != 1 || got[0] != int64(5) {
+	if got := database.calls[0].args; len(got) != 1 || got[0] != int64(5) {
 		t.Fatalf("args = %v, want the id as a bigint", got)
 	}
 	_, found, err = store.GetText(bg, "999999999")
@@ -140,17 +140,17 @@ func TestGetTextRefusesANonNumericIDAndNamesAQueryFailure(t *testing.T) {
 
 func TestGetTextsBatchesInOneQueryAndKeysByDecimalID(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{answers: []answer{{rows: [][]any{{int64(3), "c"}, {int64(1), "a"}}}}}
-	got, err := NewStore(db).GetTexts(bg, []string{"1", "2", "3"})
+	database := &fakeDB{answers: []answer{{rows: [][]any{{int64(3), "c"}, {int64(1), "a"}}}}}
+	got, err := NewStore(database).GetTexts(bg, []string{"1", "2", "3"})
 	if err != nil || len(got) != 2 || got["1"] != "a" || got["3"] != "c" {
 		t.Fatalf("GetTexts = %v, %v", got, err)
 	}
-	if len(db.calls) != 1 || db.calls[0].sql != "SELECT id, text FROM blobs WHERE id = ANY($1::bigint[])" {
-		t.Fatalf("calls = %+v, want the one batched select", db.calls)
+	if len(database.calls) != 1 || database.calls[0].sql != "SELECT id, text FROM blobs WHERE id = ANY($1::bigint[])" {
+		t.Fatalf("calls = %+v, want the one batched select", database.calls)
 	}
-	ids, ok := db.calls[0].args[0].([]int64)
+	ids, ok := database.calls[0].args[0].([]int64)
 	if !ok || len(ids) != 3 || ids[2] != 3 {
-		t.Fatalf("args = %v, want the ids as one bigint array", db.calls[0].args)
+		t.Fatalf("args = %v, want the ids as one bigint array", database.calls[0].args)
 	}
 }
 
@@ -203,22 +203,22 @@ func TestFindByContentAnswersTheIDOrFalse(t *testing.T) {
 
 func TestSearchBindsTheQueryAndTheLimitAndMapsRows(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{answers: []answer{
+	database := &fakeDB{answers: []answer{
 		{rows: [][]any{{int64(7), 0.5}, {int64(3), 0.25}}},
 		{},
 	}}
-	store := NewStore(db)
+	store := NewStore(database)
 	hits, err := store.Search(bg, "zeppelin", DefaultSearchLimit)
 	if err != nil || len(hits) != 2 || hits[0] != (SearchHit{ID: "7", Rank: 0.5}) ||
 		hits[1] != (SearchHit{ID: "3", Rank: 0.25}) {
 		t.Fatalf("Search = %v, %v", hits, err)
 	}
-	if got := db.calls[0].args; len(got) != 2 || got[0] != "zeppelin" || got[1] != 20 {
+	if got := database.calls[0].args; len(got) != 2 || got[0] != "zeppelin" || got[1] != 20 {
 		t.Fatalf("args = %v, want the query and the default limit of 20", got)
 	}
 	hits, err = store.Search(bg, "zeppelin", 5)
-	if err != nil || len(hits) != 0 || db.calls[1].args[1] != 5 {
-		t.Fatalf("Search with a limit = %v, %v args %v", hits, err, db.calls[1].args)
+	if err != nil || len(hits) != 0 || database.calls[1].args[1] != 5 {
+		t.Fatalf("Search with a limit = %v, %v args %v", hits, err, database.calls[1].args)
 	}
 }
 

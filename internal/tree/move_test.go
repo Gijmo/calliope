@@ -31,8 +31,9 @@ func newWorld(t *testing.T, srcPositions, dstPositions []string) world {
 func (w world) slots(xs []Slot) []string { return slotTokens(xs) }
 
 func (w world) dump(c string) []string {
-	out := []string{}
-	for _, b := range w.read(c, ReadOpts{}).Blocks {
+	blocks := w.read(c, ReadOpts{}).Blocks
+	out := make([]string, 0, len(blocks))
+	for _, b := range blocks {
 		out = append(out, deref(b.Text)+"@"+b.Position)
 	}
 
@@ -122,7 +123,8 @@ func TestTheCrossTenantFenceRefusesASourceHomedInAnotherTenantsGraph(t *testing.
 		err,
 		CodeNotFound,
 		"move_blocks: "+
-			"source "+world.from+" holds "+sorted(world.slots(world.src))[0]+" in another tenant's graph (not threads); cross-tenant "+
+			"source "+world.from+" holds "+sorted(world.slots(world.src))[0]+" in another tenant's graph (not threads); "+
+			"cross-tenant "+
 			"moves are refused",
 	)
 	eq(t, world.dial.lastScope(t), testNotes, "scope of the last admit")
@@ -150,7 +152,8 @@ func TestTheFenceRefusesADestinationHomedElsewhereAndSaysDestination(t *testing.
 		t,
 		err,
 		CodeNotFound,
-		"move_blocks: destination "+world.to+" holds "+data+" in another tenant's graph (not notes); cross-tenant moves are refused",
+		"move_blocks: "+
+			"destination "+world.to+" holds "+data+" in another tenant's graph (not notes); cross-tenant moves are refused",
 	)
 }
 
@@ -366,7 +369,7 @@ func TestAnEmptyDestinationIsNotGuarded(t *testing.T) {
 	world := newWorld(t, []string{"01"}, nil)
 	_, err := world.move(MoveArgs{Slots: world.slots(world.src)})
 	noErr(t, err)
-	guard := []string{}
+	guard := make([]string, 0, len(world.dial.lastExpects()))
 	for _, g := range world.dial.lastExpects() {
 		guard = append(guard, g.S)
 	}
@@ -444,13 +447,13 @@ func TestTheMoveAnswersTheTransactionWhenTheGateNamesOneAndNoneWhenItDoesNot(t *
 func TestMoveBlocksKeepsSlotTokenBlobAndFacts(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t)
-	from, to := rig.note("from", "threads"), rig.note("to", "threads")
+	from, dest := rig.note("from", "threads"), rig.note("to", "threads")
 	rig.write(from, []Op{addFacts("f0", "01", lit(authorkind, "ai"))}, "threads")
 	slot := rig.tree(from)[0]
-	_, err := MoveBlocks(bg, rig.facet, MoveArgs{From: from, To: to, Slots: []string{slot.Slot}}, "threads")
+	_, err := MoveBlocks(bg, rig.facet, MoveArgs{From: from, To: dest, Slots: []string{slot.Slot}}, "threads")
 	noErr(t, err)
 	var moved Block
-	for _, b := range rig.read(to, ReadOpts{Facts: true}).Blocks {
+	for _, b := range rig.read(dest, ReadOpts{Facts: true}).Blocks {
 		if b.Slot == slot.Slot {
 			moved = b
 		}
@@ -462,62 +465,67 @@ func TestMoveBlocksKeepsSlotTokenBlobAndFacts(t *testing.T) {
 func TestMoveBlocksMovesSlotsContiguousInOriginalRelativeOrderToTheEnd(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t)
-	from, to := rig.note("from", "threads"), rig.note("to", "threads")
+	from, target := rig.note("from", "threads"), rig.note("to", "threads")
 	rig.write(from, []Op{add("f0", "01"), add("f1", "02"), add("f2", "03"), add("f3", "04")}, "threads")
-	rig.write(to, []Op{add("t0", "03"), add("t1", "06")}, "threads")
+	rig.write(target, []Op{add("t0", "03"), add("t1", "06")}, "threads")
 	src := rig.tree(from)
-	_, err := MoveBlocks(bg, rig.facet, MoveArgs{From: from, To: to, Slots: []string{src[2].Slot, src[0].Slot}}, "threads")
+	_, err := MoveBlocks(
+		bg,
+		rig.facet,
+		MoveArgs{From: from, To: target, Slots: []string{src[2].Slot, src[0].Slot}},
+		"threads",
+	)
 	noErr(t, err)
-	eq(t, texts(rig.read(to, ReadOpts{}).Blocks), []string{"t0", "t1", "f0", "f2"}, "destination")
+	eq(t, texts(rig.read(target, ReadOpts{}).Blocks), []string{"t0", "t1", "f0", "f2"}, "destination")
 	eq(t, texts(rig.read(from, ReadOpts{}).Blocks), []string{"f1", "f3"}, "source")
 }
 
 func TestMoveBlocksMovesToTheStartAndAfterANamedSlot(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t)
-	from, to := rig.note("from", "threads"), rig.note("to", "threads")
+	from, dest := rig.note("from", "threads"), rig.note("to", "threads")
 	rig.write(from, []Op{add("f0", "01"), add("f1", "02"), add("f2", "03"), add("f3", "04")}, "threads")
-	rig.write(to, []Op{add("t0", "03"), add("t1", "06")}, "threads")
-	src, dst := rig.tree(from), rig.tree(to)
+	rig.write(dest, []Op{add("t0", "03"), add("t1", "06")}, "threads")
+	src, dst := rig.tree(from), rig.tree(dest)
 	_, err := MoveBlocks(
 		bg,
 		rig.facet,
-		MoveArgs{From: from, To: to, Slots: []string{src[1].Slot}, Position: MoveStart},
+		MoveArgs{From: from, To: dest, Slots: []string{src[1].Slot}, Position: MoveStart},
 		"threads",
 	)
 	noErr(t, err)
 	_, err = MoveBlocks(
 		bg,
 		rig.facet,
-		MoveArgs{From: from, To: to, Slots: []string{src[0].Slot, src[3].Slot}, Position: dst[0].Slot},
+		MoveArgs{From: from, To: dest, Slots: []string{src[0].Slot, src[3].Slot}, Position: dst[0].Slot},
 		"threads",
 	)
 	noErr(t, err)
-	eq(t, texts(rig.read(to, ReadOpts{}).Blocks), []string{"f1", "t0", "f0", "f3", "t1"}, "destination")
+	eq(t, texts(rig.read(dest, ReadOpts{}).Blocks), []string{"f1", "t0", "f0", "f3", "t1"}, "destination")
 	eq(t, texts(rig.read(from, ReadOpts{}).Blocks), []string{"f2"}, "source")
 }
 
 func TestHistoryReachesAMovedSlotFromBothContainers(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t)
-	from, to := rig.note("from", "threads"), rig.note("to", "threads")
+	from, dest := rig.note("from", "threads"), rig.note("to", "threads")
 	rig.write(from, []Op{add("f0", "01"), add("f1", "02")}, "threads")
-	rig.write(to, []Op{add("t0", "03")}, "threads")
+	rig.write(dest, []Op{add("t0", "03")}, "threads")
 	a := rig.tree(from)[0]
-	moved, err := MoveBlocks(bg, rig.facet, MoveArgs{From: from, To: to, Slots: []string{a.Slot}}, "threads")
+	moved, err := MoveBlocks(bg, rig.facet, MoveArgs{From: from, To: dest, Slots: []string{a.Slot}}, "threads")
 	noErr(t, err)
-	rig.write(to, []Op{update(a.Slot, blobOf(t, a), "f0 revised")}, "threads")
+	rig.write(dest, []Op{update(a.Slot, blobOf(t, a), "f0 revised")}, "threads")
 	txs := func(c string) []int64 {
 		h, err := ContainerHistory(bg, rig.facet, c)
 		noErr(t, err)
-		out := []int64{}
+		out := make([]int64, 0, len(h))
 		for _, e := range h {
 			out = append(out, e.Tx)
 		}
 
 		return out
 	}
-	inFrom, inTo := txs(from), txs(to)
+	inFrom, inTo := txs(from), txs(dest)
 	edit := inTo[len(inTo)-1]
 	has := func(xs []int64, x int64) bool {
 		return slices.Contains(xs, x)

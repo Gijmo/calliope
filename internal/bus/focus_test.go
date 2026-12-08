@@ -18,7 +18,7 @@ import (
 var foldNow = func() time.Time { return time.Date(2026, 8, 13, 12, 0, 0, 0, time.UTC) }
 
 func pinIDs(r *FocusRegister) []string {
-	ids := []string{}
+	ids := make([]string, 0, len(r.Pins()))
 	for _, p := range r.Pins() {
 		ids = append(ids, p.PinID)
 	}
@@ -84,8 +84,8 @@ func TestFoldAcceptsASelectionChange(t *testing.T) {
 	if got == nil || got.Pointer.Section != "s1" || got.ReceivedAt != "2026-08-13T12:00:00.000Z" {
 		t.Fatalf("current = %+v", got)
 	}
-	if got.Pointer.Ts != test20260813t0000 {
-		t.Errorf("pointer ts = %q, want the editor's spelling", got.Pointer.Ts)
+	if got.Pointer.TS != test20260813t0000 {
+		t.Errorf("pointer ts = %q, want the editor's spelling", got.Pointer.TS)
 	}
 }
 
@@ -163,7 +163,7 @@ func TestFoldDropsAPointerWhoseCaptureMomentIsNotAnInstant(t *testing.T) {
 	focusRegister := &FocusRegister{}
 	for _, ts := range []string{"", "yesterday", "1760000000", "2026-08-13T00:00:00"} {
 		bad := ts
-		over := func(p *BodyPointer) { p.Ts = bad }
+		over := func(p *BodyPointer) { p.TS = bad }
 		HandleTelemetryMessage(
 			focusRegister,
 			wireMsg(t, map[string]any{testType: selectionChange, testPointer: pointerOf(over)}),
@@ -194,7 +194,11 @@ func TestFoldAcceptsPointerPinsAndIgnoresMalformedOnes(t *testing.T) {
 		),
 		foldNow,
 	)
-	HandleTelemetryMessage(focusRegister, wireMsg(t, map[string]any{testType: pointerPin, testPointer: pointerOf(nil)}), foldNow)
+	HandleTelemetryMessage(
+		focusRegister,
+		wireMsg(t, map[string]any{testType: pointerPin, testPointer: pointerOf(nil)}),
+		foldNow,
+	)
 	HandleTelemetryMessage(
 		focusRegister,
 		wireMsg(t, map[string]any{testType: pointerPin, testPinid: "", testPointer: pointerOf(nil)}),
@@ -347,6 +351,7 @@ func serving(s *fakeStream) func() (FocusStream, error) {
 
 func selection(t *testing.T, text string) []byte {
 	t.Helper()
+
 	return wireMsg(
 		t,
 		map[string]any{

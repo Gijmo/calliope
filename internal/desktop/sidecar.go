@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -89,7 +90,7 @@ func ProductionConfig(args []string, exeDir string) Config {
 func openPool(ctx context.Context, dsn string) (pgdb.DB, func(), error) {
 	pool, err := pgdb.Open(ctx, dsn, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("pgdb.Open: %w", err)
 	}
 
 	return pool, pool.Close, nil
@@ -133,7 +134,7 @@ func (b *bootState) Ready(ctx context.Context) (*Store, error) {
 
 		return b.store, b.failed
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, fmt.Errorf("sidecar wait: %w", ctx.Err())
 	}
 }
 
@@ -225,7 +226,7 @@ func Run(ctx context.Context, cfg Config) int {
 		store.Scan(ctx)
 	}()
 
-	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(args.Port)))
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(args.Port)))
 	if err != nil {
 		logf("%v", err)
 		cancel()
@@ -234,7 +235,7 @@ func Run(ctx context.Context, cfg Config) int {
 
 		return 1
 	}
-	port := listener.Addr().(*net.TCPAddr).Port
+	port := int(netip.MustParseAddrPort(listener.Addr().String()).Port())
 	server := &http.Server{Handler: NewHandler(state), ReadHeaderTimeout: headerTimeout}
 	go func() {
 		_ = server.Serve(listener)
@@ -303,13 +304,13 @@ func (cfg Config) bring(
 	store := blobs.NewStore(pool)
 	err = store.EnsureSchema(ctx)
 	if err != nil {
-		return engine, nil, err
+		return engine, nil, fmt.Errorf("blobs.Store.EnsureSchema: %w", err)
 	}
 	dial := cfg.Dial(engine.ChaosURL)
 	for _, tenant := range chaosdial.Tenants {
 		err := dial.RegisterGraph(ctx, chaosdial.TenantScope(tenant, nil))
 		if err != nil {
-			return engine, nil, err
+			return engine, nil, fmt.Errorf("chaosdial.Dial.RegisterGraph: %w", err)
 		}
 	}
 	facet := &tree.Facet{Blobs: store, Dial: dial}

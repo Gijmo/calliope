@@ -284,10 +284,12 @@ func TestASecondBootReusesTheDataDirectoryAndCreatesNoDatabase(t *testing.T) {
 	_, payload := payloadOf(t, "1")
 	root := t.TempDir()
 	home := filepath.Join(root, ".grace", "babychaos", "pgdata")
-	if err := os.MkdirAll(home, 0o755); err != nil {
+	err := os.MkdirAll(home, 0o755)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(home, "PG_VERSION"), []byte("17"), 0o644); err != nil {
+	err = os.WriteFile(filepath.Join(home, "PG_VERSION"), []byte("17"), 0o644)
+	if err != nil {
 		t.Fatal(err)
 	}
 	pool := &fakePool{}
@@ -325,15 +327,17 @@ func TestACancelledBootFails(t *testing.T) {
 	_, payload := payloadOf(t, "1")
 	root := t.TempDir()
 	cluster := filepath.Join(root, ".grace", "babychaos", "pgdata")
-	if err := os.MkdirAll(cluster, 0o755); err != nil {
+	err := os.MkdirAll(cluster, 0o755)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cluster, "PG_VERSION"), []byte("17"), 0o644); err != nil {
+	err = os.WriteFile(filepath.Join(cluster, "PG_VERSION"), []byte("17"), 0o644)
+	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(bg)
 	cancel()
-	_, err := Boot{Attempts: 3, Interval: time.Millisecond, Connect: fakeConnect(&fakePool{})}.Start(
+	_, err = Boot{Attempts: 3, Interval: time.Millisecond, Connect: fakeConnect(&fakePool{})}.Start(
 		ctx,
 		payload,
 		root,
@@ -457,10 +461,11 @@ func TestAFreePortThatCannotBeAskedForFailsTheBootAtEachAsk(t *testing.T) {
 
 func TestAPayloadWithNoPostgresFailsTheBootNamingIt(t *testing.T) {
 	_, payload := payloadOf(t, "1")
-	if err := os.Remove(filepath.Join(payload.PGBin, "postgres")); err != nil {
+	err := os.Remove(filepath.Join(payload.PGBin, "postgres"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, err := fastBoot(&fakePool{}).Start(bg, payload, t.TempDir(), func(string) {})
+	_, err = fastBoot(&fakePool{}).Start(bg, payload, t.TempDir(), func(string) {})
 	if err == nil || !strings.Contains(err.Error(), "babychaos: start postgres") {
 		t.Fatalf("err = %v", err)
 	}
@@ -483,13 +488,13 @@ func TestAddTreeOverAMissingDirectoryReportsNothing(t *testing.T) {
 // pgStub answers a Postgres client's startup and its simple queries, no more.
 func pgStub(t *testing.T) string {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
 	frame := func(kind byte, body ...byte) []byte {
-		out := []byte{kind, 0, 0, 0, 0}
+		out := append(make([]byte, 0, 5+len(body)), kind, 0, 0, 0, 0)
 		binary.BigEndian.PutUint32(out[1:], uint32(len(body)+4))
 
 		return append(out, body...)
@@ -606,3 +611,21 @@ var errNoPorts = errors.New("no ports")
 var errNoInotify = errors.New("no inotify")
 
 var errAdminRefused = errors.New("admin refused")
+
+func TestInitClusterNamesAPublishThatCannotRename(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	dataDir := filepath.Join(dir, "pgdata")
+	err := os.MkdirAll(dataDir, 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = os.WriteFile(filepath.Join(dataDir, "occupied"), []byte("x"), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = InitCluster(bg, fakeInitdb(t, dir, "true"), dataDir)
+	if err == nil || !strings.Contains(err.Error(), "publish data dir") {
+		t.Fatalf("err = %v", err)
+	}
+}

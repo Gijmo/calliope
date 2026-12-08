@@ -22,7 +22,7 @@ func sha(v any) string {
 }
 
 func predsOf(qs []quadCall) [][]string {
-	out := [][]string{}
+	out := make([][]string, 0, len(qs))
 	for _, q := range qs {
 		out = append(out, q.preds)
 	}
@@ -452,7 +452,7 @@ func TestTheBatchCostsTheSameWhateverN(t *testing.T) {
 		rig := newRig(t)
 		store := &counting{FixtureStore: blobs.NewFixtureStore()}
 		rig.facet.Blobs = store
-		ids := []string{}
+		ids := make([]string, 0, count)
 		for i := range count {
 			c := rig.note("n" + string(rune('a'+i)))
 			rig.write(c, []Op{add("one-"+string(rune('a'+i)), "a0"), add("two-"+string(rune('a'+i)), "a1")})
@@ -547,9 +547,10 @@ func TestTheBatchShapesASlotWithoutContentPositionOrWellFormedFacts(t *testing.T
 	rig.dial.reset()
 	out, err := ReadContainers(bg, rig.facet, []string{client}, BatchOpts{Texts: true})
 	noErr(t, err)
-	want := []Block{}
-	pairs := []string{}
-	for _, slot := range sorted([]string{bare, weird}) {
+	slots := sorted([]string{bare, weird})
+	want := make([]Block, 0, len(slots))
+	pairs := make([]string, 0, len(slots))
+	for _, slot := range slots {
 		want = append(want, Block{Slot: slot, Position: fallback + slot, Dangling: true})
 		pairs = append(pairs, slot+":")
 	}
@@ -693,7 +694,7 @@ func TestHistoryAddsTheOriginsTransactionsAskingForExactlyTheWellFormedOrigins(t
 	placedHistory.dial.reset()
 	hist, err := ContainerHistory(bg, placedHistory.facet, placedHistory.b)
 	noErr(t, err)
-	txs := []int64{}
+	txs := make([]int64, 0, len(hist))
 	for _, e := range hist {
 		txs = append(txs, e.Tx)
 	}
@@ -777,4 +778,16 @@ func TestContainerRevisionEscapesLikeJSONStringify(t *testing.T) {
 	got := ContainerRevision(nil, new("<a> &     \"q\""))
 	sum := sha256.Sum256([]byte("[[],\"<a> &     \\\"q\\\"\"]"))
 	eq(t, got, hex.EncodeToString(sum[:]), "revision")
+}
+
+func TestMarshalWireNamesTheShapeItCouldNotEncode(t *testing.T) {
+	t.Parallel()
+	_, err := marshalWire(make(chan int))
+	if err == nil || !strings.Contains(err.Error(), "marshal chan int") {
+		t.Fatalf("err = %v", err)
+	}
+	out, err := marshalWire(map[string]int{"a": 1})
+	if err != nil || string(out) != `{"a":1}` {
+		t.Fatalf("out = %s, err = %v", out, err)
+	}
 }

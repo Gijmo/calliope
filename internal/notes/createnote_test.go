@@ -11,7 +11,7 @@ import (
 )
 
 func opNames(ops []chaosdial.Op) []string {
-	out := []string{}
+	out := make([]string, 0, len(ops))
 	for _, o := range ops {
 		out = append(out, o.Name())
 	}
@@ -20,7 +20,7 @@ func opNames(ops []chaosdial.Op) []string {
 }
 
 func predicates(edges []chaosdial.NodeEdge) []string {
-	out := []string{}
+	out := make([]string, 0, len(edges))
 	for _, e := range edges {
 		out = append(out, e.Predicate)
 	}
@@ -147,14 +147,15 @@ func TestCreateNoteRefusesTheMintAndTheHeal(t *testing.T) {
 		"admitted, two minted":  {Admitted: true, Minted: []string{hex64("a"), hex64("b")}},
 	} {
 		data.fn = func([]chaosdial.Op) (chaosdial.AdmitResult, bool) { return res, true }
-		_, err := CreateNote(bg, data, scope, CreateNoteInput{Title: "E", Parent: &parent}, nil, nil)
+		_, err = CreateNote(bg, data, scope, CreateNoteInput{Title: "E", Parent: &parent}, nil, nil)
 		if miss := asCreateMiss(t, err); miss.Code != admitRefused || miss.Detail != "the gate refused the mint" {
 			t.Errorf("%s: %+v", name, miss)
 		}
 	}
 
 	data.fn = func([]chaosdial.Op) (chaosdial.AdmitResult, bool) { return chaosdial.AdmitResult{}, false }
-	if _, err := data.Admit(bg, []chaosdial.Op{chaosdial.OpCreate(testNote, "H")}, scope, nil); err != nil {
+	_, err = data.Admit(bg, []chaosdial.Op{chaosdial.OpCreate(testNote, "H")}, scope, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	data.fn = refuse
@@ -257,6 +258,7 @@ func TestCreateNoteMintFailureIsReturned(t *testing.T) {
 
 func typesOf(t *testing.T, d chaosdial.Dial, id string) []string {
 	t.Helper()
+
 	return valuesOf(t, d, id, hastype)
 }
 

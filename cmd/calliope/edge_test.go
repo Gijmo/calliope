@@ -98,7 +98,7 @@ func awaitReady(t *testing.T, port string, done <-chan int) {
 		case <-deadline:
 			t.Fatal("the star never became ready")
 		case <-time.After(50 * time.Millisecond):
-			resp, err := http.Get("http://127.0.0.1:" + port + "/ready")
+			resp, err := httpGet(t, "http://127.0.0.1:"+port+"/ready")
 			if err != nil {
 				continue
 			}
@@ -116,15 +116,15 @@ type memoryProducer struct{ closed bool }
 func (*memoryProducer) Produce(context.Context, ...*kgo.Record) error { return nil }
 func (p *memoryProducer) Close()                                      { p.closed = true }
 
-func stubBoot(t *testing.T, db pgdb.DB) {
+func stubBoot(t *testing.T, database pgdb.DB) {
 	t.Helper()
 	prevConnect, prevProducer, prevTelemetry := connect, newProducer, startTelemetry
 	connect = func(context.Context, string, dbauth.SVIDSource) (pgdb.DB, func(), error) {
-		if db == nil {
+		if database == nil {
 			return nil, nil, errNoDatabase
 		}
 
-		return db, func() {}, nil
+		return database, func() {}, nil
 	}
 	newProducer = func(string, string) (producer, error) { return &memoryProducer{}, nil }
 	startTelemetry = func(context.Context, telemetry.Config, time.Duration) telemetry.Shutdown {
@@ -253,7 +253,7 @@ func TestRefusalWriterAnswersTheStatusItsCodeCarries(t *testing.T) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}))
 	rec := httptest.NewRecorder()
-	bare.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/x", nil))
+	bare.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/x", nil))
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a refusal with no body = %d, want 422", rec.Code)
 	}
@@ -266,7 +266,7 @@ func TestRefusalWriterAnswersTheStatusItsCodeCarries(t *testing.T) {
 		_, _ = io.WriteString(w, `{"text":"t","structuredContent":{"code":"not_found"},"isError":true}`)
 	}))
 	rec = httptest.NewRecorder()
-	coded.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/x", nil))
+	coded.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/x", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("a not_found refusal = %d, want 404", rec.Code)
 	}
@@ -279,7 +279,7 @@ func TestUnvariedDropsTheVaryHeader(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	if rec.Header().Get("Vary") != "" {
 		t.Error("Vary survived WriteHeader")
 	}
@@ -288,7 +288,7 @@ func TestUnvariedDropsTheVaryHeader(t *testing.T) {
 		_, _ = io.WriteString(w, "x")
 	}))
 	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	if rec.Header().Get("Vary") != "" {
 		t.Error("Vary survived Write")
 	}
@@ -298,14 +298,14 @@ func TestNonObjectBodyCheckPassesWhatItDoesNotJudge(t *testing.T) {
 	t.Parallel()
 	reached := 0
 	handler := refuseNonObjectBody(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached++ }))
-	nobody := httptest.NewRequest(http.MethodPost, "/v1/x", nil)
+	nobody := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/x", nil)
 	nobody.Body = nil
 	handler.ServeHTTP(httptest.NewRecorder(), nobody)
-	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/x", nil))
-	big := httptest.NewRequest(http.MethodPost, "/v1/x", bytes.NewReader(make([]byte, maxBody+10)))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/x", nil))
+	big := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/x", bytes.NewReader(make([]byte, maxBody+10)))
 	handler.ServeHTTP(httptest.NewRecorder(), big)
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/x", strings.NewReader(`[1]`)))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/x", strings.NewReader(`[1]`)))
 	if reached != 3 || rec.Code != http.StatusBadRequest {
 		t.Errorf("reached %d, array body = %d", reached, rec.Code)
 	}
@@ -319,7 +319,12 @@ func TestGateRefusesAnAssertionWhoseBodyCannotBeRead(t *testing.T) {
 	}
 	gate := actGate{jti: jti, trustDomain: "notusmi.com"}
 	handler := gate.wrap(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the verb ran") }))
-	req := httptest.NewRequest(http.MethodPost, "/v1/create_note", bytes.NewReader(make([]byte, maxBody+10)))
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		"/v1/create_note",
+		bytes.NewReader(make([]byte, maxBody+10)),
+	)
 	for k, v := range map[string]string{
 		"X-Kairos-Assertion-Act": "calliope_create_note", "X-Kairos-Assertion-Jti": "j",
 		"X-Kairos-Assertion-Args-Sha256": "d", "X-Kairos-Assertion-Azp": "spiffe://notusmi.com/human/rob",
@@ -354,3 +359,23 @@ var errLate = errors.New("late")
 var errDown = errors.New("down")
 
 var errNoBroker = errors.New("no broker")
+
+func TestOpenPoolNamesAnUnparsableDSNAndOpensAReachableDatabase(t *testing.T) {
+	t.Parallel()
+	_, _, err := openPool(t.Context(), "postgres://[bad", nil)
+	if err == nil || !strings.Contains(err.Error(), "pgdb.Open") {
+		t.Fatalf("err = %v", err)
+	}
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		return
+	}
+	db, closeDB, err := openPool(t.Context(), url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB()
+	if db == nil {
+		t.Fatal("a reachable database answered no pool")
+	}
+}

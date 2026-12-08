@@ -76,7 +76,7 @@ func (s *PgTagStore) ByNode(ctx context.Context, nodeID string) ([]TagRow, error
 	out := []TagRow{}
 	for rows.Next() {
 		var tag, source string
-		err := rows.Scan(&tag, &source)
+		err = rows.Scan(&tag, &source)
 		if err != nil {
 			return nil, fmt.Errorf("notes: tags by node: %w", err)
 		}
@@ -129,7 +129,8 @@ func (s *PgTagStore) Distinct(ctx context.Context, exclude IDSet) ([]TagCount, e
 	out := []TagCount{}
 	for rows.Next() {
 		var tag, count string
-		if err := rows.Scan(&tag, &count); err != nil {
+		err = rows.Scan(&tag, &count)
+		if err != nil {
 			return nil, fmt.Errorf("notes: distinct tags: %w", err)
 		}
 		n, err := strconv.Atoi(count)
@@ -156,7 +157,7 @@ func (s *PgTagStore) Carriers(ctx context.Context, tag string) ([]string, error)
 	out := []string{}
 	for rows.Next() {
 		var id string
-		err := rows.Scan(&id)
+		err = rows.Scan(&id)
 		if err != nil {
 			return nil, fmt.Errorf("notes: tag carriers: %w", err)
 		}
@@ -185,7 +186,7 @@ func NewFixtureTagStore() *FixtureTagStore {
 func (s *FixtureTagStore) ByNode(_ context.Context, nodeID string) ([]TagRow, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := []TagRow{}
+	out := make([]TagRow, 0, len(s.rows[nodeID]))
 	for tag, source := range s.rows[nodeID] {
 		out = append(out, TagRow{Tag: tag, Source: source})
 	}

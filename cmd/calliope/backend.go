@@ -59,10 +59,15 @@ func fixtureBackend(getenv func(string) string) *backend {
 }
 
 // connect opens the database; a test replaces it.
-var connect = func(ctx context.Context, dsn string, src dbauth.SVIDSource) (pgdb.DB, func(), error) {
-	pool, err := pgdb.Open(ctx, dsn, src)
+var connect = openPool
 
-	return pool, pool.Close, err
+func openPool(ctx context.Context, dsn string, src dbauth.SVIDSource) (pgdb.DB, func(), error) {
+	pool, err := pgdb.Open(ctx, dsn, src)
+	if err != nil {
+		return pool, pool.Close, fmt.Errorf("pgdb.Open: %w", err)
+	}
+
+	return pool, pool.Close, nil
 }
 
 func pgBackend(ctx context.Context, cfg Config, src dbauth.SVIDSource) (*backend, error) {
@@ -75,18 +80,18 @@ func pgBackend(ctx context.Context, cfg Config, src dbauth.SVIDSource) (*backend
 }
 
 // pgFacets is the facet stores over one database.
-func pgFacets(db pgdb.DB, closer func(), cfg Config) *backend {
-	revisions := notes.NewPgRevisionStore(db, time.Now)
+func pgFacets(database pgdb.DB, closer func(), cfg Config) *backend {
+	revisions := notes.NewPgRevisionStore(database, time.Now)
 	dial := chaosdial.Attributing(chaosdial.NewLive(chaosdial.Options{Lookup: lookupOf(cfg.Getenv)}), revisions)
-	prose := blobs.NewStore(db)
-	tags := notes.NewPgTagStore(db)
+	prose := blobs.NewStore(database)
+	tags := notes.NewPgTagStore(database)
 
 	return &backend{
 		revisions: revisions,
 		chaos:     &chaosdial.Facet{Dial: dial, Scope: chaosdial.NotesScope(lookupOf(cfg.Getenv))},
 		tags:      tags,
 		containers: &tree.Facet{
-			Blobs: prose, Dial: dial, GC: blobs.NewGc(db),
+			Blobs: prose, Dial: dial, GC: blobs.NewGc(database),
 			Scope: func(tenant string) string { return chaosdial.TenantScope(tenant, lookupOf(cfg.Getenv)) },
 		},
 		schemas: []func(context.Context) error{prose.EnsureSchema, revisions.EnsureSchema, tags.EnsureSchema},

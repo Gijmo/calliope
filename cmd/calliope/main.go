@@ -110,7 +110,7 @@ var (
 	newProducer    = func(bootstrap, clientID string) (producer, error) {
 		p, err := bus.NewKafkaProducer(bootstrap, clientID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("bus.NewKafkaProducer: %w", err)
 		}
 
 		return p, nil
@@ -165,12 +165,14 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 		identity := mtls.NewSource(context.Background())
 		defer identity.Close()
 		var err error
-		if be, err = pgBackend(ctx, cfg, identity); err != nil {
+		be, err = pgBackend(ctx, cfg, identity)
+		if err != nil {
 			return err
 		}
 	}
 	defer be.closer()
-	if err := be.ensureSchemas(ctx); err != nil {
+	err := be.ensureSchemas(ctx)
+	if err != nil {
 		return err
 	}
 
@@ -222,7 +224,7 @@ func busDeps(cfg Config, be *backend) (verbs.Deps, func(), error) {
 		return producer, nil
 	})
 	if err != nil {
-		return deps, closeAll, err
+		return deps, closeAll, fmt.Errorf("bus.MakeConsciousnessPublisher: %w", err)
 	}
 	if publisher != nil {
 		deps.Consciousness = publisher

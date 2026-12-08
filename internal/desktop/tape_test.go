@@ -74,13 +74,15 @@ func TestTheSidecarTapeMeetsItsSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	err = json.Unmarshal(raw, &doc)
+	if err != nil {
 		t.Fatal(err)
 	}
 	delete(doc, "$id")
 	rewritten, _ := json.Marshal(doc)
 	var schema jsonschema.Schema
-	if err := json.Unmarshal(rewritten, &schema); err != nil {
+	err = json.Unmarshal(rewritten, &schema)
+	if err != nil {
 		t.Fatal(err)
 	}
 	resolved, err := schema.Resolve(nil)
@@ -196,7 +198,7 @@ func send(t *testing.T, srv *httptest.Server, want tapeRequest) observed {
 		body = strings.NewReader(string(*want.Body))
 		contentType = "application/json"
 	}
-	req, err := http.NewRequest(want.Method, target, body)
+	req, err := http.NewRequestWithContext(t.Context(), want.Method, target, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,42 +262,42 @@ func diffResponse(want tapeResponse, got observed) []string {
 // diffValue is deep equality, in both directions, where a string equal to a
 // placeholder is a typed match. Object key order is not significant.
 func diffValue(want, got any, path string) []string {
-	switch w := want.(type) {
+	switch writer := want.(type) {
 	case map[string]any:
-		g, ok := got.(map[string]any)
+		graph, ok := got.(map[string]any)
 		if !ok {
 			return []string{fmt.Sprintf("%s: recorded an object, actual %v", path, got)}
 		}
 		var out []string
-		for key, wv := range w {
-			gv, present := g[key]
+		for key, wantValue := range writer {
+			gotValue, present := graph[key]
 			if !present {
-				out = append(out, fmt.Sprintf("%s.%s: recorded %v, absent", path, key, wv))
+				out = append(out, fmt.Sprintf("%s.%s: recorded %v, absent", path, key, wantValue))
 
 				continue
 			}
-			out = append(out, diffValue(wv, gv, path+"."+key)...)
+			out = append(out, diffValue(wantValue, gotValue, path+"."+key)...)
 		}
-		for k, gv := range g {
-			if _, recorded := w[k]; !recorded {
-				out = append(out, fmt.Sprintf("%s.%s: not recorded, actual %v", path, k, gv))
+		for k, gotValue := range graph {
+			if _, recorded := writer[k]; !recorded {
+				out = append(out, fmt.Sprintf("%s.%s: not recorded, actual %v", path, k, gotValue))
 			}
 		}
 
 		return out
 	case []any:
-		g, ok := got.([]any)
-		if !ok || len(g) != len(w) {
+		graph, ok := got.([]any)
+		if !ok || len(graph) != len(writer) {
 			return []string{fmt.Sprintf("%s: recorded %v, actual %v", path, want, got)}
 		}
 		var out []string
-		for i := range w {
-			out = append(out, diffValue(w[i], g[i], fmt.Sprintf("%s[%d]", path, i))...)
+		for i := range writer {
+			out = append(out, diffValue(writer[i], graph[i], fmt.Sprintf("%s[%d]", path, i))...)
 		}
 
 		return out
 	case string:
-		if placeholderMatches(w, got) {
+		if placeholderMatches(writer, got) {
 			return nil
 		}
 	}

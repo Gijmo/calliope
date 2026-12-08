@@ -16,8 +16,8 @@ func eqCalls(t *testing.T, got, want []call) {
 
 func TestGcMaxIDReadsMaxAsTextAndNullIsNoID(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{answers: []answer{{rows: [][]any{{"42"}}}, {rows: [][]any{{nil}}}}}
-	g := NewGc(db)
+	database := &fakeDB{answers: []answer{{rows: [][]any{{"42"}}}, {rows: [][]any{{nil}}}}}
+	g := NewGc(database)
 	id, found, err := g.MaxID(bg)
 	if err != nil || !found || id != "42" {
 		t.Fatalf("MaxID = %q, %v, %v", id, found, err)
@@ -26,8 +26,8 @@ func TestGcMaxIDReadsMaxAsTextAndNullIsNoID(t *testing.T) {
 	if err != nil || found {
 		t.Fatalf("MaxID of an empty store = %v, %v; want false, nil", found, err)
 	}
-	if db.calls[0].sql != "SELECT max(id)::text AS max FROM blobs" || db.calls[0].args != nil {
-		t.Fatalf("calls[0] = %+v", db.calls[0])
+	if database.calls[0].sql != "SELECT max(id)::text AS max FROM blobs" || database.calls[0].args != nil {
+		t.Fatalf("calls[0] = %+v", database.calls[0])
 	}
 }
 

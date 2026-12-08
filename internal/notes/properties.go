@@ -262,7 +262,7 @@ func retractTags(
 ) ([]string, error) {
 	standing, err := store.ByNode(ctx, nodeID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("notes.TagStore.ByNode: %w", err)
 	}
 	explicit := map[string]struct{}{}
 	for _, r := range standing {
@@ -286,7 +286,7 @@ func retractTags(
 	}
 	res, err := dial.Admit(ctx, ops, scope, nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	if !res.Admitted {
 		return nil, &chaosdial.Error{
@@ -298,7 +298,7 @@ func retractTags(
 	for _, t := range gone {
 		err := store.Remove(ctx, nodeID, t)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("notes.TagStore.Remove: %w", err)
 		}
 	}
 
@@ -320,11 +320,11 @@ func SetProperties(
 	nodeID := input.ContainerID
 	current, err := dial.Edges(ctx, nodeID)
 	if err != nil {
-		return SetPropertiesResult{}, err
+		return SetPropertiesResult{}, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
 	refs, err := dial.ResolveNodeRefs(ctx, []string{nodeID})
 	if err != nil {
-		return SetPropertiesResult{}, err
+		return SetPropertiesResult{}, fmt.Errorf("chaosdial.Dial.ResolveNodeRefs: %w", err)
 	}
 	row, found := refs[nodeID]
 	for _, r := range refs {
@@ -356,7 +356,7 @@ func SetProperties(
 	if len(targets) > 0 && !input.Retract {
 		known, err := dial.ResolveNodes(ctx, targets)
 		if err != nil {
-			return SetPropertiesResult{}, err
+			return SetPropertiesResult{}, fmt.Errorf("chaosdial.Dial.ResolveNodes: %w", err)
 		}
 		for _, t := range targets {
 			if _, ok := known[t]; !ok {
@@ -366,11 +366,11 @@ func SetProperties(
 	}
 
 	ops, added, removed := edgeOps(nodeID, current, desiredOf(input), input.Retract)
-	var tx *int64
+	var txn *int64
 	if len(ops) > 0 {
 		res, err := dial.Admit(ctx, ops, scope, nil)
 		if err != nil {
-			return SetPropertiesResult{}, err
+			return SetPropertiesResult{}, fmt.Errorf("%w", err)
 		}
 		if !res.Admitted {
 			return SetPropertiesResult{}, &SetPropertiesError{
@@ -379,7 +379,7 @@ func SetProperties(
 				Violations: res.Violations,
 			}
 		}
-		tx = res.Tx
+		txn = res.Tx
 	}
 
 	normalized := []string{}
@@ -397,7 +397,8 @@ func SetProperties(
 	tagsAdded, tagsRemoved := []string{}, []string{}
 	if isNoteType && tags != nil && len(normalized) > 0 {
 		if input.Retract {
-			if tagsRemoved, err = retractTags(ctx, dial, scope, tags, nodeID, normalized); err != nil {
+			tagsRemoved, err = retractTags(ctx, dial, scope, tags, nodeID, normalized)
+			if err != nil {
 				return SetPropertiesResult{}, err
 			}
 		} else {
@@ -417,7 +418,7 @@ func SetProperties(
 		TagsAdded:   tagsAdded,
 		TagsRemoved: tagsRemoved,
 		TagsSkipped: slices.Compact(skipped),
-		Tx:          tx,
+		Tx:          txn,
 	}, nil
 }
 

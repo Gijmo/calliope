@@ -105,14 +105,18 @@ func resolveParent(
 			return "", &CreateNoteError{Code: admitRefused, Detail: ce.Msg, Violations: ce.Violations}, nil
 		}
 
-		return root, nil, err
+		if err != nil {
+			return root, nil, fmt.Errorf("chaosdial.EnsureNotesRoot: %w", err)
+		}
+
+		return root, nil, nil
 	}
 	if !chaosdial.IsNodeToken(*parent) {
 		return "", &CreateNoteError{Code: badArgs, Detail: "parent must be a 64-hex node token"}, nil
 	}
 	known, err := dial.ResolveNodes(ctx, []string{*parent})
 	if err != nil {
-		return "", nil, err
+		return "", nil, fmt.Errorf("chaosdial.Dial.ResolveNodes: %w", err)
 	}
 	if _, ok := known[*parent]; !ok {
 		return "", &CreateNoteError{Code: badArgs, Detail: fmt.Sprintf(
@@ -158,7 +162,7 @@ func CreateNote(
 
 	standing, err := dial.FindByName(ctx, NoteKind, title)
 	if err != nil {
-		return CreateNoteResult{}, err
+		return CreateNoteResult{}, fmt.Errorf("chaosdial.Dial.FindByName: %w", err)
 	}
 	if len(standing) > 0 {
 		return reuseNote(ctx, dial, scope, title, hasType, input, standing, tags)
@@ -181,18 +185,20 @@ func CreateNote(
 	if blobs != nil {
 		blobID, err := blobs.Mint(ctx, "")
 		if err != nil {
-			return CreateNoteResult{}, err
+			return CreateNoteResult{}, fmt.Errorf("notes.Minter.Mint: %w", err)
 		}
 		block = tree.BirthOps(title, bornBlockLabel, BornBlockPosition, tree.ContentFact(blobID))
 		wantMinted = 2
 	}
-	ops := []chaosdial.Op{chaosdial.OpCreate(NoteKind, title)}
-	ops = append(ops, edgeBatch(title, title, hasType, parent)...)
-	ops = append(ops, attrOps...)
-	ops = append(ops, block...)
+	ops := slices.Concat(
+		[]chaosdial.Op{chaosdial.OpCreate(NoteKind, title)},
+		edgeBatch(title, title, hasType, parent),
+		attrOps,
+		block,
+	)
 	mint, err := dial.Admit(ctx, ops, scope, nil)
 	if err != nil {
-		return CreateNoteResult{}, err
+		return CreateNoteResult{}, fmt.Errorf("%w", err)
 	}
 	if !mint.Admitted || len(mint.Minted) != wantMinted {
 		return CreateNoteResult{}, &CreateNoteError{
@@ -238,7 +244,7 @@ func reuseNote(
 	node := sorted[idx]
 	existing, err := dial.Edges(ctx, node)
 	if err != nil {
-		return CreateNoteResult{}, err
+		return CreateNoteResult{}, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
 	if !slices.ContainsFunc(existing, func(e chaosdial.NodeEdge) bool { return e.Predicate == hasname }) {
 		parent, miss, err := resolveParent(ctx, dial, scope, input.Parent)
@@ -250,7 +256,7 @@ func reuseNote(
 		}
 		healed, err := dial.Admit(ctx, edgeBatch(node, title, hasType, parent), scope, nil)
 		if err != nil {
-			return CreateNoteResult{}, err
+			return CreateNoteResult{}, fmt.Errorf("%w", err)
 		}
 		if !healed.Admitted {
 			return CreateNoteResult{}, &CreateNoteError{
@@ -289,7 +295,7 @@ func ReconcileNoteTags(
 ) (TagReconcile, error) {
 	standing, err := store.ByNode(ctx, nodeID)
 	if err != nil {
-		return TagReconcile{}, err
+		return TagReconcile{}, fmt.Errorf("notes.TagStore.ByNode: %w", err)
 	}
 	delta := ComputeTagDelta(standing, next)
 	if len(delta.ToAdd) == 0 && len(delta.ToRemove) == 0 {
@@ -304,7 +310,7 @@ func ReconcileNoteTags(
 	}
 	res, err := dial.Admit(ctx, ops, scope, nil)
 	if err != nil {
-		return TagReconcile{}, err
+		return TagReconcile{}, fmt.Errorf("%w", err)
 	}
 	if !res.Admitted {
 		return TagReconcile{}, &chaosdial.Error{
@@ -317,14 +323,14 @@ func ReconcileNoteTags(
 	for _, r := range delta.ToAdd {
 		err := store.Upsert(ctx, nodeID, r.Tag, r.Source)
 		if err != nil {
-			return TagReconcile{}, err
+			return TagReconcile{}, fmt.Errorf("notes.TagStore.Upsert: %w", err)
 		}
 		added = append(added, r.Tag)
 	}
 	for _, tag := range delta.ToRemove {
 		err := store.Remove(ctx, nodeID, tag)
 		if err != nil {
-			return TagReconcile{}, err
+			return TagReconcile{}, fmt.Errorf("notes.TagStore.Remove: %w", err)
 		}
 	}
 
@@ -346,7 +352,7 @@ func MaybeReconcileInlineTags(
 ) (*TagReconcile, error) {
 	edges, err := dial.Edges(ctx, nodeID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
 	if !slices.ContainsFunc(edges, func(e chaosdial.NodeEdge) bool {
 		return e.Predicate == hastype &&
@@ -359,7 +365,7 @@ func MaybeReconcileInlineTags(
 	}
 	sections, err := bodies.ReadBody(ctx, nodeID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	texts := make([]string, 0, len(sections))
 	for _, s := range sections {
@@ -406,7 +412,7 @@ func ListByTag(
 	norm := NormalizeTag(tag)
 	ids, err := dial.FindByValue(ctx, scope, HasTag, norm)
 	if err != nil {
-		return TaggedNotes{}, err
+		return TaggedNotes{}, fmt.Errorf("chaosdial.Dial.FindByValue: %w", err)
 	}
 	hidden := IDSet{}
 	if !includeSuppressed {
@@ -428,5 +434,9 @@ type TagList struct {
 func ListTags(ctx context.Context, store TagStore, hidden IDSet) (TagList, error) {
 	tags, err := store.Distinct(ctx, hidden)
 
-	return TagList{Tags: tags}, err
+	if err != nil {
+		return TagList{Tags: tags}, fmt.Errorf("notes.TagStore.Distinct: %w", err)
+	}
+
+	return TagList{Tags: tags}, nil
 }

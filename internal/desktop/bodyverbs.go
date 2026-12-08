@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -57,7 +58,7 @@ type CompoundReference struct {
 func ReadBody(ctx context.Context, client tree.NoteBodies, nodeID string) (SectionsResult, error) {
 	sections, err := client.ReadBody(ctx, nodeID)
 	if err != nil {
-		return SectionsResult{}, err
+		return SectionsResult{}, fmt.Errorf("%w", err)
 	}
 
 	return SectionsResult{Sections: sections}, nil
@@ -73,7 +74,7 @@ func WriteBody(
 ) (WriteBodyResult, error) {
 	err := client.SaveBody(ctx, nodeID, sections)
 	if err != nil {
-		return WriteBodyResult{}, err
+		return WriteBodyResult{}, fmt.Errorf("%w", err)
 	}
 
 	return WriteBodyResult{OK: true, Count: len(sections)}, nil
@@ -142,7 +143,12 @@ func ApplySectionOps(ctx context.Context, client BodyClient, nodeID string, ops 
 		return ApplyResult{}, err
 	}
 
-	return client.ApplySectionOps(ctx, nodeID, decoded)
+	res, err := client.ApplySectionOps(ctx, nodeID, decoded)
+	if err != nil {
+		return res, fmt.Errorf("%w", err)
+	}
+
+	return res, nil
 }
 
 // ReadBodyRevisions is read_body_revisions: the body's stored write-events,
@@ -154,7 +160,7 @@ func ReadBodyRevisions(ctx context.Context, client BodyClient, nodeID string, li
 	}
 	revisions, err := client.ReadRevisions(ctx, nodeID, n)
 	if err != nil {
-		return RevisionsResult{}, err
+		return RevisionsResult{}, fmt.Errorf("desktop.BodyClient.ReadRevisions: %w", err)
 	}
 
 	return RevisionsResult{Revisions: revisions}, nil
@@ -164,7 +170,7 @@ func ReadBodyRevisions(ctx context.Context, client BodyClient, nodeID string, li
 func ReadBodyAt(ctx context.Context, client BodyClient, nodeID, revision string) (RevisionBodyResult, error) {
 	sections, err := client.ReadRevisionAt(ctx, nodeID, revision)
 	if err != nil {
-		return RevisionBodyResult{}, err
+		return RevisionBodyResult{}, fmt.Errorf("desktop.BodyClient.ReadRevisionAt: %w", err)
 	}
 
 	return RevisionBodyResult{Revision: revision, Sections: sections}, nil

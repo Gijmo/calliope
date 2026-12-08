@@ -8,6 +8,7 @@ package tree
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -70,14 +71,12 @@ func (f Fourth) target() chaosdial.Target {
 // metadata, built by SlotFactOps against the same slotLabel). slotLabel is the
 // batch-local mint reference, which the caller keeps unique within a batch.
 func BirthOps(container, slotLabel, position string, fourth Fourth, factOps ...chaosdial.Op) []chaosdial.Op {
-	ops := []chaosdial.Op{
+	return slices.Concat([]chaosdial.Op{
 		chaosdial.OpCreate(BlockKind, slotLabel),
 		chaosdial.OpAdd(container, PredMember, chaosdial.Node(slotLabel)),
 		chaosdial.OpAdd(slotLabel, PredPosition, chaosdial.Literal(position)),
 		chaosdial.OpAdd(slotLabel, fourth.Predicate, fourth.target()),
-	}
-
-	return append(ops, factOps...)
+	}, factOps)
 }
 
 // HeldIn is the graphs a retraction pins to; "" is the batch's own scope.
@@ -122,11 +121,11 @@ func HeldGraphs(
 	}
 	own, err := placed.PlacedEdges(ctx, slot)
 	if err != nil {
-		return SlotHeld{}, err
+		return SlotHeld{}, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 	}
 	box, err := placed.PlacedEdges(ctx, container)
 	if err != nil {
-		return SlotHeld{}, err
+		return SlotHeld{}, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 	}
 
 	return SlotHeld{
@@ -144,7 +143,7 @@ func ContentHeldGraphs(ctx context.Context, dial chaosdial.Dial, slot, blobID st
 	}
 	own, err := placed.PlacedEdges(ctx, slot)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 	}
 
 	return graphsHolding(own, PredContent, chaosdial.DomainBlob, blobID), nil
@@ -154,7 +153,7 @@ func ContentHeldGraphs(ctx context.Context, dial chaosdial.Dial, slot, blobID st
 // it. The origin of a placement is untouched, and tombstoning the node itself
 // is the writer's concern: the facts are what structure reads consult.
 func RemoveOps(slot, container, position string, fourth Fourth, held SlotHeld) []chaosdial.Op {
-	ops := []chaosdial.Op{}
+	ops := make([]chaosdial.Op, 0, len(held.Member)+len(held.Position)+len(held.Fourth))
 	for _, g := range held.Member {
 		ops = append(ops, chaosdial.OpRemove(container, PredMember, chaosdial.Node(slot), g))
 	}
@@ -244,7 +243,7 @@ func sortSlots(slots []Slot) {
 func ReadTree(ctx context.Context, dial chaosdial.Dial, container string, withFacts bool) ([]Slot, error) {
 	memberEdges, err := dial.Edges(ctx, container)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
 	out := []Slot{}
 	for _, nodeEdge := range memberEdges {
@@ -253,7 +252,7 @@ func ReadTree(ctx context.Context, dial chaosdial.Dial, container string, withFa
 		}
 		edges, err := dial.Edges(ctx, nodeEdge.Value)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 		}
 		position, ok := firstOf(edges, PredPosition, chaosdial.DomainScalar)
 		if !ok {

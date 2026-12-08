@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -61,7 +62,16 @@ func (b Block) MarshalJSON() ([]byte, error) {
 		writer.Placements = &b.Placements
 	}
 
-	return json.Marshal(writer)
+	return marshalWire(writer)
+}
+
+func marshalWire(v any) ([]byte, error) {
+	out, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("marshal %T: %w", v, err)
+	}
+
+	return out, nil
 }
 
 // ReadOpts shapes a container read.
@@ -99,7 +109,7 @@ func assemble(ctx context.Context, facet *Facet, slots []Slot, homes map[string]
 	}
 	texts, err := facet.Blobs.GetTexts(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("blobs.ProseStore.GetTexts: %w", err)
 	}
 	blocks := make([]Block, 0, len(slots))
 	for _, slot := range slots {
@@ -181,7 +191,7 @@ func slotOf(slot string, client *cell, values map[string]string, facts map[strin
 func treeAt(ctx context.Context, dial chaosdial.Dial, container string, asOfTx int64, withFacts bool) ([]Slot, error) {
 	memberRows, err := dial.QuadsFrom(ctx, []string{container}, &asOfTx, []string{PredMember}, "")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.QuadsFrom: %w", err)
 	}
 	slots := []string{}
 	for _, r := range memberRows {
@@ -198,7 +208,7 @@ func treeAt(ctx context.Context, dial chaosdial.Dial, container string, asOfTx i
 	}
 	slotRows, err := dial.QuadsFrom(ctx, slots, &asOfTx, preds, "")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.QuadsFrom: %w", err)
 	}
 	hashes := []string{}
 	perSlot := cellsOf(slotRows, func(h string) { hashes = append(hashes, h) })
@@ -208,7 +218,7 @@ func treeAt(ctx context.Context, dial chaosdial.Dial, container string, asOfTx i
 	}
 	values, err := dial.ResolveScalars(ctx, hashes)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.ResolveScalars: %w", err)
 	}
 	if withFacts {
 		factsOf = FactsFromQuads(slotRows, values)
@@ -242,7 +252,8 @@ func ReadContainer(ctx context.Context, facet *Facet, container string, opts Rea
 	}
 	homes := map[string]string{}
 	if opts.AsOfTx == nil {
-		if homes, err = originHomes(ctx, facet, slots); err != nil {
+		homes, err = originHomes(ctx, facet, slots)
+		if err != nil {
 			return ReadResult{}, err
 		}
 	}
@@ -287,11 +298,11 @@ func ContainerHistory(ctx context.Context, facet *Facet, container string) ([]ch
 	dial := facet.Dial
 	own, err := dial.History(ctx, []string{container}, []string{PredMember}, "")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.History: %w", err)
 	}
 	memberRows, err := dial.QuadsFrom(ctx, []string{container}, nil, []string{PredMember}, "")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.QuadsFrom: %w", err)
 	}
 	members := []string{}
 	for _, r := range memberRows {
@@ -304,7 +315,7 @@ func ContainerHistory(ctx context.Context, facet *Facet, container string) ([]ch
 	}
 	refRows, err := dial.QuadsFrom(ctx, members, nil, []string{PredRef}, "")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.QuadsFrom: %w", err)
 	}
 	refHash := chaosdial.ScopeHash(PredRef)
 	origins := []string{}
@@ -318,7 +329,7 @@ func ContainerHistory(ctx context.Context, facet *Facet, container string) ([]ch
 	}
 	theirs, err := dial.History(ctx, origins, []string{}, "")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.History: %w", err)
 	}
 	all := slices.Clone(own)
 	for _, h := range theirs {
@@ -414,7 +425,7 @@ func ReadContainers(
 	dial := facet.Dial
 	memberRows, err := dial.QuadsFrom(ctx, containers, nil, []string{PredMember, PredFrontmatter}, "")
 	if err != nil {
-		return ReadContainersResult{}, err
+		return ReadContainersResult{}, fmt.Errorf("chaosdial.Dial.QuadsFrom: %w", err)
 	}
 	memberHash, fmHash := chaosdial.ScopeHash(PredMember), chaosdial.ScopeHash(PredFrontmatter)
 	slotsOf := map[string][]string{}
@@ -440,8 +451,9 @@ func ReadContainers(
 		if opts.Facts {
 			preds = append(preds, SlotFactPredicates...)
 		}
-		if slotRows, err = dial.QuadsFrom(ctx, allSlots, nil, preds, ""); err != nil {
-			return ReadContainersResult{}, err
+		slotRows, err = dial.QuadsFrom(ctx, allSlots, nil, preds, "")
+		if err != nil {
+			return ReadContainersResult{}, fmt.Errorf("chaosdial.Dial.QuadsFrom: %w", err)
 		}
 	}
 	perSlot := cellsOf(slotRows, func(h string) { scalars = appendNew(scalars, h) })
@@ -452,7 +464,7 @@ func ReadContainers(
 	}
 	values, err := dial.ResolveScalars(ctx, scalars)
 	if err != nil {
-		return ReadContainersResult{}, err
+		return ReadContainersResult{}, fmt.Errorf("chaosdial.Dial.ResolveScalars: %w", err)
 	}
 	var factsOf map[string][]BlockFact
 	if opts.Facts {
@@ -522,8 +534,9 @@ func ReadContainers(
 	}
 	texts := map[string]string{}
 	if len(ids) > 0 {
-		if texts, err = facet.Blobs.GetTexts(ctx, ids); err != nil {
-			return ReadContainersResult{}, err
+		texts, err = facet.Blobs.GetTexts(ctx, ids)
+		if err != nil {
+			return ReadContainersResult{}, fmt.Errorf("blobs.ProseStore.GetTexts: %w", err)
 		}
 	}
 	for _, shaped := range all {

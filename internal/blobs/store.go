@@ -156,7 +156,7 @@ func (s *Store) GetTexts(ctx context.Context, ids []string) (map[string]string, 
 	for rows.Next() {
 		var ident int64
 		var text string
-		err := rows.Scan(&ident, &text)
+		err = rows.Scan(&ident, &text)
 		if err != nil {
 			return nil, fmt.Errorf("blobs: get texts: %w", err)
 		}
@@ -195,7 +195,7 @@ func (s *Store) Search(ctx context.Context, query string, limit int) ([]SearchHi
 	for rows.Next() {
 		var ident int64
 		var rank float64
-		err := rows.Scan(&ident, &rank)
+		err = rows.Scan(&ident, &rank)
 		if err != nil {
 			return nil, fmt.Errorf("blobs: search: %w", err)
 		}

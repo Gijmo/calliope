@@ -98,19 +98,19 @@ var openapiAllowances = []allowance{
 		name: "implied-type",
 		reason: "the zod converter writes type beside a const or an enum; the authored schemas leave the type to the " +
 			"value, which fixes it.",
-		apply: eachOutputSubschema(func(s map[string]any) int {
-			typ, ok := s["type"].(string)
+		apply: eachOutputSubschema(func(text map[string]any) int {
+			typ, ok := text["type"].(string)
 			if !ok {
 				return 0
 			}
-			if c, has := s["const"]; has && jsonType(c) == typ {
-				delete(s, "type")
+			if c, has := text["const"]; has && jsonType(c) == typ {
+				delete(text, "type")
 
 				return 1
 			}
-			if list, has := s["enum"].([]any); has && len(list) > 0 &&
+			if list, has := text["enum"].([]any); has && len(list) > 0 &&
 				!slices.ContainsFunc(list, func(v any) bool { return jsonType(v) != typ }) {
-				delete(s, "type")
+				delete(text, "type")
 
 				return 1
 			}
@@ -145,16 +145,16 @@ var openapiAllowances = []allowance{
 			if !ok {
 				return 0
 			}
-			n := 0
+			count := 0
 			if _, ok := op["x-mcp-repo"]; ok {
 				delete(op, "x-mcp-repo")
-				n++
+				count++
 			}
 			params, _ := op["parameters"].([]any)
 			kept := make([]any, 0, len(params))
 			for _, pool := range params {
 				if m, ok := pool.(map[string]any); ok && m["in"] == "query" && m["name"] == "repo" {
-					n++
+					count++
 
 					continue
 				}
@@ -162,7 +162,7 @@ var openapiAllowances = []allowance{
 			}
 			op["parameters"] = kept
 
-			return n
+			return count
 		},
 	},
 }
@@ -219,22 +219,22 @@ func eachOutputSubschema(rewrite func(map[string]any) int) func(map[string]any) 
 	var walk func(v any) int
 	walk = func(v any) int {
 		count := 0
-		switch s := v.(type) {
+		switch str := v.(type) {
 		case []any:
-			for _, e := range s {
+			for _, e := range str {
 				count += walk(e)
 			}
 		case map[string]any:
-			for _, e := range s {
+			for _, e := range str {
 				count += walk(e)
 			}
-			count += rewrite(s)
+			count += rewrite(str)
 		}
 
 		return count
 	}
 
-	return eachOutputSchema(func(s map[string]any) int { return walk(s) })
+	return eachOutputSchema(func(str map[string]any) int { return walk(str) })
 }
 
 // openapiDiff is every semantic difference between the committed document and

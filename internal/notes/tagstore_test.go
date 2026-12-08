@@ -87,49 +87,49 @@ func TestPgTagStoreSchema(t *testing.T) {
 
 func TestPgTagStoreByNode(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{answers: []answer{{rows: [][]any{{"#a", testExplicit}, {"#b", "weird"}}}}}
-	got, err := NewPgTagStore(db).ByNode(bg, "n1")
+	database := &fakeDB{answers: []answer{{rows: [][]any{{"#a", testExplicit}, {"#b", "weird"}}}}}
+	got, err := NewPgTagStore(database).ByNode(bg, "n1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	same(t, got, []TagRow{{"#a", SourceExplicit}, {"#b", SourceInline}})
-	same(t, db.calls, []call{{"SELECT tag, source FROM note_tags WHERE node_id = $1 ORDER BY tag", []any{"n1"}}})
+	same(t, database.calls, []call{{"SELECT tag, source FROM note_tags WHERE node_id = $1 ORDER BY tag", []any{"n1"}}})
 }
 
 func TestPgTagStoreCarriers(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{answers: []answer{{rows: [][]any{{"n1"}, {"n2"}}}}}
-	got, err := NewPgTagStore(db).Carriers(bg, "#we")
+	dbConn := &fakeDB{answers: []answer{{rows: [][]any{{"n1"}, {"n2"}}}}}
+	got, err := NewPgTagStore(dbConn).Carriers(bg, "#we")
 	if err != nil {
 		t.Fatal(err)
 	}
 	same(t, got, []string{"n1", "n2"})
-	same(t, db.calls, []call{{"SELECT node_id FROM note_tags WHERE tag = $1 ORDER BY node_id", []any{"#we"}}})
+	same(t, dbConn.calls, []call{{"SELECT node_id FROM note_tags WHERE tag = $1 ORDER BY node_id", []any{"#we"}}})
 }
 
 func TestPgTagStoreDistinct(t *testing.T) {
 	t.Parallel()
 	const sql = "SELECT tag, COUNT(*)::text AS count FROM note_tags " +
 		"WHERE NOT (node_id = ANY($1::text[])) GROUP BY tag ORDER BY tag"
-	db := &fakeDB{answers: []answer{{rows: [][]any{{"#a", "2"}}}, {rows: [][]any{{"#a", "2"}}}}}
-	pgTagStore := NewPgTagStore(db)
+	database := &fakeDB{answers: []answer{{rows: [][]any{{"#a", "2"}}}, {rows: [][]any{{"#a", "2"}}}}}
+	pgTagStore := NewPgTagStore(database)
 	got, err := pgTagStore.Distinct(bg, IDSet{"n9": {}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	same(t, got, []TagCount{{"#a", 2}})
-	same(t, db.calls[0], call{sql, []any{[]string{"n9"}}})
+	same(t, database.calls[0], call{sql, []any{[]string{"n9"}}})
 	_, err = pgTagStore.Distinct(bg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	same(t, db.calls[1], call{sql, []any{[]string{}}})
+	same(t, database.calls[1], call{sql, []any{[]string{}}})
 }
 
 func TestPgTagStoreWrites(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{}
-	s := NewPgTagStore(db)
+	database := &fakeDB{}
+	s := NewPgTagStore(database)
 	err := s.Upsert(bg, "n1", "#a", SourceExplicit)
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestPgTagStoreWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	same(t, db.calls, []call{
+	same(t, database.calls, []call{
 		{
 			"INSERT INTO note_tags (node_id, tag, source) VALUES ($1, $2, $3) ON CONFLICT (node_id, tag) DO NOTHING",
 			[]any{"n1", "#a", testExplicit},

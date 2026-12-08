@@ -32,7 +32,7 @@ func (r rig) hold(t *testing.T, ids ...string) {
 	if err != nil || len(res.Minted) != 1 {
 		t.Fatalf("mint: %v %v", res, err)
 	}
-	ops := []chaosdial.Op{}
+	ops := make([]chaosdial.Op, 0, len(ids))
 	for _, id := range ids {
 		ops = append(ops, chaosdial.OpAdd(res.Minted[0], "tree_content", chaosdial.Blob(id)))
 	}
@@ -278,7 +278,7 @@ func TestCensusReportersFollowTheRosterOrder(t *testing.T) {
 	t.Parallel()
 	r := newRig()
 	rep := census(t, r, Options{Roster: []string{testThreads, testNotes}})
-	graphs := []string{}
+	graphs := make([]string, 0, len(rep.Reporters))
 	for _, rp := range rep.Reporters {
 		graphs = append(graphs, rp.Graph)
 	}

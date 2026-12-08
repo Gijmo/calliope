@@ -47,7 +47,7 @@ func (d *fakeDoor) CallReply(_ context.Context, verb string, args map[string]any
 }
 
 func (d *fakeDoor) verbs() []string {
-	out := []string{}
+	out := make([]string, 0, len(d.calls))
 	for _, c := range d.calls {
 		out = append(out, c.verb)
 	}

@@ -230,7 +230,7 @@ func (s *PgRevisionStore) Revisions(ctx context.Context, revisionQuery RevisionQ
 	for rows.Next() {
 		var revisionRow RevisionRow
 		var captured *time.Time
-		err := rows.Scan(&revisionRow.ID, &revisionRow.SchemaType, &revisionRow.Repo, &revisionRow.CommitSHA, &revisionRow.FilePath, &revisionRow.PriorFilePath,
+		err = rows.Scan(&revisionRow.ID, &revisionRow.SchemaType, &revisionRow.Repo, &revisionRow.CommitSHA, &revisionRow.FilePath, &revisionRow.PriorFilePath,
 			&revisionRow.ChangeType, &revisionRow.Authorship, &revisionRow.Summary, &revisionRow.SummaryModel, &revisionRow.SummaryGeneratedAt,
 			&revisionRow.GitBlobSHA, &revisionRow.ParentBlobSHA, &captured)
 		if err != nil {
@@ -261,7 +261,7 @@ func (s *PgRevisionStore) DeltasFor(ctx context.Context, revisionID int64) ([]Re
 	out := []RevisionDeltaRow{}
 	for rows.Next() {
 		var r RevisionDeltaRow
-		err := rows.Scan(&r.ID, &r.RevisionID, &r.Op, &r.Subject, &r.Predicate, &r.Object)
+		err = rows.Scan(&r.ID, &r.RevisionID, &r.Op, &r.Subject, &r.Predicate, &r.Object)
 		if err != nil {
 			return nil, fmt.Errorf("notes: deltas: %w", err)
 		}
@@ -311,7 +311,7 @@ func (s *PgRevisionStore) AuthorshipFor(
 	out := []chaosdial.Authorship{}
 	for rows.Next() {
 		var r chaosdial.Authorship
-		err := rows.Scan(&r.Scope, &r.Tx, &r.AuthoredBy, &r.Via, &r.Verb, &r.JTI)
+		err = rows.Scan(&r.Scope, &r.Tx, &r.AuthoredBy, &r.Via, &r.Verb, &r.JTI)
 		if err != nil {
 			return nil, fmt.Errorf("notes: authorship: %w", err)
 		}
@@ -328,7 +328,8 @@ func (s *PgRevisionStore) AuthorshipFor(
 // ClaimJti implements JtiStore: the claim is an INSERT that conflicts on a spent
 // jti, after the rows whose exp passed a minute ago are pruned.
 func (s *PgRevisionStore) ClaimJti(ctx context.Context, jti string, expUnix int64) (bool, error) {
-	if _, err := s.db.Exec(ctx, `DELETE FROM act_jti WHERE exp < $1`, s.now().Unix()-jtiGraceSeconds); err != nil {
+	_, err := s.db.Exec(ctx, `DELETE FROM act_jti WHERE exp < $1`, s.now().Unix()-jtiGraceSeconds)
+	if err != nil {
 		return false, fmt.Errorf("notes: prune jti: %w", err)
 	}
 	tag, err := s.db.Exec(ctx, `INSERT INTO act_jti (jti, exp) VALUES ($1,$2) ON CONFLICT (jti) DO NOTHING`, jti, expUnix)

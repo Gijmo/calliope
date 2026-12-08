@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"git.notusmi.com/rob/calliope/internal/blobs"
@@ -42,7 +44,7 @@ func (w *world) call(t *testing.T, verb string, args map[string]any) map[string]
 	t.Helper()
 	res := callOn(t, w.deps, verb, args)
 	if res.IsError {
-		t.Fatalf("%s refused: %s", verb, textOf(res))
+		t.Fatalf("%s refused: %s", verb, textOf(t, res))
 	}
 	m, _ := res.StructuredContent.(map[string]any)
 
@@ -52,7 +54,7 @@ func (w *world) call(t *testing.T, verb string, args map[string]any) map[string]
 func (w *world) mint(t *testing.T, title string) string {
 	t.Helper()
 
-	return w.call(t, createNote, map[string]any{title2: title})["node_id"].(string)
+	return asserts.As[string](t, w.call(t, createNote, map[string]any{title2: title})["node_id"])
 }
 
 func (w *world) add(t *testing.T, container string, op map[string]any) map[string]any {
@@ -64,14 +66,17 @@ func (w *world) add(t *testing.T, container string, op map[string]any) map[strin
 func (w *world) firstBlock(t *testing.T, node string) map[string]any {
 	t.Helper()
 
-	return w.call(t, "read_container", map[string]any{container2: node})["blocks"].([]any)[0].(map[string]any)
+	return asserts.As[map[string]any](
+		t,
+		asserts.As[[]any](t, w.call(t, "read_container", map[string]any{container2: node})["blocks"])[0],
+	)
 }
 
 func TestAnEditRepublishesTheContainersThatPlaceIt(t *testing.T) {
 	world := newWorld()
 	origin, placer := world.mint(t, "Alpha"), world.mint(t, "Beta")
 	block := world.firstBlock(t, origin)
-	slot, blob := block["slot"].(string), block["blobId"].(string)
+	slot, blob := asserts.As[string](t, block["slot"]), asserts.As[string](t, block["blobId"])
 	world.add(t, placer, map[string]any{"op": testAdd, "ref": slot, testPosition: "a1"})
 	world.producer.Reset()
 	saved := world.add(t, origin, map[string]any{"op": "update", "slot": slot, "oldBlobId": blob, testText: "changed"})
@@ -216,7 +221,7 @@ func TestSuppressingANoteHidesItsPins(t *testing.T) {
 	world := newWorld()
 	node := world.mint(t, "Alpha")
 	saved := world.add(t, node, map[string]any{"op": testAdd, testText: "stable text", testPosition: "a1"})
-	slot := saved["minted"].(map[string]any)["0"].(string)
+	slot := asserts.As[string](t, asserts.As[map[string]any](t, saved["minted"])["0"])
 	stamp := "2026-12-03T11:00:00.000Z"
 	message, err := json.Marshal(map[string]any{
 		"v": 1, "type": "pointer-pin", "ts": stamp, "nodeId": node, "eventId": "e1", "pinId": "pin-1",
@@ -234,7 +239,7 @@ func TestSuppressingANoteHidesItsPins(t *testing.T) {
 		t.Fatal(err)
 	}
 	bus.HandleTelemetryMessage(world.deps.Focus, message, nil)
-	if pins := world.call(t, "look", map[string]any{})["pins"].([]any); len(pins) != 1 {
+	if pins := asserts.As[[]any](t, world.call(t, "look", map[string]any{})["pins"]); len(pins) != 1 {
 		t.Fatalf("a live note shows its pin, got %d", len(pins))
 	}
 	world.call(t, "delete_note", map[string]any{"ids": []any{node}, "dry_run": false})
@@ -270,8 +275,8 @@ func TestACallWithNoArgumentsRunsAsAnEmptyObject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.IsError || textOf(res) != "bad_args: required: query" {
-		t.Errorf("no arguments = %q", textOf(res))
+	if !res.IsError || textOf(t, res) != "bad_args: required: query" {
+		t.Errorf("no arguments = %q", textOf(t, res))
 	}
 }
 
@@ -290,8 +295,8 @@ func TestACallWhoseNumberDoesNotDecodeIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.IsError || !strings.HasPrefix(textOf(res), "bad_args: decoding arguments: ") {
-		t.Errorf("a number that is whole and spelled fractional = %q", textOf(res))
+	if !res.IsError || !strings.HasPrefix(textOf(t, res), "bad_args: decoding arguments: ") {
+		t.Errorf("a number that is whole and spelled fractional = %q", textOf(t, res))
 	}
 }
 

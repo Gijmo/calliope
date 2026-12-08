@@ -152,7 +152,7 @@ func decode(raw []byte) (any, error) {
 	var val any
 	err := dec.Decode(&val)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("json.Decoder.Decode: %w", err)
 	}
 
 	return val, nil
@@ -221,7 +221,7 @@ func (l *Live) Admit(ctx context.Context, ops []Op, scope string, expect []Expec
 			return AdmitResult{}, newError(CodeWireError, "admit: "+tool.Text)
 		}
 
-		return AdmitResult{}, err
+		return AdmitResult{}, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
 	}
 	body, err := replyBody(reply)
 	if err != nil {
@@ -357,15 +357,17 @@ func mintedOf(raw map[string]any) []string {
 			kept = append(kept, entry)
 		}
 		answer := admitcapture.Reply(map[string]any{results2: kept}, nil)
-		minted := []string{}
-		for _, m := range listOf(answer[minted2]) {
+		items := listOf(answer[minted2])
+		minted := make([]string, 0, len(items))
+		for _, m := range items {
 			minted = append(minted, asStr(m))
 		}
 
 		return minted
 	}
-	minted := []string{}
-	for _, m := range listOf(raw[minted2]) {
+	items := listOf(raw[minted2])
+	minted := make([]string, 0, len(items))
+	for _, m := range items {
 		minted = append(minted, asStr(m))
 	}
 
@@ -386,11 +388,11 @@ func detailOf(err error) string {
 // policy.
 func leniently(ops []Op) []map[string]any {
 	out := make([]map[string]any, len(ops))
-	for idx, op := range ops {
-		out[idx] = op
-		literal, isString := op[toLiteral].(string)
-		dtype, _ := op[dtype].(string)
-		if !isString || dtype == "" || asStr(op["naive"]) != "" {
+	for idx, operation := range ops {
+		out[idx] = operation
+		literal, isString := operation[toLiteral].(string)
+		dtype, _ := operation[dtype].(string)
+		if !isString || dtype == "" || asStr(operation["naive"]) != "" {
 			continue
 		}
 		var canonical string
@@ -404,8 +406,8 @@ func leniently(ops []Op) []map[string]any {
 		if !found || canonical == literal {
 			continue
 		}
-		copied := make(map[string]any, len(op))
-		maps.Copy(copied, op)
+		copied := make(map[string]any, len(operation))
+		maps.Copy(copied, operation)
 		copied[toLiteral] = canonical
 		out[idx] = copied
 	}
@@ -699,7 +701,7 @@ func (l *Live) chaosRPC(ctx context.Context, verb string, args map[string]any) (
 			return nil, newError(CodeWireError, fmt.Sprintf("%s: %s", verb, tool.Text))
 		}
 
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
 	}
 	if len(reply.Structured) == 0 {
 		return ShapeFromTexts(reply.Texts)
@@ -739,7 +741,7 @@ func (l *Live) admitDirect(ctx context.Context, ops []Op, scope string, expect [
 	if err != nil {
 		tool, ok := refusal(err)
 		if !ok {
-			return AdmitResult{}, err
+			return AdmitResult{}, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
 		}
 		if tool.Code == CodeConflict {
 			return AdmitResult{}, newError(CodeConflict, "capture: conflict: "+tool.Detail)

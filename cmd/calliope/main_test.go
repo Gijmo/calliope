@@ -120,7 +120,7 @@ func TestServeRunsTheFixtureStarUntilItsContextEnds(t *testing.T) {
 		case <-deadline:
 			t.Fatal("serve never became ready")
 		case <-time.After(50 * time.Millisecond):
-			resp, err := http.Get("http://127.0.0.1:" + port + "/ready")
+			resp, err := httpGet(t, "http://127.0.0.1:"+port+"/ready")
 			if err == nil {
 				ready = resp.StatusCode == http.StatusOK
 				_ = resp.Body.Close()
@@ -161,7 +161,7 @@ func (r *recorder) WriteHeader(code int)        { r.code = code }
 
 func mustRequest(t *testing.T, path string) *http.Request {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, path, nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,3 +182,13 @@ func TestNewProducerOpensNothingUntilAsked(t *testing.T) {
 }
 
 var errNoDsn = errors.New("no dsn")
+
+func httpGet(t *testing.T, url string) (*http.Response, error) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return http.DefaultClient.Do(req)
+}

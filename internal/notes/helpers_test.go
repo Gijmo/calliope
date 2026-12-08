@@ -278,24 +278,24 @@ func (d *fakeDB) next(sql string, args []any) answer {
 
 // assign copies one column value into a scan destination.
 func assign(dest, val any) {
-	switch d := dest.(type) {
+	switch target := dest.(type) {
 	case *int64:
-		*d = val.(int64)
+		*target, _ = val.(int64)
 	case *int:
-		*d = val.(int)
+		*target, _ = val.(int)
 	case *string:
-		*d = val.(string)
+		*target, _ = val.(string)
 	case **string:
 		if s, ok := val.(string); ok {
-			*d = &s
+			*target = &s
 		} else {
-			*d = nil
+			*target = nil
 		}
 	case **time.Time:
 		if tm, ok := val.(time.Time); ok {
-			*d = &tm
+			*target = &tm
 		} else {
-			*d = nil
+			*target = nil
 		}
 	}
 }

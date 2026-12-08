@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/twmb/franz-go/pkg/kgo"
 
@@ -194,13 +196,13 @@ func (j *jtiFault) ClaimJti(ctx context.Context, jti string, exp int64) (bool, e
 
 func freePort(t *testing.T) string {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = listener.Close() }()
 
-	return strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	return strconv.Itoa(asserts.As[*net.TCPAddr](t, listener.Addr()).Port)
 }
 
 // running is one case's fresh door.
@@ -383,7 +385,7 @@ func encodeQuery(raw json.RawMessage) (string, error) {
 // sent.
 func (r *running) settle(t *testing.T) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, r.base+"/v1/_ops/"+r.opID, nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, r.base+"/v1/_ops/"+r.opID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +427,7 @@ func (r *running) observe(t *testing.T, req *tapeRequest) observed {
 	case len(req.Body) > 0:
 		body = bytes.NewReader(req.Body)
 	}
-	httpReq, err := http.NewRequest(req.Method, target, body)
+	httpReq, err := http.NewRequestWithContext(t.Context(), req.Method, target, body)
 	if err != nil {
 		t.Fatal(err)
 	}
