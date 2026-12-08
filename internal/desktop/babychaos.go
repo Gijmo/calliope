@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -61,10 +62,12 @@ func ResolvePayload(lookup func(string) (string, bool), exeDir string) *Payload 
 	pgBin := filepath.Join(base, "pg", "bin")
 	chaosstore := filepath.Join(base, exeName("chaosstore"))
 	for _, need := range []string{filepath.Join(pgBin, exeName("initdb")), chaosstore} {
-		if _, err := os.Stat(need); err != nil {
+		_, err := os.Stat(need)
+		if err != nil {
 			return nil
 		}
 	}
+
 	return &Payload{PGBin: pgBin, Chaosstore: chaosstore}
 }
 
@@ -73,12 +76,13 @@ var listen = net.Listen
 
 // freePort is a loopback port the OS offered.
 func freePort() (int, error) {
-	l, err := listen("tcp", "127.0.0.1:0")
+	listener, err := listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return 0, err
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port, nil
+	defer listener.Close()
+
+	return listener.Addr().(*net.TCPAddr).Port, nil
 }
 
 // Engine is a running local engine: Postgres with the calliope and chaos
@@ -108,10 +112,39 @@ type Boot struct {
 	Connect func(ctx context.Context, url string) (pgdb.DB, func(), error)
 }
 
+// Start boots the engine under root: initdb on first run, Postgres, the
+// databases, chaosstore, each readiness-gated. onExit fires when a child dies
+// unexpectedly, after the boot and before Stop: the crash-only signal the
+// sidecar turns into its own exit.
+func (b Boot) Start(ctx context.Context, payload Payload, root string, onExit func(string)) (*Engine, error) {
+	home := filepath.Join(root, ".grace", "babychaos")
+	dataDir := filepath.Join(home, "pgdata")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "PG_VERSION")); err != nil {
+		err := InitCluster(ctx, filepath.Join(payload.PGBin, exeName("initdb")), dataDir)
+		if err != nil {
+			return nil, err
+		}
+	}
+	kids := &children{onExit: onExit}
+	engine, err := b.launch(ctx, kids, payload, dataDir)
+	if err != nil {
+		kids.stopAll()
+
+		return nil, err
+	}
+	engine.stop = kids.stopAll
+
+	return engine, nil
+}
+
 func (b Boot) attempts() int {
 	if b.Attempts > 0 {
 		return b.Attempts
 	}
+
 	return pollAttempts
 }
 
@@ -119,6 +152,7 @@ func (b Boot) interval() time.Duration {
 	if b.Interval > 0 {
 		return b.Interval
 	}
+
 	return pollInterval
 }
 
@@ -130,6 +164,7 @@ func (b Boot) connect(ctx context.Context, url string) (pgdb.DB, func(), error) 
 	if err != nil {
 		return nil, nil, err
 	}
+
 	return conn, func() { _ = conn.Close(context.Background()) }, nil
 }
 
@@ -141,25 +176,16 @@ func (b Boot) await(ctx context.Context, what string, probe func(context.Context
 		Classify:    func(error) retry.Class { return retry.Delayed },
 		Delay:       func(int, error) time.Duration { return b.interval() },
 	}
-	if err := retry.Do(ctx, policy, probe); err != nil {
+	err := retry.Do(ctx, policy, probe)
+	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return fmt.Errorf("babychaos: %s never became ready", what)
-	}
-	return nil
-}
 
-func (b Boot) probePG(url string) func(context.Context) error {
-	return func(ctx context.Context) error {
-		db, closeConn, err := b.connect(ctx, url)
-		if err != nil {
-			return err
-		}
-		defer closeConn()
-		var one int
-		return db.QueryRow(ctx, "SELECT 1").Scan(&one)
+		return fmt.Errorf("%w: %s never became ready", errBabychaos, what)
 	}
+
+	return nil
 }
 
 func probeChaos(url string) func(context.Context) error {
@@ -176,6 +202,7 @@ func probeChaos(url string) func(context.Context) error {
 		if resp.StatusCode != http.StatusOK {
 			return errors.New("openapi.json answered " + resp.Status)
 		}
+
 		return nil
 	}
 }
@@ -191,14 +218,16 @@ func InitCluster(ctx context.Context, initdb, dataDir string) error {
 	cmd := exec.CommandContext(ctx, initdb, "-D", building, "-U", pgUser, "-E", "UTF8", "--auth=trust")
 	cmd.Stderr = os.Stderr
 	hide(cmd)
-	if err := cmd.Run(); err != nil {
+	err := cmd.Run()
+	if err != nil {
 		_ = os.RemoveAll(building)
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return fmt.Errorf("babychaos: initdb failed (%d) — first run cannot proceed", exit.ExitCode())
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			return fmt.Errorf("%w%d) — first run cannot proceed", errBabychaosInitdbFailed, exit.ExitCode())
 		}
+
 		return fmt.Errorf("babychaos: initdb: %w", err)
 	}
+
 	return os.Rename(building, dataDir)
 }
 
@@ -220,16 +249,17 @@ type child struct {
 func (c *children) start(name string, cmd *exec.Cmd) error {
 	cmd.Stderr = os.Stderr
 	hide(cmd)
-	if err := cmd.Start(); err != nil {
+	err := cmd.Start()
+	if err != nil {
 		return fmt.Errorf("babychaos: start %s: %w", name, err)
 	}
-	ch := &child{name: name, cmd: cmd, done: make(chan struct{})}
+	queue := &child{name: name, cmd: cmd, done: make(chan struct{})}
 	c.mu.Lock()
-	c.procs = append(c.procs, ch)
+	c.procs = append(c.procs, queue)
 	c.mu.Unlock()
 	go func() {
 		_ = cmd.Wait()
-		close(ch.done)
+		close(queue.done)
 		c.mu.Lock()
 		unexpected := !c.stopping
 		c.mu.Unlock()
@@ -237,6 +267,7 @@ func (c *children) start(name string, cmd *exec.Cmd) error {
 			c.onExit(name)
 		}
 	}()
+
 	return nil
 }
 
@@ -244,51 +275,39 @@ func (c *children) stopAll() {
 	c.mu.Lock()
 	if c.stopping {
 		c.mu.Unlock()
+
 		return
 	}
 	c.stopping = true
 	procs := append([]*child(nil), c.procs...)
 	c.mu.Unlock()
-	for i := len(procs) - 1; i >= 0; i-- {
-		ch := procs[i]
+	for _, child := range slices.Backward(procs) {
 		select {
-		case <-ch.done:
+		case <-child.done:
 			continue
 		default:
 		}
-		_ = terminate(ch.cmd.Process)
+		_ = terminate(child.cmd.Process)
 		select {
-		case <-ch.done:
+		case <-child.done:
 		case <-time.After(stopGrace):
-			_ = ch.cmd.Process.Kill()
-			<-ch.done
+			_ = child.cmd.Process.Kill()
+			<-child.done
 		}
 	}
 }
 
-// Start boots the engine under root: initdb on first run, Postgres, the
-// databases, chaosstore, each readiness-gated. onExit fires when a child dies
-// unexpectedly, after the boot and before Stop: the crash-only signal the
-// sidecar turns into its own exit.
-func (b Boot) Start(ctx context.Context, payload Payload, root string, onExit func(string)) (*Engine, error) {
-	home := filepath.Join(root, ".grace", "babychaos")
-	dataDir := filepath.Join(home, "pgdata")
-	if err := os.MkdirAll(home, 0o755); err != nil {
-		return nil, err
-	}
-	if _, err := os.Stat(filepath.Join(dataDir, "PG_VERSION")); err != nil {
-		if err := InitCluster(ctx, filepath.Join(payload.PGBin, exeName("initdb")), dataDir); err != nil {
-			return nil, err
+func (b Boot) probePG(url string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		db, closeConn, err := b.connect(ctx, url)
+		if err != nil {
+			return err
 		}
+		defer closeConn()
+		var one int
+
+		return db.QueryRow(ctx, "SELECT 1").Scan(&one)
 	}
-	kids := &children{onExit: onExit}
-	engine, err := b.launch(ctx, kids, payload, dataDir)
-	if err != nil {
-		kids.stopAll()
-		return nil, err
-	}
-	engine.stop = kids.stopAll
-	return engine, nil
 }
 
 func (b Boot) launch(ctx context.Context, kids *children, payload Payload, dataDir string) (*Engine, error) {
@@ -300,7 +319,10 @@ func (b Boot) launch(ctx context.Context, kids *children, payload Payload, dataD
 	if runtime.GOOS != "windows" {
 		pgArgs = append(pgArgs, "-k", "")
 	}
-	if err := kids.start("postgres", exec.Command(filepath.Join(payload.PGBin, exeName("postgres")), pgArgs...)); err != nil {
+	if err := kids.start(
+		"postgres",
+		exec.Command(filepath.Join(payload.PGBin, exeName("postgres")), pgArgs...),
+	); err != nil {
 		return nil, err
 	}
 	base := "postgresql://" + pgUser + "@127.0.0.1:" + strconv.Itoa(pgPort) + "/"
@@ -327,13 +349,16 @@ func (b Boot) launch(ctx context.Context, kids *children, payload Payload, dataD
 		"CHAOS_SHAPE_CORE_MODE=enforce",
 		"CHAOS_WRITE_PERMISSION_MODE=enforce",
 	)
-	if err := kids.start("chaosstore", store); err != nil {
+	err = kids.start("chaosstore", store)
+	if err != nil {
 		return nil, err
 	}
 	chaosURL := "http://127.0.0.1:" + strconv.Itoa(chaosPort)
-	if err := b.await(ctx, "chaosstore", probeChaos(chaosURL)); err != nil {
+	err = b.await(ctx, "chaosstore", probeChaos(chaosURL))
+	if err != nil {
 		return nil, err
 	}
+
 	return &Engine{PGPort: pgPort, ChaosPort: chaosPort, DatabaseURL: base + databaseCalliope, ChaosURL: chaosURL}, nil
 }
 
@@ -354,5 +379,6 @@ func (b Boot) ensureDatabases(ctx context.Context, adminURL string, names ...str
 			return err
 		}
 	}
+
 	return nil
 }

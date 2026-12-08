@@ -35,6 +35,7 @@ func WithAuthor(ctx context.Context, a Author) context.Context {
 // (unattributed).
 func AuthorFrom(ctx context.Context) (Author, bool) {
 	a, ok := ctx.Value(authorKey).(Author)
+
 	return a, ok
 }
 
@@ -52,6 +53,7 @@ func OnBehalfOf(ctx context.Context) string {
 		return a.Subject
 	}
 	subject, _ := ctx.Value(callerKey).(string)
+
 	return subject
 }
 
@@ -74,6 +76,7 @@ type AuthorshipSink interface {
 // attributing records the verified author of every admitted batch.
 type attributing struct {
 	Dial
+
 	sink AuthorshipSink
 }
 
@@ -100,9 +103,11 @@ func (a *attributing) Admit(ctx context.Context, ops []Op, scope string, expect 
 		Tx: *res.Tx, Scope: scope, AuthoredBy: author.AuthoredBy,
 		Via: author.Via, Verb: author.Verb, JTI: author.JTI,
 	}
-	if err := a.sink.RecordAuthorship(ctx, row); err != nil {
+	err = a.sink.RecordAuthorship(ctx, row)
+	if err != nil {
 		return res, newError(CodeWireError, fmt.Sprintf(
 			"admit: tx %d landed but its authorship could not be recorded: %v", *res.Tx, err))
 	}
+
 	return res, nil
 }

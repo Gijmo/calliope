@@ -51,42 +51,43 @@ type health struct {
 
 // NewHandler is the sidecar's HTTP face: GET /health, POST /body, CORS preflights
 // and nothing else. Every answer is JSON.
-func NewHandler(b Backend) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cors := corsHeaders(r)
+func NewHandler(backend Backend) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		cors := corsHeaders(req)
 		switch {
-		case r.Method == http.MethodOptions:
-			setHeaders(w, cors)
-			w.WriteHeader(http.StatusNoContent)
-		case r.URL.Path == "/health" && r.Method == http.MethodGet:
-			state := b.State()
-			writeJSON(w, cors, http.StatusOK, health{
-				OK: state != EngineFailed, Root: b.Root(), Backend: "engine", Engine: state, EnginePorts: b.Ports(),
+		case req.Method == http.MethodOptions:
+			setHeaders(writer, cors)
+			writer.WriteHeader(http.StatusNoContent)
+		case req.URL.Path == "/health" && req.Method == http.MethodGet:
+			state := backend.State()
+			writeJSON(writer, cors, http.StatusOK, health{
+				OK: state != EngineFailed, Root: backend.Root(), Backend: "engine", Engine: state, EnginePorts: backend.Ports(),
 			})
-		case r.URL.Path == "/body" && r.Method == http.MethodPost:
-			serveBody(w, r, b, cors)
+		case req.URL.Path == "/body" && req.Method == http.MethodPost:
+			serveBody(writer, req, backend, cors)
 		default:
-			writeJSON(w, cors, http.StatusNotFound, map[string]string{"error": "not found"})
+			writeJSON(writer, cors, http.StatusNotFound, map[string]string{"error": "not found"})
 		}
 	})
 }
 
-func serveBody(w http.ResponseWriter, r *http.Request, b Backend, cors map[string]string) {
-	store, err := b.Ready(r.Context())
+func serveBody(writer http.ResponseWriter, req *http.Request, b Backend, cors map[string]string) {
+	store, err := b.Ready(req.Context())
 	if err == nil {
 		var body any
-		if body, err = readJSON(r); err == nil {
+		if body, err = readJSON(req); err == nil {
 			var result any
-			if result, err = dispatch(r.Context(), store, body); err == nil {
-				writeJSON(w, cors, http.StatusOK, result)
+			if result, err = dispatch(req.Context(), store, body); err == nil {
+				writeJSON(writer, cors, http.StatusOK, result)
+
 				return
 			}
 		}
 	}
-	if r.Context().Err() != nil {
+	if req.Context().Err() != nil {
 		return
 	}
-	writeJSON(w, cors, statusFor(err), map[string]string{"error": err.Error()})
+	writeJSON(writer, cors, statusFor(err), map[string]string{"error": err.Error()})
 }
 
 // corsHeaders: the Tauri webview is a foreign origin to this loopback server,
@@ -95,25 +96,26 @@ func serveBody(w http.ResponseWriter, r *http.Request, b Backend, cors map[strin
 // 127.0.0.1, and asks for Access-Control-Allow-Private-Network on the same
 // preflight. The server is loopback-only and takes no credentials, so echoing
 // any origin grants nothing a wildcard did not.
-func corsHeaders(r *http.Request) map[string]string {
-	origin := r.Header.Get("Origin")
+func corsHeaders(req *http.Request) map[string]string {
+	origin := req.Header.Get("Origin")
 	allow := "*"
 	if origin != "" {
 		allow = origin
 	}
-	h := map[string]string{
+	handler := map[string]string{
 		"Access-Control-Allow-Origin":  allow,
 		"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 		"Access-Control-Allow-Headers": "content-type",
 		"Vary":                         "Origin",
 	}
 	if origin != "" {
-		h["Access-Control-Allow-Credentials"] = "true"
+		handler["Access-Control-Allow-Credentials"] = true2
 	}
-	if r.Header.Get("Access-Control-Request-Private-Network") == "true" {
-		h["Access-Control-Allow-Private-Network"] = "true"
+	if req.Header.Get("Access-Control-Request-Private-Network") == true2 {
+		handler["Access-Control-Allow-Private-Network"] = true2
 	}
-	return h
+
+	return handler
 }
 
 func setHeaders(w http.ResponseWriter, h map[string]string) {
@@ -122,19 +124,20 @@ func setHeaders(w http.ResponseWriter, h map[string]string) {
 	}
 }
 
-func writeJSON(w http.ResponseWriter, cors map[string]string, status int, v any) {
+func writeJSON(writer http.ResponseWriter, cors map[string]string, status int, v any) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
+	err := enc.Encode(v)
+	if err != nil {
 		status = http.StatusInternalServerError
 		buf.Reset()
 		buf.WriteString(`{"error":"encode failed"}`)
 	}
-	setHeaders(w, cors)
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_, _ = w.Write(bytes.TrimRight(buf.Bytes(), "\n"))
+	setHeaders(writer, cors)
+	writer.Header().Set("Content-Type", "application/json")
+	writer.WriteHeader(status)
+	_, _ = writer.Write(bytes.TrimRight(buf.Bytes(), "\n"))
 }
 
 // statusFor is the HTTP status of a refusal: stale_section conflicts, a bad path,
@@ -150,6 +153,7 @@ func statusFor(err error) int {
 	case CodeInvalidPath, CodeUnsupportedFile, CodeUnsupportedVerb, CodeBadRequest:
 		return http.StatusBadRequest
 	}
+
 	return http.StatusInternalServerError
 }
 
@@ -162,11 +166,13 @@ func readJSON(r *http.Request) (any, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return nil, nil
 	}
-	var v any
-	if err := json.Unmarshal(raw, &v); err != nil {
+	var val any
+	err = json.Unmarshal(raw, &val)
+	if err != nil {
 		return nil, err
 	}
-	return v, nil
+
+	return val, nil
 }
 
 // convert re-reads a decoded JSON value as a typed one; a value of the wrong
@@ -179,11 +185,13 @@ func convert(v any, into any) error {
 	if err != nil {
 		return refuse(CodeBadRequest, err.Error())
 	}
+
 	return nil
 }
 
 func strArg(args map[string]any, key string) string {
 	s, _ := args[key].(string)
+
 	return s
 }
 
@@ -200,21 +208,25 @@ func dispatch(ctx context.Context, store *Store, body any) (any, error) {
 		return nil, refuse(CodeBadRequest, "expected {verb, args}.")
 	}
 	args, _ := envelope["args"].(map[string]any)
-	nodeID := strArg(args, "node_id")
+	nodeID := strArg(args, nodeID)
 	switch verb {
-	case "read_body":
+	case readBody:
 		return ReadBody(ctx, store, nodeID)
 	case "write_body":
 		var sections []tree.SectionInput
-		if err := convert(args["sections"], &sections); err != nil {
+		err := convert(args[sections2], &sections)
+		if err != nil {
 			return nil, err
 		}
+
 		return WriteBody(ctx, store, nodeID, sections)
-	case "apply_section_ops":
+	case applySectionOps:
 		var ops []WireSectionOp
-		if err := convert(args["ops"], &ops); err != nil {
+		err := convert(args[ops2], &ops)
+		if err != nil {
 			return nil, err
 		}
+
 		return ApplySectionOps(ctx, store, nodeID, ops)
 	case "read_body_revisions":
 		var limit *int
@@ -222,6 +234,7 @@ func dispatch(ctx context.Context, store *Store, body any) (any, error) {
 			l := limitOf(n)
 			limit = &l
 		}
+
 		return ReadBodyRevisions(ctx, store, nodeID, limit)
 	case "read_body_at":
 		return ReadBodyAt(ctx, store, nodeID, strArg(args, "revision"))
@@ -236,6 +249,7 @@ func dispatch(ctx context.Context, store *Store, body any) (any, error) {
 		if strings.TrimSpace(id) == "" {
 			return nil, refuse(CodeBadRequest, "mentions needs a node id.")
 		}
+
 		return store.Mentions(ctx, id)
 	case "search":
 		query := strArg(args, "query")
@@ -243,8 +257,10 @@ func dispatch(ctx context.Context, store *Store, body any) (any, error) {
 			return nil, refuse(CodeBadRequest, "search needs a non-empty query.")
 		}
 		k, _ := args["k"].(float64)
+
 		return store.Search(ctx, query, strArg(args, "scope"), limitOf(k))
 	}
+
 	return nil, refuse(CodeUnsupportedVerb, verb)
 }
 
@@ -252,10 +268,12 @@ func dispatch(ctx context.Context, store *Store, body any) (any, error) {
 // with the path as its id half. The node is read first, so a path that escapes
 // the root or is no body is refused like every verb.
 func copyReference(ctx context.Context, store *Store, nodeID string) (any, error) {
-	if _, err := ReadBody(ctx, store, nodeID); err != nil {
+	_, err := ReadBody(ctx, store, nodeID)
+	if err != nil {
 		return nil, err
 	}
 	ref := FormatCompoundReference(titleOf(nodeID), nodeID)
 	ref.AddressForm = "path"
+
 	return ref, nil
 }

@@ -71,20 +71,21 @@ var _ BodyClient = (*Store)(nil)
 func New(root string, facet *tree.Facet, opts Options) *Store {
 	abs, _ := filepath.Abs(root)
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Store{
+	store := &Store{
 		root: abs, facet: facet, pool: opts.Pool, debounce: opts.Debounce,
 		ctx: ctx, cancel: cancel,
 		containers: map[string]string{}, projected: map[string]string{},
 		locks:    map[string]*sync.Mutex{},
 		settlers: map[string]*debounce.Debouncer[struct{}, struct{}]{},
 	}
-	if s.debounce <= 0 {
-		s.debounce = defaultDebounce
+	if store.debounce <= 0 {
+		store.debounce = defaultDebounce
 	}
 	if !opts.NoWatch {
-		s.watcher = startWatch(abs, s.noteChanged)
+		store.watcher = startWatch(abs, store.noteChanged)
 	}
-	return s
+
+	return store
 }
 
 // Root is the served directory, absolute.
@@ -97,13 +98,13 @@ func (s *Store) Facet() *tree.Facet { return s.facet }
 func (s *Store) Close() {
 	s.cancel()
 	s.mu.Lock()
-	w := s.watcher
+	watcher := s.watcher
 	s.watcher = nil
 	settlers := s.settlers
 	s.settlers = map[string]*debounce.Debouncer[struct{}, struct{}]{}
 	s.mu.Unlock()
-	if w != nil {
-		_ = w.Close()
+	if watcher != nil {
+		_ = watcher.Close()
 	}
 	for _, d := range settlers {
 		d.Cancel()
@@ -125,17 +126,216 @@ func (s *Store) Scan(ctx context.Context) {
 	}
 }
 
+// ReadBody is the node's body as sections, sorted by order key; a node with no
+// body reads as empty.
+func (s *Store) ReadBody(ctx context.Context, nodeID string) ([]tree.Section, error) {
+	abs, err := resolve(s.root, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer s.lock(abs)()
+	blocks, err := s.ingest(ctx, nodeID, abs)
+	if err != nil {
+		return nil, err
+	}
+
+	return tree.SectionsOf(blocks), nil
+}
+
+// SaveBody coarse-saves: the engine's body becomes sections, and the file is
+// projected from them.
+func (s *Store) SaveBody(ctx context.Context, nodeID string, sections []tree.SectionInput) error {
+	abs, err := resolve(s.root, nodeID)
+	if err != nil {
+		return err
+	}
+	defer s.lock(abs)()
+	blocks, err := s.ingest(ctx, nodeID, abs)
+	if err != nil {
+		return err
+	}
+	if ops := tree.BodyDiffOps(blocks, sections); len(ops) > 0 {
+		_, err := s.write(ctx, s.cached(nodeID), ops)
+		if err != nil {
+			return err
+		}
+	}
+	texts := make([]string, len(sections))
+	for i, sec := range sections {
+		texts[i] = sec.Text
+	}
+
+	return s.project(ctx, nodeID, abs, strings.Join(texts, sectionSep))
+}
+
+// EditSection replaces one section's prose, leaving every other section and
+// the order untouched. A section the node does not hold is stale_section.
+func (s *Store) EditSection(ctx context.Context, nodeID, sectionID, text string) (tree.Section, error) {
+	abs, err := resolve(s.root, nodeID)
+	if err != nil {
+		return tree.Section{}, err
+	}
+	defer s.lock(abs)()
+	blocks, err := s.ingest(ctx, nodeID, abs)
+	if err != nil {
+		return tree.Section{}, err
+	}
+	var hit *tree.Block
+	for i := range blocks {
+		if blocks[i].Slot == sectionID {
+			hit = &blocks[i]
+		}
+	}
+	if hit == nil {
+		return tree.Section{}, staleSection(sectionID, nodeID)
+	}
+	if sectionOf(*hit).Text != text {
+		op := tree.Op{Kind: tree.KindUpdate, Slot: hit.Slot, OldBlobID: blobOf(*hit), Text: text}
+		_, err := s.write(ctx, s.cached(nodeID), []tree.Op{op})
+		if err != nil {
+			return tree.Section{}, err
+		}
+	}
+	fresh, err := s.blocks(ctx, nodeID)
+	if err != nil {
+		return tree.Section{}, err
+	}
+	err = s.project(ctx, nodeID, abs, projectionOf(fresh))
+	if err != nil {
+		return tree.Section{}, err
+	}
+
+	return tree.Section{ID: hit.Slot, Text: text, OrderKey: hit.Position}, nil
+}
+
+// ReadRevisions is the body's write-events, newest first: the engine's own
+// transactions on the container. limit counts from the newest; a negative limit
+// drops that many of the oldest.
+func (s *Store) ReadRevisions(ctx context.Context, nodeID string, limit int) ([]RevisionMeta, error) {
+	abs, err := resolve(s.root, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	unlock := s.lock(abs)
+	_, err = s.ingest(ctx, nodeID, abs)
+	unlock()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := tree.ContainerHistory(ctx, s.facet, s.cached(nodeID))
+	if err != nil {
+		return nil, err
+	}
+	end := limit
+	if end < 0 {
+		end = max(len(entries)+limit, 0)
+	}
+	end = min(end, len(entries))
+	out := make([]RevisionMeta, 0, end)
+	for i := len(entries) - 1; i >= len(entries)-end; i-- {
+		historyEntry := entries[i]
+		author := historyEntry.Author
+		if author == "" {
+			author = "human"
+		}
+		out = append(out, RevisionMeta{
+			Revision: strconv.FormatInt(historyEntry.Tx, 10), Kind: "save", AuthoredBy: author, Sections: 1,
+		})
+	}
+
+	return out, nil
+}
+
+// ReadRevisionAt is the body as it stood at the transaction a revision names.
+// A revision that is no number reads as empty, as does one predating the body.
+func (s *Store) ReadRevisionAt(ctx context.Context, nodeID, revision string) ([]tree.Section, error) {
+	if _, err := resolve(s.root, nodeID); err != nil {
+		return nil, err
+	}
+	tx, ok := parseInt(revision)
+	if !ok {
+		return []tree.Section{}, nil
+	}
+	container, err := s.container(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	read, err := tree.ReadContainer(ctx, s.facet, container, tree.ReadOpts{AsOfTx: &tx})
+	if err != nil {
+		return nil, err
+	}
+
+	return tree.SectionsOf(read.Blocks), nil
+}
+
+func projectionOf(blocks []tree.Block) string {
+	texts := make([]string, len(blocks))
+	for i, b := range blocks {
+		if b.Text != nil {
+			texts[i] = *b.Text
+		}
+	}
+
+	return strings.Join(texts, sectionSep)
+}
+
+func sha(text string) string {
+	sum := sha256.Sum256([]byte(text))
+
+	return hex.EncodeToString(sum[:])
+}
+
+// HasBody is the block count of each node id; one that fails to read counts 0.
+func (s *Store) HasBody(ctx context.Context, nodeIDs []string) (map[string]int, error) {
+	out := make(map[string]int, len(nodeIDs))
+	for _, nodeID := range nodeIDs {
+		out[nodeID] = 0
+		abs, err := resolve(s.root, nodeID)
+		if err != nil {
+			continue
+		}
+		unlock := s.lock(abs)
+		blocks, err := s.ingest(ctx, nodeID, abs)
+		unlock()
+		if err == nil {
+			out[nodeID] = len(blocks)
+		}
+	}
+
+	return out, nil
+}
+
+var (
+	mkdirAll  = os.MkdirAll
+	writeFile = os.WriteFile
+	rename    = os.Rename
+)
+
 // lock serialises the work on one path and returns its release.
 func (s *Store) lock(abs string) func() {
 	s.mu.Lock()
-	m := s.locks[abs]
-	if m == nil {
-		m = &sync.Mutex{}
-		s.locks[abs] = m
+	mutex := s.locks[abs]
+	if mutex == nil {
+		mutex = &sync.Mutex{}
+		s.locks[abs] = mutex
 	}
 	s.mu.Unlock()
-	m.Lock()
-	return m.Unlock
+	mutex.Lock()
+
+	return mutex.Unlock
+}
+
+var newlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+func removals(blocks []tree.Block) []tree.Op {
+	var ops []tree.Op
+	for _, b := range blocks {
+		if b.BlobID != nil {
+			ops = append(ops, tree.Op{Kind: tree.KindRemove, Slot: b.Slot, Position: b.Position, BlobID: *b.BlobID})
+		}
+	}
+
+	return ops
 }
 
 func (s *Store) container(ctx context.Context, nodeID string) (string, error) {
@@ -169,6 +369,7 @@ func (s *Store) container(ctx context.Context, nodeID string) (string, error) {
 	s.mu.Lock()
 	s.containers[nodeID] = token
 	s.mu.Unlock()
+
 	return token, nil
 }
 
@@ -177,7 +378,16 @@ func (s *Store) container(ctx context.Context, nodeID string) (string, error) {
 func (s *Store) cached(nodeID string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	return s.containers[nodeID]
+}
+
+func blobOf(b tree.Block) string {
+	if b.BlobID == nil {
+		return ""
+	}
+
+	return *b.BlobID
 }
 
 func (s *Store) blocks(ctx context.Context, nodeID string) ([]tree.Block, error) {
@@ -189,6 +399,7 @@ func (s *Store) blocks(ctx context.Context, nodeID string) ([]tree.Block, error)
 	if err != nil {
 		return nil, err
 	}
+
 	return read.Blocks, nil
 }
 
@@ -196,19 +407,17 @@ func (s *Store) write(ctx context.Context, container string, ops []tree.Op) (tre
 	return tree.WriteContainer(ctx, s.facet, container, ops, notesTenant)
 }
 
-func projectionOf(blocks []tree.Block) string {
-	texts := make([]string, len(blocks))
-	for i, b := range blocks {
-		if b.Text != nil {
-			texts[i] = *b.Text
-		}
-	}
-	return strings.Join(texts, sectionSep)
+func staleSection(sectionID, nodeID string) error {
+	return refuse(CodeStaleSection, fmt.Sprintf("section %s is not part of node %s.", sectionID, nodeID))
 }
 
-func sha(text string) string {
-	sum := sha256.Sum256([]byte(text))
-	return hex.EncodeToString(sum[:])
+func sectionOf(block tree.Block) tree.Section {
+	text := ""
+	if block.Text != nil {
+		text = *block.Text
+	}
+
+	return tree.Section{ID: block.Slot, Text: text, OrderKey: block.Position}
 }
 
 func (s *Store) remember(nodeID, text string) {
@@ -217,41 +426,28 @@ func (s *Store) remember(nodeID, text string) {
 	s.mu.Unlock()
 }
 
-var (
-	mkdirAll  = os.MkdirAll
-	writeFile = os.WriteFile
-	rename    = os.Rename
-)
-
 // project writes text over the file atomically and records it as projected.
 func (s *Store) project(ctx context.Context, nodeID, abs, text string) error {
 	dir := filepath.Dir(abs)
-	if err := mkdirAll(dir, 0o755); err != nil {
+	err := mkdirAll(dir, 0o755)
+	if err != nil {
 		return err
 	}
 	tmp := filepath.Join(dir, ".calliope-tmp-"+strconv.Itoa(os.Getpid())+"-"+rand.Text())
-	if err := writeFile(tmp, []byte(text), 0o666); err != nil {
+	err = writeFile(tmp, []byte(text), 0o666)
+	if err != nil {
 		return err
 	}
-	if err := rename(tmp, abs); err != nil {
+	err = rename(tmp, abs)
+	if err != nil {
 		_ = os.Remove(tmp)
+
 		return err
 	}
 	s.remember(nodeID, text)
 	s.index(ctx, nodeID, text)
+
 	return nil
-}
-
-var newlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
-
-func removals(blocks []tree.Block) []tree.Op {
-	var ops []tree.Op
-	for _, b := range blocks {
-		if b.BlobID != nil {
-			ops = append(ops, tree.Op{Kind: tree.KindRemove, Slot: b.Slot, Position: b.Position, BlobID: *b.BlobID})
-		}
-	}
-	return ops
 }
 
 // ingest reconciles one file into the engine when it drifted: git add, run
@@ -276,6 +472,7 @@ func (s *Store) ingest(ctx context.Context, nodeID, abs string) ([]tree.Block, e
 	}
 	if fileText == projected && len(blocks) > 0 {
 		s.index(ctx, nodeID, fileText)
+
 		return blocks, nil
 	}
 	if fileText == projected || (fileText == "" && len(blocks) == 0) {
@@ -289,16 +486,37 @@ func (s *Store) ingest(ctx context.Context, nodeID, abs string) ([]tree.Block, e
 	case fileText == "":
 		ops = removals(blocks)
 	default:
-		ops = append([]tree.Op{{Kind: tree.KindUpdate, Slot: blocks[0].Slot, OldBlobID: blobOf(blocks[0]), Text: fileText}}, removals(blocks[1:])...)
+		ops = append(
+			[]tree.Op{{Kind: tree.KindUpdate, Slot: blocks[0].Slot, OldBlobID: blobOf(blocks[0]), Text: fileText}},
+			removals(blocks[1:])...,
+		)
 	}
 	if len(ops) > 0 {
-		if _, err := s.write(ctx, s.cached(nodeID), ops); err != nil {
+		_, err := s.write(ctx, s.cached(nodeID), ops)
+		if err != nil {
 			return nil, err
 		}
 	}
 	s.remember(nodeID, fileText)
 	s.index(ctx, nodeID, fileText)
+
 	return s.blocks(ctx, nodeID)
+}
+
+// parseInt reads the integer a string opens with, as a lenient parse does: blanks
+// first, an optional sign, then digits; the rest is ignored.
+func parseInt(text string) (int64, bool) {
+	tester := strings.TrimSpace(text)
+	end := 0
+	if strings.HasPrefix(tester, "+") || strings.HasPrefix(tester, "-") {
+		end = 1
+	}
+	for end < len(tester) && tester[end] >= '0' && tester[end] <= '9' {
+		end++
+	}
+	n, err := strconv.ParseInt(tester[:end], 10, 64)
+
+	return n, err == nil
 }
 
 // ingestGone follows a deleted working-tree file: an empty container agrees; a
@@ -309,196 +527,11 @@ func (s *Store) ingestGone(ctx context.Context, nodeID string, blocks []tree.Blo
 	if len(ops) == 0 {
 		return blocks, nil
 	}
-	if _, err := s.write(ctx, s.cached(nodeID), ops); err != nil {
+	_, err := s.write(ctx, s.cached(nodeID), ops)
+	if err != nil {
 		return nil, err
 	}
 	s.unindex(ctx, nodeID)
+
 	return []tree.Block{}, nil
-}
-
-func blobOf(b tree.Block) string {
-	if b.BlobID == nil {
-		return ""
-	}
-	return *b.BlobID
-}
-
-// ReadBody is the node's body as sections, sorted by order key; a node with no
-// body reads as empty.
-func (s *Store) ReadBody(ctx context.Context, nodeID string) ([]tree.Section, error) {
-	abs, err := resolve(s.root, nodeID)
-	if err != nil {
-		return nil, err
-	}
-	defer s.lock(abs)()
-	blocks, err := s.ingest(ctx, nodeID, abs)
-	if err != nil {
-		return nil, err
-	}
-	return tree.SectionsOf(blocks), nil
-}
-
-// SaveBody coarse-saves: the engine's body becomes sections, and the file is
-// projected from them.
-func (s *Store) SaveBody(ctx context.Context, nodeID string, sections []tree.SectionInput) error {
-	abs, err := resolve(s.root, nodeID)
-	if err != nil {
-		return err
-	}
-	defer s.lock(abs)()
-	blocks, err := s.ingest(ctx, nodeID, abs)
-	if err != nil {
-		return err
-	}
-	if ops := tree.BodyDiffOps(blocks, sections); len(ops) > 0 {
-		if _, err := s.write(ctx, s.cached(nodeID), ops); err != nil {
-			return err
-		}
-	}
-	texts := make([]string, len(sections))
-	for i, sec := range sections {
-		texts[i] = sec.Text
-	}
-	return s.project(ctx, nodeID, abs, strings.Join(texts, sectionSep))
-}
-
-func staleSection(sectionID, nodeID string) error {
-	return refuse(CodeStaleSection, fmt.Sprintf("section %s is not part of node %s.", sectionID, nodeID))
-}
-
-func sectionOf(b tree.Block) tree.Section {
-	text := ""
-	if b.Text != nil {
-		text = *b.Text
-	}
-	return tree.Section{ID: b.Slot, Text: text, OrderKey: b.Position}
-}
-
-// EditSection replaces one section's prose, leaving every other section and
-// the order untouched. A section the node does not hold is stale_section.
-func (s *Store) EditSection(ctx context.Context, nodeID, sectionID, text string) (tree.Section, error) {
-	abs, err := resolve(s.root, nodeID)
-	if err != nil {
-		return tree.Section{}, err
-	}
-	defer s.lock(abs)()
-	blocks, err := s.ingest(ctx, nodeID, abs)
-	if err != nil {
-		return tree.Section{}, err
-	}
-	var hit *tree.Block
-	for i := range blocks {
-		if blocks[i].Slot == sectionID {
-			hit = &blocks[i]
-		}
-	}
-	if hit == nil {
-		return tree.Section{}, staleSection(sectionID, nodeID)
-	}
-	if sectionOf(*hit).Text != text {
-		op := tree.Op{Kind: tree.KindUpdate, Slot: hit.Slot, OldBlobID: blobOf(*hit), Text: text}
-		if _, err := s.write(ctx, s.cached(nodeID), []tree.Op{op}); err != nil {
-			return tree.Section{}, err
-		}
-	}
-	fresh, err := s.blocks(ctx, nodeID)
-	if err != nil {
-		return tree.Section{}, err
-	}
-	if err := s.project(ctx, nodeID, abs, projectionOf(fresh)); err != nil {
-		return tree.Section{}, err
-	}
-	return tree.Section{ID: hit.Slot, Text: text, OrderKey: hit.Position}, nil
-}
-
-// ReadRevisions is the body's write-events, newest first: the engine's own
-// transactions on the container. limit counts from the newest; a negative limit
-// drops that many of the oldest.
-func (s *Store) ReadRevisions(ctx context.Context, nodeID string, limit int) ([]RevisionMeta, error) {
-	abs, err := resolve(s.root, nodeID)
-	if err != nil {
-		return nil, err
-	}
-	unlock := s.lock(abs)
-	_, err = s.ingest(ctx, nodeID, abs)
-	unlock()
-	if err != nil {
-		return nil, err
-	}
-	entries, err := tree.ContainerHistory(ctx, s.facet, s.cached(nodeID))
-	if err != nil {
-		return nil, err
-	}
-	end := limit
-	if end < 0 {
-		end = max(len(entries)+limit, 0)
-	}
-	end = min(end, len(entries))
-	out := make([]RevisionMeta, 0, end)
-	for i := len(entries) - 1; i >= len(entries)-end; i-- {
-		e := entries[i]
-		author := e.Author
-		if author == "" {
-			author = "human"
-		}
-		out = append(out, RevisionMeta{
-			Revision: strconv.FormatInt(e.Tx, 10), Kind: "save", AuthoredBy: author, Sections: 1,
-		})
-	}
-	return out, nil
-}
-
-// ReadRevisionAt is the body as it stood at the transaction a revision names.
-// A revision that is no number reads as empty, as does one predating the body.
-func (s *Store) ReadRevisionAt(ctx context.Context, nodeID, revision string) ([]tree.Section, error) {
-	if _, err := resolve(s.root, nodeID); err != nil {
-		return nil, err
-	}
-	tx, ok := parseInt(revision)
-	if !ok {
-		return []tree.Section{}, nil
-	}
-	container, err := s.container(ctx, nodeID)
-	if err != nil {
-		return nil, err
-	}
-	read, err := tree.ReadContainer(ctx, s.facet, container, tree.ReadOpts{AsOfTx: &tx})
-	if err != nil {
-		return nil, err
-	}
-	return tree.SectionsOf(read.Blocks), nil
-}
-
-// parseInt reads the integer a string opens with, as a lenient parse does: blanks
-// first, an optional sign, then digits; the rest is ignored.
-func parseInt(text string) (int64, bool) {
-	t := strings.TrimSpace(text)
-	end := 0
-	if strings.HasPrefix(t, "+") || strings.HasPrefix(t, "-") {
-		end = 1
-	}
-	for end < len(t) && t[end] >= '0' && t[end] <= '9' {
-		end++
-	}
-	n, err := strconv.ParseInt(t[:end], 10, 64)
-	return n, err == nil
-}
-
-// HasBody is the block count of each node id; one that fails to read counts 0.
-func (s *Store) HasBody(ctx context.Context, nodeIDs []string) (map[string]int, error) {
-	out := make(map[string]int, len(nodeIDs))
-	for _, nodeID := range nodeIDs {
-		out[nodeID] = 0
-		abs, err := resolve(s.root, nodeID)
-		if err != nil {
-			continue
-		}
-		unlock := s.lock(abs)
-		blocks, err := s.ingest(ctx, nodeID, abs)
-		unlock()
-		if err == nil {
-			out[nodeID] = len(blocks)
-		}
-	}
-	return out, nil
 }

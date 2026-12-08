@@ -34,39 +34,54 @@ func (s *Store) ApplySectionOps(ctx context.Context, nodeID string, ops []Sectio
 	}
 	var containerOps []tree.Op
 	var plan []planned
-	for _, op := range ops {
-		switch op.Op {
+	for _, sectionOp := range ops {
+		switch sectionOp.Op {
 		case OpAdd:
-			plan = append(plan, planned{addAt: len(containerOps), isAdd: true, orderKey: deref(op.OrderKey)})
-			containerOps = append(containerOps, tree.Op{Kind: tree.KindAdd, Text: op.Text, Position: deref(op.OrderKey)})
+			plan = append(plan, planned{addAt: len(containerOps), isAdd: true, orderKey: deref(sectionOp.OrderKey)})
+			containerOps = append(
+				containerOps,
+				tree.Op{Kind: tree.KindAdd, Text: sectionOp.Text, Position: deref(sectionOp.OrderKey)},
+			)
 		case OpUpdate:
-			cur, ok := bySlot[op.SectionID]
+			cur, ok := bySlot[sectionOp.SectionID]
 			if !ok {
-				return ApplyResult{}, staleSection(op.SectionID, nodeID)
+				return ApplyResult{}, staleSection(sectionOp.SectionID, nodeID)
 			}
-			containerOps = append(containerOps, tree.Op{Kind: tree.KindUpdate, Slot: cur.Slot, OldBlobID: blobOf(cur), Text: op.Text})
+			containerOps = append(
+				containerOps,
+				tree.Op{Kind: tree.KindUpdate, Slot: cur.Slot, OldBlobID: blobOf(cur), Text: sectionOp.Text},
+			)
 			key := cur.Position
-			if op.OrderKey != nil && *op.OrderKey != cur.Position {
-				key = *op.OrderKey
-				containerOps = append(containerOps, tree.Op{Kind: tree.KindReorder, Slot: cur.Slot, OldPosition: cur.Position, Position: key})
+			if sectionOp.OrderKey != nil && *sectionOp.OrderKey != cur.Position {
+				key = *sectionOp.OrderKey
+				containerOps = append(
+					containerOps,
+					tree.Op{Kind: tree.KindReorder, Slot: cur.Slot, OldPosition: cur.Position, Position: key},
+				)
 			}
 			plan = append(plan, planned{id: cur.Slot, orderKey: key})
 		case OpDelete:
-			cur, ok := bySlot[op.SectionID]
+			cur, ok := bySlot[sectionOp.SectionID]
 			if !ok {
-				return ApplyResult{}, staleSection(op.SectionID, nodeID)
+				return ApplyResult{}, staleSection(sectionOp.SectionID, nodeID)
 			}
 			if cur.BlobID != nil {
-				containerOps = append(containerOps, tree.Op{Kind: tree.KindRemove, Slot: cur.Slot, Position: cur.Position, BlobID: *cur.BlobID})
+				containerOps = append(
+					containerOps,
+					tree.Op{Kind: tree.KindRemove, Slot: cur.Slot, Position: cur.Position, BlobID: *cur.BlobID},
+				)
 			}
 			plan = append(plan, planned{id: cur.Slot, orderKey: cur.Position})
 		default:
-			cur, ok := bySlot[op.SectionID]
+			cur, ok := bySlot[sectionOp.SectionID]
 			if !ok {
-				return ApplyResult{}, staleSection(op.SectionID, nodeID)
+				return ApplyResult{}, staleSection(sectionOp.SectionID, nodeID)
 			}
-			key := deref(op.OrderKey)
-			containerOps = append(containerOps, tree.Op{Kind: tree.KindReorder, Slot: cur.Slot, OldPosition: cur.Position, Position: key})
+			key := deref(sectionOp.OrderKey)
+			containerOps = append(
+				containerOps,
+				tree.Op{Kind: tree.KindReorder, Slot: cur.Slot, OldPosition: cur.Position, Position: key},
+			)
 			plan = append(plan, planned{id: cur.Slot, orderKey: key})
 		}
 	}
@@ -79,22 +94,24 @@ func (s *Store) ApplySectionOps(ctx context.Context, nodeID string, ops []Sectio
 		minted = res.Minted
 	}
 	applied := make([]AppliedOp, len(plan))
-	for i, p := range plan {
-		id := p.id
-		if p.isAdd {
-			if m, ok := minted[p.addAt]; ok {
-				id = m
+	for idx, planned := range plan {
+		ident := planned.id
+		if planned.isAdd {
+			if m, ok := minted[planned.addAt]; ok {
+				ident = m
 			}
 		}
-		applied[i] = AppliedOp{ID: id, OrderKey: p.orderKey}
+		applied[idx] = AppliedOp{ID: ident, OrderKey: planned.orderKey}
 	}
 	fresh, err := s.blocks(ctx, nodeID)
 	if err != nil {
 		return ApplyResult{}, err
 	}
-	if err := s.project(ctx, nodeID, abs, projectionOf(fresh)); err != nil {
+	err = s.project(ctx, nodeID, abs, projectionOf(fresh))
+	if err != nil {
 		return ApplyResult{}, err
 	}
+
 	return ApplyResult{Sections: tree.SectionsOf(fresh), Applied: applied}, nil
 }
 
@@ -102,5 +119,6 @@ func deref(s *string) string {
 	if s == nil {
 		return ""
 	}
+
 	return *s
 }

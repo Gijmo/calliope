@@ -35,17 +35,20 @@ func (d *door) CallReply(_ context.Context, verb string, args map[string]any) (m
 		d.t.Fatal(err)
 	}
 	var wire map[string]any
-	if err := json.Unmarshal(raw, &wire); err != nil {
+	err = json.Unmarshal(raw, &wire)
+	if err != nil {
 		d.t.Fatal(err)
 	}
 	d.verbs = append(d.verbs, verb)
 	d.args = append(d.args, wire)
+
 	return d.answer(verb, args)
 }
 
 func replying(v any) func(string, map[string]any) (mcpclient.Reply, error) {
 	return func(string, map[string]any) (mcpclient.Reply, error) {
 		raw, _ := json.Marshal(v)
+
 		return mcpclient.Reply{Structured: raw}, nil
 	}
 }
@@ -53,16 +56,19 @@ func replying(v any) func(string, map[string]any) (mcpclient.Reply, error) {
 func dialOver(t *testing.T, answer func(string, map[string]any) (mcpclient.Reply, error)) (*LocalDial, *door) {
 	t.Helper()
 	d := &door{t: t, answer: answer}
+
 	return NewLocalDialOver(d, LocalAuthor), d
 }
 
 func wireOps(t *testing.T, ops []chaosdial.Op, scope string) []any {
 	t.Helper()
-	dial, d := dialOver(t, replying(map[string]any{"tx": 1, "results": []any{}}))
-	if _, err := dial.Admit(bg, ops, scope, nil); err != nil {
+	dial, door := dialOver(t, replying(map[string]any{"tx": 1, results: []any{}}))
+	_, err := dial.Admit(bg, ops, scope, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return d.args[0]["ops"].([]any)
+
+	return door.args[0][ops2].([]any)
 }
 
 func obj(kv ...any) map[string]any {
@@ -70,12 +76,14 @@ func obj(kv ...any) map[string]any {
 	for i := 0; i < len(kv); i += 2 {
 		out[kv[i].(string)] = kv[i+1]
 	}
+
 	return out
 }
 
 func lit(s string) chaosdial.Target { return chaosdial.Literal(s) }
 
 func TestContentHashAndNameHashArePinnedToTheCourtsConstants(t *testing.T) {
+	t.Parallel()
 	got, err := ContentHash("done", "", "")
 	if err != nil || got != doneHash {
 		t.Fatalf("ContentHash(done) = %q, %v", got, err)
@@ -86,6 +94,7 @@ func TestContentHashAndNameHashArePinnedToTheCourtsConstants(t *testing.T) {
 }
 
 func TestContentHashRefusesAScalarFieldCarryingTheUnitSeparator(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][3]string{{"a\x1fb", "", ""}, {"a", "d\x1f", ""}, {"a", "", "l\x1f"}} {
 		_, err := ContentHash(args[0], args[1], args[2])
 		if chaosdial.CodeOf(err) != chaosdial.CodeBadResult || !strings.Contains(err.Error(), "0x1f") {
@@ -95,6 +104,7 @@ func TestContentHashRefusesAScalarFieldCarryingTheUnitSeparator(t *testing.T) {
 }
 
 func TestTheToWireBatchOfACreateALiteralEdgeAndANodeEdge(t *testing.T) {
+	t.Parallel()
 	got := wireOps(t, []chaosdial.Op{
 		chaosdial.OpCreate("Work", "the-card"),
 		chaosdial.OpAdd("the-card", "status", lit("done")),
@@ -112,7 +122,12 @@ func TestTheToWireBatchOfACreateALiteralEdgeAndANodeEdge(t *testing.T) {
 }
 
 func TestABlobTargetCrossesAsTheBlobObjectForm(t *testing.T) {
-	got := wireOps(t, []chaosdial.Op{chaosdial.OpAdd(strings.Repeat("aa", 32), "tree_content", chaosdial.Blob("17"))}, "notes")
+	t.Parallel()
+	got := wireOps(
+		t,
+		[]chaosdial.Op{chaosdial.OpAdd(strings.Repeat("aa", 32), "tree_content", chaosdial.Blob("17"))},
+		"notes",
+	)
 	if len(got) != 1 {
 		t.Fatalf("ops = %v", got)
 	}
@@ -123,6 +138,7 @@ func TestABlobTargetCrossesAsTheBlobObjectForm(t *testing.T) {
 }
 
 func TestAnUnboundScopeIsRefusedAsAPhantomGraph(t *testing.T) {
+	t.Parallel()
 	dial, d := dialOver(t, replying(nil))
 	_, err := dial.Admit(bg, []chaosdial.Op{chaosdial.OpCreate("Note", "x")}, "", nil)
 	if chaosdial.CodeOf(err) != chaosdial.CodeBadResult || !strings.Contains(err.Error(), "scope") {
@@ -134,8 +150,9 @@ func TestAnUnboundScopeIsRefusedAsAPhantomGraph(t *testing.T) {
 }
 
 func TestAnAmbiguousEdgeTargetIsRefused(t *testing.T) {
+	t.Parallel()
 	dial, _ := dialOver(t, replying(nil))
-	both := chaosdial.Target{ToLiteral: ptr("x"), ToBlob: ptr("1")}
+	both := chaosdial.Target{ToLiteral: new("x"), ToBlob: new("1")}
 	_, err := dial.Admit(bg, []chaosdial.Op{chaosdial.OpAdd("a", "p", both)}, "notes", nil)
 	if chaosdial.CodeOf(err) != chaosdial.CodeBadResult {
 		t.Fatalf("err = %v", err)
@@ -143,6 +160,7 @@ func TestAnAmbiguousEdgeTargetIsRefused(t *testing.T) {
 }
 
 func TestTheFirstCreateWinsADuplicateLabel(t *testing.T) {
+	t.Parallel()
 	got := wireOps(t, []chaosdial.Op{
 		chaosdial.OpCreate("Note", "twin"),
 		chaosdial.OpCreate("Note", "twin"),
@@ -154,6 +172,7 @@ func TestTheFirstCreateWinsADuplicateLabel(t *testing.T) {
 }
 
 func TestARemoveEdgePinsToItsRecordedGraph(t *testing.T) {
+	t.Parallel()
 	graph := strings.Repeat("cd", 32)
 	got := wireOps(t, []chaosdial.Op{chaosdial.OpRemove("a", "p", lit("v"), graph)}, "notes")
 	if row := got[1].(map[string]any); row["op"] != "removeEdge" || row["g"] != graph {
@@ -162,7 +181,12 @@ func TestARemoveEdgePinsToItsRecordedGraph(t *testing.T) {
 }
 
 func TestAnInstantInternsAsMicrosecondsAndHashesTheCanonicalForm(t *testing.T) {
-	got := wireOps(t, []chaosdial.Op{chaosdial.OpAdd("aa11", "mtime", chaosdial.TypedLiteral(zInstant, "instant"))}, "notes")
+	t.Parallel()
+	got := wireOps(
+		t,
+		[]chaosdial.Op{chaosdial.OpAdd("aa11", "mtime", chaosdial.TypedLiteral(zInstant, "instant"))},
+		"notes",
+	)
 	if !reflect.DeepEqual(got[0], obj("op", "intern", "value", micros, "dtype", "instant")) {
 		t.Fatalf("intern = %v", got[0])
 	}
@@ -174,8 +198,13 @@ func TestAnInstantInternsAsMicrosecondsAndHashesTheCanonicalForm(t *testing.T) {
 }
 
 func TestTheSameInstantInTwoSpellingsIsOneScalar(t *testing.T) {
+	t.Parallel()
 	spell := func(literal string) any {
-		return wireOps(t, []chaosdial.Op{chaosdial.OpAdd("aa11", "mtime", chaosdial.TypedLiteral(literal, "instant"))}, "notes")[1]
+		return wireOps(
+			t,
+			[]chaosdial.Op{chaosdial.OpAdd("aa11", "mtime", chaosdial.TypedLiteral(literal, "instant"))},
+			"notes",
+		)[1]
 	}
 	if !reflect.DeepEqual(spell(zInstant), spell(eastern)) {
 		t.Fatal("two spellings of one instant hashed apart")
@@ -183,7 +212,12 @@ func TestTheSameInstantInTwoSpellingsIsOneScalar(t *testing.T) {
 }
 
 func TestAWallclockInternsCanonicalAndAnUntypedLiteralIsUnchanged(t *testing.T) {
-	typed := wireOps(t, []chaosdial.Op{chaosdial.OpAdd("aa11", "ctime", chaosdial.TypedLiteral("2026-10-17T18:11:45.5", "wallclock"))}, "notes")
+	t.Parallel()
+	typed := wireOps(
+		t,
+		[]chaosdial.Op{chaosdial.OpAdd("aa11", "ctime", chaosdial.TypedLiteral("2026-10-17T18:11:45.5", "wallclock"))},
+		"notes",
+	)
 	if !reflect.DeepEqual(typed[0], obj("op", "intern", "value", "2026-10-17T18:11:45.500000", "dtype", "wallclock")) {
 		t.Fatalf("intern = %v", typed[0])
 	}
@@ -194,49 +228,67 @@ func TestAWallclockInternsCanonicalAndAnUntypedLiteralIsUnchanged(t *testing.T) 
 }
 
 func TestADtypeItCannotCanonicaliseIsRefused(t *testing.T) {
+	t.Parallel()
 	dial, _ := dialOver(t, replying(nil))
-	_, err := dial.Admit(bg, []chaosdial.Op{chaosdial.OpAdd("aa11", "mtime", chaosdial.TypedLiteral("soon", "instant"))}, "notes", nil)
+	_, err := dial.Admit(
+		bg,
+		[]chaosdial.Op{chaosdial.OpAdd("aa11", "mtime", chaosdial.TypedLiteral("soon", "instant"))},
+		"notes",
+		nil,
+	)
 	if chaosdial.CodeOf(err) != chaosdial.CodeBadResult {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestAdmitCapturesAsHumanAlwaysAdmittedWithNoViolations(t *testing.T) {
+	t.Parallel()
 	node := strings.Repeat("a", 64)
-	dial, d := dialOver(t, replying(map[string]any{"tx": 4, "results": []any{obj("op", "createNode", "id", node), obj("op", "addEdge", "id", "x")}}))
+	dial, door := dialOver(
+		t,
+		replying(map[string]any{"tx": 4, results: []any{obj(
+			"op",
+			"createNode",
+			"id",
+			node,
+		), obj("op", "addEdge", "id", "x")}}),
+	)
 	out, err := dial.Admit(bg, []chaosdial.Op{chaosdial.OpCreate("Note", "n")}, "notes", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !out.Admitted || !reflect.DeepEqual(out.Minted, []string{node}) || len(out.Violations) != 0 || out.Tx == nil || *out.Tx != 4 {
+	if !out.Admitted || !reflect.DeepEqual(out.Minted, []string{node}) || len(out.Violations) != 0 || out.Tx == nil ||
+		*out.Tx != 4 {
 		t.Fatalf("out = %+v", out)
 	}
-	if d.verbs[0] != "capture" || d.args[0]["author"] != "human" {
-		t.Fatalf("call = %s %v", d.verbs[0], d.args[0])
+	if door.verbs[0] != "capture" || door.args[0]["author"] != "human" {
+		t.Fatalf("call = %s %v", door.verbs[0], door.args[0])
 	}
-	if _, has := d.args[0]["expect"]; has {
+	if _, has := door.args[0]["expect"]; has {
 		t.Fatal("an expectation rode a batch that named none")
 	}
 }
 
 func TestAdmitCarriesItsExpectations(t *testing.T) {
-	dial, d := dialOver(t, replying(map[string]any{"results": []any{}}))
+	t.Parallel()
+	dial, door := dialOver(t, replying(map[string]any{results: []any{}}))
 	expect := []chaosdial.Expect{chaosdial.ExpectHeldBlob(strings.Repeat("a", 64), "tree_content", "7")}
 	out, err := dial.Admit(bg, []chaosdial.Op{chaosdial.OpCreate("Note", "n")}, "notes", expect)
 	if err != nil || out.Tx != nil {
 		t.Fatalf("out = %+v, %v", out, err)
 	}
-	if got, ok := d.args[0]["expect"].([]any); !ok || len(got) != 1 {
-		t.Fatalf("expect = %v", d.args[0]["expect"])
+	if got, ok := door.args[0]["expect"].([]any); !ok || len(got) != 1 {
+		t.Fatalf("expect = %v", door.args[0]["expect"])
 	}
 }
 
 func TestAdmitReadsTheResultEnvelopeAndTheTextForm(t *testing.T) {
+	t.Parallel()
 	node := strings.Repeat("b", 64)
-	body := map[string]any{"tx": 2, "results": []any{obj("op", "createNode", "id", node)}}
+	body := map[string]any{"tx": 2, results: []any{obj("op", "createNode", "id", node)}}
 	for name, reply := range map[string]mcpclient.Reply{
 		"enveloped": {Structured: mustJSON(map[string]any{"result": body})},
-		"text":      {Texts: []string{string(mustJSON(body))}},
+		text2:       {Texts: []string{string(mustJSON(body))}},
 	} {
 		dial, _ := dialOver(t, func(string, map[string]any) (mcpclient.Reply, error) { return reply, nil })
 		out, err := dial.Admit(bg, []chaosdial.Op{chaosdial.OpCreate("Note", "n")}, "notes", nil)
@@ -251,10 +303,12 @@ func mustJSON(v any) json.RawMessage {
 	if err != nil {
 		panic(err)
 	}
+
 	return raw
 }
 
 func TestAnEmptyOrUnreadableCaptureResultIsABadResult(t *testing.T) {
+	t.Parallel()
 	for name, reply := range map[string]mcpclient.Reply{
 		"nothing":   {},
 		"null":      {Structured: json.RawMessage("null")},
@@ -271,12 +325,14 @@ func TestAnEmptyOrUnreadableCaptureResultIsABadResult(t *testing.T) {
 	dial, _ := dialOver(t, func(string, map[string]any) (mcpclient.Reply, error) {
 		return mcpclient.Reply{Texts: []string{"{not json"}}, nil
 	})
-	if _, err := dial.Admit(bg, []chaosdial.Op{chaosdial.OpCreate("Note", "n")}, "notes", nil); err == nil {
+	_, err := dial.Admit(bg, []chaosdial.Op{chaosdial.OpCreate("Note", "n")}, "notes", nil)
+	if err == nil {
 		t.Fatal("a body that is not JSON was admitted")
 	}
 }
 
 func TestARefusedCaptureIsAWireErrorAndAConflictKeepsItsCode(t *testing.T) {
+	t.Parallel()
 	refusal := func(code, detail string) func(string, map[string]any) (mcpclient.Reply, error) {
 		return func(verb string, _ map[string]any) (mcpclient.Reply, error) {
 			return mcpclient.Reply{}, &mcpclient.ToolError{Verb: verb, Text: code + ": " + detail, Code: code, Detail: detail}
@@ -292,7 +348,7 @@ func TestARefusedCaptureIsAWireErrorAndAConflictKeepsItsCode(t *testing.T) {
 	if chaosdial.CodeOf(err) != chaosdial.CodeWireError || !strings.Contains(err.Error(), "local capture: ") {
 		t.Fatalf("err = %v", err)
 	}
-	boom := errors.New("connection refused")
+	boom := errConnectionRefused
 	dial, _ = dialOver(t, func(string, map[string]any) (mcpclient.Reply, error) { return mcpclient.Reply{}, boom })
 	if _, err = dial.Admit(bg, []chaosdial.Op{chaosdial.OpCreate("Note", "n")}, "notes", nil); !errors.Is(err, boom) {
 		t.Fatalf("err = %v", err)
@@ -300,29 +356,53 @@ func TestARefusedCaptureIsAWireErrorAndAConflictKeepsItsCode(t *testing.T) {
 }
 
 func TestThePlacedReadsRideTheSameLoopbackDoor(t *testing.T) {
+	t.Parallel()
 	node, graph := strings.Repeat("aa", 32), strings.Repeat("cc", 32)
-	dial, d := dialOver(t, func(verb string, _ map[string]any) (mcpclient.Reply, error) {
+	dial, door := dialOver(t, func(verb string, _ map[string]any) (mcpclient.Reply, error) {
 		if verb == "materialize_edges" {
-			return mcpclient.Reply{Structured: mustJSON(map[string]any{"edges": []any{obj("predicate", "p", "value", "v", "graph", graph)}})}, nil
+			return mcpclient.Reply{Structured: mustJSON(map[string]any{"edges": []any{obj(
+				"predicate",
+				"p",
+				"value",
+				"v",
+				"graph",
+				graph,
+			)}})}, nil
 		}
-		return mcpclient.Reply{Structured: mustJSON([]any{obj("s", strings.Repeat("bb", 32), "predicate", "q", "o", node, "o_domain", "node", "g", graph)})}, nil
+
+		return mcpclient.Reply{Structured: mustJSON([]any{obj(
+			"s",
+			strings.Repeat("bb", 32),
+			"predicate",
+			"q",
+			"o",
+			node,
+			"o_domain",
+			"node",
+			"g",
+			graph,
+		)})}, nil
 	})
 	edges, err := dial.PlacedEdges(bg, node)
-	if err != nil || len(edges) != 1 || edges[0].Subject != node || edges[0].Predicate != "p" || edges[0].IsNode || edges[0].Graph != graph {
+	if err != nil || len(edges) != 1 || edges[0].Subject != node || edges[0].Predicate != "p" || edges[0].IsNode ||
+		edges[0].Graph != graph {
 		t.Fatalf("placed = %+v, %v", edges, err)
 	}
 	refs, err := dial.Referrers(bg, node)
 	if err != nil || len(refs) != 1 {
 		t.Fatalf("referrers = %+v, %v", refs, err)
 	}
-	if !reflect.DeepEqual(d.verbs, []string{"materialize_edges", "quads_to"}) {
-		t.Fatalf("verbs = %v", d.verbs)
+	if !reflect.DeepEqual(door.verbs, []string{"materialize_edges", "quads_to"}) {
+		t.Fatalf("verbs = %v", door.verbs)
 	}
 }
 
 func TestADialOverAURLBuildsWithoutDialling(t *testing.T) {
+	t.Parallel()
 	dial := NewLocalDial("http://127.0.0.1:1")
 	if dial == nil || dial.author != LocalAuthor {
 		t.Fatalf("dial = %+v", dial)
 	}
 }
+
+var errConnectionRefused = errors.New("connection refused")

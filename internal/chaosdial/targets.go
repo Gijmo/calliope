@@ -17,6 +17,7 @@ func LiteralTarget(predicate, value string) Target {
 			literal = canon
 		}
 	}
+
 	return TypedLiteral(literal, dtype)
 }
 
@@ -29,5 +30,6 @@ func RetractTargets(predicate, value string) []Target {
 	if dtype := instant.TimeDtype(predicate, value); dtype != "" {
 		out = append(out, TypedLiteral(value, dtype))
 	}
+
 	return out
 }

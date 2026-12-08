@@ -6,18 +6,19 @@ import (
 )
 
 func TestTheFixtureModelsTheRetractHazard(t *testing.T) {
+	t.Parallel()
 	const (
 		z       = "2026-10-17T22:11:45.188Z"
 		eastern = "2026-10-17T18:11:45.188000-04:00"
 	)
-	f := NewFixture()
-	minted, err := f.Admit(bg, []Op{OpCreate("Note", "H/a")}, scope, nil)
+	fixture := NewFixture()
+	minted, err := fixture.Admit(bg, []Op{OpCreate(testNote, "H/a")}, scope, nil)
 	if err != nil || len(minted.Minted) != 1 {
 		t.Fatalf("mint = %+v, %v", minted, err)
 	}
 	node := minted.Minted[0]
 	values := func() []string {
-		edges, err := f.Edges(bg, node)
+		edges, err := fixture.Edges(bg, node)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -27,20 +28,22 @@ func TestTheFixtureModelsTheRetractHazard(t *testing.T) {
 				out = append(out, e.Value)
 			}
 		}
+
 		return out
 	}
 	admit := func(op Op) {
 		t.Helper()
-		if _, err := f.Admit(bg, []Op{op}, scope, nil); err != nil {
+		_, err := fixture.Admit(bg, []Op{op}, scope, nil)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	admit(OpAdd(node, "mtime", TypedLiteral(z, "instant")))
+	admit(OpAdd(node, "mtime", TypedLiteral(z, testInstant)))
 	admit(OpRemove(node, "mtime", Literal(eastern), ""))
 	if got := values(); !slices.Equal(got, []string{eastern}) {
 		t.Fatalf("an untyped retract of the rendering removed the instant: %v", got)
 	}
-	admit(OpRemove(node, "mtime", TypedLiteral(eastern, "instant"), ""))
+	admit(OpRemove(node, "mtime", TypedLiteral(eastern, testInstant), ""))
 	if got := values(); len(got) != 0 {
 		t.Fatalf("a typed retract missed: %v", got)
 	}

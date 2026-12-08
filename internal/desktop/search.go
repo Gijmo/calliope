@@ -55,6 +55,7 @@ func ExtractWikilinks(text string) []string {
 		}
 		out = append(out, mdSuffix.ReplaceAllString(strings.ToLower(raw[strings.LastIndex(raw, "/")+1:]), ""))
 	}
+
 	return out
 }
 
@@ -67,125 +68,34 @@ func clip(text string) string {
 	if len(runes) <= snippetMax {
 		return text
 	}
+
 	return string(runes[:snippetMax-1]) + snippetTail
 }
-
-// ensureSearch creates the index tables once. A failed attempt is retried by
-// the next call.
-func (s *Store) ensureSearch(ctx context.Context) error {
-	if s.pool == nil {
-		return errSearchDark
-	}
-	s.searchMu.Lock()
-	defer s.searchMu.Unlock()
-	if s.searchReady {
-		return nil
-	}
-	if _, err := s.pool.Exec(ctx, searchSQL); err != nil {
-		return err
-	}
-	s.searchReady = true
-	return nil
-}
-
-// index puts a body in the search index. A search that is dark is not a write
-// failure.
-func (s *Store) index(ctx context.Context, nodeID, text string) {
-	if s.ensureSearch(ctx) != nil {
-		return
-	}
-	const upsert = `INSERT INTO local_search (path, title, body) VALUES ($1, $2, $3)
-         ON CONFLICT (path) DO UPDATE SET title = $2, body = $3`
-	if _, err := s.pool.Exec(ctx, upsert, nodeID, titleOf(nodeID), text); err != nil {
-		return
-	}
-	if _, err := s.pool.Exec(ctx, `DELETE FROM local_links WHERE path = $1`, nodeID); err != nil {
-		return
-	}
-	targets := dedupe(ExtractWikilinks(text))
-	if len(targets) == 0 {
-		return
-	}
-	_, _ = s.pool.Exec(ctx, `INSERT INTO local_links (path, target)
-           SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, nodeID, targets)
-}
-
-func (s *Store) unindex(ctx context.Context, nodeID string) {
-	if s.ensureSearch(ctx) != nil {
-		return
-	}
-	if _, err := s.pool.Exec(ctx, `DELETE FROM local_search WHERE path = $1`, nodeID); err != nil {
-		return
-	}
-	_, _ = s.pool.Exec(ctx, `DELETE FROM local_links WHERE path = $1`, nodeID)
-}
-
-func dedupe(in []string) []string {
-	seen := make(map[string]struct{}, len(in))
-	out := make([]string, 0, len(in))
-	for _, v := range in {
-		if _, dup := seen[v]; !dup {
-			seen[v] = struct{}{}
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
-var _ search.SearchProvider = (*Store)(nil)
 
 // Search is a full-text search of the working tree's bodies. The semantic arm
 // is always dark here, the full-text arm dark when no index is wired or the
 // query fails. scope narrows by path prefix; k zero is the default depth.
-func (s *Store) Search(ctx context.Context, query, scope string, k int) (search.SearchResponse, error) {
+func (s *Store) Search(ctx context.Context, query, scope string, key int) (search.SearchResponse, error) {
 	trimmed := strings.TrimSpace(query)
 	if trimmed == "" {
 		return search.SearchResponse{}, refuse(CodeBadRequest, "empty query.")
 	}
-	if k == 0 {
-		k = defaultK
+	if key == 0 {
+		key = defaultK
 	}
 	out := search.SearchResponse{
 		Hits: []search.SearchHit{}, ArmsQueried: []search.SearchArm{}, ArmsDark: []search.SearchArm{search.ArmSemantic},
 	}
-	hits, err := s.ftsHits(ctx, trimmed, scope, min(k, armDepth))
+	hits, err := s.ftsHits(ctx, trimmed, scope, min(key, armDepth))
 	if err != nil {
 		out.ArmsDark = []search.SearchArm{search.ArmFTS, search.ArmSemantic}
+
 		return out, nil
 	}
 	out.ArmsQueried = []search.SearchArm{search.ArmFTS}
 	out.Hits = hits
-	return out, nil
-}
 
-func (s *Store) ftsHits(ctx context.Context, query, scope string, limit int) ([]search.SearchHit, error) {
-	if err := s.ensureSearch(ctx); err != nil {
-		return nil, err
-	}
-	var scoped any
-	if scope != "" {
-		scoped = scope
-	}
-	rows, err := s.pool.Query(ctx, `SELECT path, ts_rank(tsv, q) AS rank,
-                ts_headline('english', body, q,
-                  'MaxWords=40, MinWords=10, MaxFragments=1') AS snippet
-           FROM local_search, websearch_to_tsquery('english', $1) q
-          WHERE tsv @@ q AND ($2::text IS NULL OR path LIKE $2 || '%')
-          ORDER BY rank DESC LIMIT $3`, query, scoped, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	hits := []search.SearchHit{}
-	for rows.Next() {
-		var path, snippet string
-		var rank float64
-		if err := rows.Scan(&path, &rank, &snippet); err != nil {
-			return nil, err
-		}
-		hits = append(hits, search.SearchHit{ID: path, Snippet: clip(snippet), Score: rank, Arms: []search.SearchArm{search.ArmFTS}})
-	}
-	return hits, rows.Err()
+	return out, nil
 }
 
 // Mentions is where a node is mentioned: the notes that wikilink it are linked;
@@ -212,7 +122,113 @@ func (s *Store) Mentions(ctx context.Context, nodeID string) (search.MentionsRes
 			unlinked = append(unlinked, search.Mention{ID: h.ID, Snippet: h.Snippet})
 		}
 	}
+
 	return search.MentionsResponse{Linked: linked, Unlinked: unlinked}, nil
+}
+
+// ensureSearch creates the index tables once. A failed attempt is retried by
+// the next call.
+func (s *Store) ensureSearch(ctx context.Context) error {
+	if s.pool == nil {
+		return errSearchDark
+	}
+	s.searchMu.Lock()
+	defer s.searchMu.Unlock()
+	if s.searchReady {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, searchSQL)
+	if err != nil {
+		return err
+	}
+	s.searchReady = true
+
+	return nil
+}
+
+func dedupe(in []string) []string {
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, v := range in {
+		if _, dup := seen[v]; !dup {
+			seen[v] = struct{}{}
+			out = append(out, v)
+		}
+	}
+
+	return out
+}
+
+var _ search.SearchProvider = (*Store)(nil)
+
+// index puts a body in the search index. A search that is dark is not a write
+// failure.
+func (s *Store) index(ctx context.Context, nodeID, text string) {
+	if s.ensureSearch(ctx) != nil {
+		return
+	}
+	const upsert = `INSERT INTO local_search (path, title, body) VALUES ($1, $2, $3)
+         ON CONFLICT (path) DO UPDATE SET title = $2, body = $3`
+	_, err := s.pool.Exec(ctx, upsert, nodeID, titleOf(nodeID), text)
+	if err != nil {
+		return
+	}
+	_, err = s.pool.Exec(ctx, `DELETE FROM local_links WHERE path = $1`, nodeID)
+	if err != nil {
+		return
+	}
+	targets := dedupe(ExtractWikilinks(text))
+	if len(targets) == 0 {
+		return
+	}
+	_, _ = s.pool.Exec(ctx, `INSERT INTO local_links (path, target)
+           SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, nodeID, targets)
+}
+
+func (s *Store) unindex(ctx context.Context, nodeID string) {
+	if s.ensureSearch(ctx) != nil {
+		return
+	}
+	_, err := s.pool.Exec(ctx, `DELETE FROM local_search WHERE path = $1`, nodeID)
+	if err != nil {
+		return
+	}
+	_, _ = s.pool.Exec(ctx, `DELETE FROM local_links WHERE path = $1`, nodeID)
+}
+
+func (s *Store) ftsHits(ctx context.Context, query, scope string, limit int) ([]search.SearchHit, error) {
+	if err := s.ensureSearch(ctx); err != nil {
+		return nil, err
+	}
+	var scoped any
+	if scope != "" {
+		scoped = scope
+	}
+	rows, err := s.pool.Query(ctx, `SELECT path, ts_rank(tsv, q) AS rank,
+                ts_headline('english', body, q,
+                  'MaxWords=40, MinWords=10, MaxFragments=1') AS snippet
+           FROM local_search, websearch_to_tsquery('english', $1) q
+          WHERE tsv @@ q AND ($2::text IS NULL OR path LIKE $2 || '%')
+          ORDER BY rank DESC LIMIT $3`, query, scoped, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	hits := []search.SearchHit{}
+	for rows.Next() {
+		var path, snippet string
+		var rank float64
+		err := rows.Scan(&path, &rank, &snippet)
+		if err != nil {
+			return nil, err
+		}
+		hits = append(
+			hits,
+			search.SearchHit{ID: path, Snippet: clip(snippet), Score: rank, Arms: []search.SearchArm{search.ArmFTS}},
+		)
+	}
+
+	return hits, rows.Err()
 }
 
 func (s *Store) linkedMentions(ctx context.Context, nodeID, title string) ([]search.Mention, error) {
@@ -226,10 +242,12 @@ func (s *Store) linkedMentions(ctx context.Context, nodeID, title string) ([]sea
 	linked := []search.Mention{}
 	for rows.Next() {
 		var path, body string
-		if err := rows.Scan(&path, &body); err != nil {
+		err := rows.Scan(&path, &body)
+		if err != nil {
 			return nil, err
 		}
 		linked = append(linked, search.Mention{ID: path, Snippet: clip(body)})
 	}
+
 	return linked, rows.Err()
 }

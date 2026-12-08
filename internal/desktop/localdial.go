@@ -32,6 +32,7 @@ func ContentHash(value, dtype, lang string) (string, error) {
 				"canonical form — refused (themis ContentHash's own rule)",
 		}
 	}
+
 	return hash, nil
 }
 
@@ -43,6 +44,7 @@ func ContentHash(value, dtype, lang string) (string, error) {
 // wire error, like any other store fault.
 type LocalDial struct {
 	*chaosdial.Live
+
 	chaos  chaosdial.Caller
 	author string
 }
@@ -57,6 +59,7 @@ func NewLocalDial(chaosURL string) *LocalDial {
 	door := mcpclient.Dial(chaosURL, "chaos", nil,
 		mcpclient.WithTransport(mcpclient.TransportREST),
 		mcpclient.WithTimeout(localTimeout))
+
 	return NewLocalDialOver(door, LocalAuthor)
 }
 
@@ -68,18 +71,24 @@ func NewLocalDialOver(chaos chaosdial.Caller, author string) *LocalDial {
 		ChaosURL: "local", ThemisURL: "local", Chaos: chaos, Themis: chaos,
 		DirectCapture: &direct,
 	})
+
 	return &LocalDial{Live: live, chaos: chaos, author: author}
 }
 
 // Admit translates the batch and lands it as one capture.
-func (d *LocalDial) Admit(ctx context.Context, ops []chaosdial.Op, scope string, expect []chaosdial.Expect) (chaosdial.AdmitResult, error) {
+func (d *LocalDial) Admit(
+	ctx context.Context,
+	ops []chaosdial.Op,
+	scope string,
+	expect []chaosdial.Expect,
+) (chaosdial.AdmitResult, error) {
 	plan, err := admitcapture.Translate(admitcapture.Request{
 		Ops: chaosdial.CanonicalOps(ops), Scope: scope, Expect: chaosdial.ExpectMaps(expect), Author: d.author,
 	})
 	if err != nil {
 		return chaosdial.AdmitResult{}, badResult("local admit: " + detailOf(err))
 	}
-	args := map[string]any{"ops": plan.Ops, "author": d.author}
+	args := map[string]any{ops2: plan.Ops, "author": d.author}
 	if len(plan.Expect) > 0 {
 		args["expect"] = plan.Expect
 	}
@@ -90,16 +99,25 @@ func (d *LocalDial) Admit(ctx context.Context, ops []chaosdial.Op, scope string,
 			return chaosdial.AdmitResult{}, err
 		}
 		if tool.Code == chaosdial.CodeConflict {
-			return chaosdial.AdmitResult{}, &chaosdial.Error{Code: chaosdial.CodeConflict, Msg: "local capture: conflict: " + tool.Detail, Violations: []any{}}
+			return chaosdial.AdmitResult{}, &chaosdial.Error{
+				Code:       chaosdial.CodeConflict,
+				Msg:        "local capture: conflict: " + tool.Detail,
+				Violations: []any{},
+			}
 		}
-		return chaosdial.AdmitResult{}, &chaosdial.Error{Code: chaosdial.CodeWireError, Msg: "local capture: " + tool.Text, Violations: []any{}}
+
+		return chaosdial.AdmitResult{}, &chaosdial.Error{
+			Code:       chaosdial.CodeWireError,
+			Msg:        "local capture: " + tool.Text,
+			Violations: []any{},
+		}
 	}
 	raw, err := captureBody(reply)
 	if err != nil {
 		return chaosdial.AdmitResult{}, err
 	}
 	out := chaosdial.AdmitResult{Admitted: true, Minted: []string{}, Violations: []any{}}
-	results, _ := raw["results"].([]any)
+	results, _ := raw[results].([]any)
 	for _, entry := range results {
 		row, _ := entry.(map[string]any)
 		if id, ok := row["id"].(string); ok && row["op"] == "createNode" {
@@ -107,10 +125,12 @@ func (d *LocalDial) Admit(ctx context.Context, ops []chaosdial.Op, scope string,
 		}
 	}
 	if n, ok := raw["tx"].(json.Number); ok {
-		if tx, err := n.Int64(); err == nil {
+		tx, err := n.Int64()
+		if err == nil {
 			out.Tx = &tx
 		}
 	}
+
 	return out, nil
 }
 
@@ -119,10 +139,10 @@ func badResult(msg string) error {
 }
 
 func detailOf(err error) string {
-	var ref result.Refusal
-	if errors.As(err, &ref) {
+	if ref, ok := errors.AsType[result.Refusal](err); ok {
 		return ref.Detail
 	}
+
 	return err.Error()
 }
 
@@ -137,20 +157,22 @@ func captureBody(reply mcpclient.Reply) (map[string]any, error) {
 	case len(reply.Texts) > 0 && reply.Texts[0] != "":
 		raw = []byte(reply.Texts[0])
 	}
-	var v any
+	var val any
 	if len(raw) > 0 {
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.UseNumber()
-		if err := dec.Decode(&v); err != nil {
+		err := dec.Decode(&val)
+		if err != nil {
 			return nil, err
 		}
 	}
-	obj, _ := v.(map[string]any)
+	obj, _ := val.(map[string]any)
 	if inner, ok := obj["result"]; ok && len(obj) == 1 {
 		obj, _ = inner.(map[string]any)
 	}
 	if obj == nil {
 		return nil, badResult("local admit: empty capture result")
 	}
+
 	return obj, nil
 }
