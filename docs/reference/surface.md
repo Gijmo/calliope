@@ -743,6 +743,7 @@ No exported identifiers.
 - `type SlotState`
     - `func StateOf(ctx context.Context, dial chaosdial.Dial, slot string) (SlotState, error)`
 - `type WireOp`
+    - `func (w *WireOp) UnmarshalJSON(raw []byte) error`
 - `type WriteResult`
     - `func WriteContainer(ctx context.Context, facet *Facet, container string, ops []Op, tenant string) (WriteResult, error)`
 
