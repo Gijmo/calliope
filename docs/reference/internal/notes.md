@@ -143,7 +143,7 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
   - [func ListTags\(ctx context.Context, store TagStore, hidden IDSet\) \(TagList, error\)](<#ListTags>)
 - [type TagNext](<#TagNext>)
 - [type TagReconcile](<#TagReconcile>)
-  - [func MaybeReconcileInlineTags\(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, store TagStore, nodeID string\) \(\*TagReconcile, error\)](<#MaybeReconcileInlineTags>)
+  - [func MaybeReconcileInlineTags\(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, store TagStore, nodeID string\) \(TagReconcile, bool, error\)](<#MaybeReconcileInlineTags>)
   - [func ReconcileNoteTags\(ctx context.Context, dial chaosdial.Dial, scope string, store TagStore, nodeID string, next TagNext\) \(TagReconcile, error\)](<#ReconcileNoteTags>)
 - [type TagRow](<#TagRow>)
 - [type TagStore](<#TagStore>)
@@ -1798,10 +1798,10 @@ type TagReconcile struct {
 ### func MaybeReconcileInlineTags
 
 ```go
-func MaybeReconcileInlineTags(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, store TagStore, nodeID string) (*TagReconcile, error)
+func MaybeReconcileInlineTags(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, store TagStore, nodeID string) (TagReconcile, bool, error)
 ```
 
-MaybeReconcileInlineTags is the body\-write hook: for a live Note\-kind node \(kind\-gated by its hasType edge, so work\-node prose never enters the tag path\) it extracts the body's inline tags and reconciles. It reads the current body so every write shape feeds one path. The answer is nil when the node is not a live note and the tag path never ran.
+MaybeReconcileInlineTags is the body\-write hook: for a live Note\-kind node \(kind\-gated by its hasType edge, so work\-node prose never enters the tag path\) it extracts the body's inline tags and reconciles. It reads the current body so every write shape feeds one path. The answer is nil when the node is not a live note and the tag path never ran: the bool is false then.
 
 <a name="ReconcileNoteTags"></a>
 ### func ReconcileNoteTags
