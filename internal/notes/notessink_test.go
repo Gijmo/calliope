@@ -105,7 +105,7 @@ func TestSinkRefusedMintIsANotesSinkErrorWithViolations(t *testing.T) {
 	violations := []any{map[string]any{testRule: testNope}}
 	r.fx.RefuseAll(violations)
 	_, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, bPaths("Notes/refused.md", "x"), nil, SinkOptions{})
-	miss := asMiss[*NotesSinkError](t, err)
+	miss := sinkMiss(t, err)
 	bEq(t, "violations", miss.Violations, violations)
 	bEq(t, "message", miss.Error(), "notes-sink: admit_refused: ensureNotesRoot: mint refused")
 }
@@ -116,7 +116,7 @@ func TestSinkSuppressedPathRefusesAndTheHiddenBodyIsUntouched(t *testing.T) {
 	sinkResult := bSink(t, r, bodies, bPaths("Notes/hidden.md", "v1"))
 	r.edge(sinkResult.NodeID, SuppressedPredicate, chaosdial.Literal(SuppressedValue))
 	_, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, bPaths("Notes/hidden.md", "v2"), nil, SinkOptions{})
-	miss := asMiss[*NotesSinkError](t, err)
+	miss := sinkMiss(t, err)
 	bEq(t, "message", miss.Msg, "notes-sink: suppressed_exists: a suppressed note already holds the title "+
 		"("+sinkResult.NodeID+
 		"); restore_note brings it back — create_note will not mint a twin")
@@ -373,7 +373,7 @@ func TestReconcileAttrsFallsBackToEdgesAndSurfacesFailures(t *testing.T) {
 	bEq(t, "admit error", errors.Is(err, errFault), true)
 	violations := []any{map[string]any{testRule: "no"}}
 	err = ReconcileAttrs(bg(), &bStub{refuse: violations}, scope, count, bWant("Want"))
-	miss := asMiss[*NotesSinkError](t, err)
+	miss := sinkMiss(t, err)
 	bEq(
 		t,
 		"refusal",
@@ -410,7 +410,7 @@ func TestSinkRefusedAttributeBatchIsNotWitnessed(t *testing.T) {
 	violations := []any{map[string]any{testRule: "no"}}
 	r.fx.RefuseAll(violations)
 	_, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, bPaths("W/e.md", "v2"), nil, SinkOptions{})
-	miss := asMiss[*NotesSinkError](t, err)
+	miss := sinkMiss(t, err)
 	bEq(t, "message", miss.Msg, "notes-sink: the gate refused the attribute batch for "+first.NodeID)
 	bEq(t, "violations", miss.Violations, violations)
 	bEq(t, "calls", ConvergeMetrics()["calliope_converge_core_calls_total"], int64(1))
@@ -456,7 +456,7 @@ func TestAssertAdditiveAttrs(t *testing.T) {
 	violations := []any{map[string]any{testRule: "no"}}
 	bRig.fx.RefuseAll(violations)
 	err = AssertAdditiveAttrs(bg(), bRig.fx, scope, first.NodeID, []Attr{{Predicate: "more", Value: "x"}})
-	miss := asMiss[*NotesSinkError](t, err)
+	miss := sinkMiss(t, err)
 	bEq(
 		t,
 		"refusal",

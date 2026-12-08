@@ -73,8 +73,8 @@ type AuthorshipSink interface {
 	RecordAuthorship(ctx context.Context, row Authorship) error
 }
 
-// attributing records the verified author of every admitted batch.
-type attributing struct {
+// Attributed records the verified author of every admitted batch.
+type Attributed struct {
 	Dial
 
 	sink AuthorshipSink
@@ -83,14 +83,11 @@ type attributing struct {
 // Attributing wraps dial so that an admitted batch written under a verified
 // author on ctx leaves one authorship row in sink. A sink failure after the
 // batch landed is an Error of code wire_error naming the transaction.
-func Attributing(dial Dial, sink AuthorshipSink) Dial {
-	return &attributing{Dial: dial, sink: sink}
+func Attributing(dial Dial, sink AuthorshipSink) *Attributed {
+	return &Attributed{Dial: dial, sink: sink}
 }
 
-// Unwrap is the dial this one decorates.
-func (a *attributing) Unwrap() Dial { return a.Dial }
-
-func (a *attributing) Admit(ctx context.Context, ops []Op, scope string, expect []Expect) (AdmitResult, error) {
+func (a *Attributed) Admit(ctx context.Context, ops []Op, scope string, expect []Expect) (AdmitResult, error) {
 	res, err := a.Dial.Admit(ctx, ops, scope, expect)
 	if err != nil {
 		return res, fmt.Errorf("%w", err)

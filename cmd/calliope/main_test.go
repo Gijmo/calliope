@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"git.notusmi.com/rob/calliope/internal/asserts"
+	"git.notusmi.com/rob/calliope/internal/pgdb"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"git.notusmi.com/rob/stellar-core-go/mcpserve/rest"
@@ -75,8 +75,8 @@ type fakeDB struct{ err error }
 func (f fakeDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
 	return pgconn.CommandTag{}, f.err
 }
-func (f fakeDB) Query(context.Context, string, ...any) (pgx.Rows, error) { return nil, f.err }
-func (f fakeDB) QueryRow(context.Context, string, ...any) pgx.Row        { return nil }
+func (f fakeDB) Query(context.Context, string, ...any) (pgdb.Rows, error) { return pgdb.Rows{}, f.err }
+func (f fakeDB) QueryRow(context.Context, string, ...any) pgdb.Row        { return pgdb.Row{} }
 
 func TestPgBackendBootstrapsEverySchemaAndFailsLoudly(t *testing.T) {
 	t.Parallel()

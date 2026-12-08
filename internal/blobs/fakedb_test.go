@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"git.notusmi.com/rob/calliope/internal/pgdb"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -39,19 +40,19 @@ func (d *fakeDB) Exec(_ context.Context, sql string, args ...any) (pgconn.Comman
 	return pgconn.NewCommandTag("DELETE " + strconv.FormatInt(a.affected, 10)), a.err
 }
 
-func (d *fakeDB) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (d *fakeDB) Query(_ context.Context, sql string, args ...any) (pgdb.Rows, error) {
 	a := d.next(sql, args)
 	if a.err != nil {
-		return nil, a.err
+		return pgdb.Rows{}, a.err
 	}
 
-	return &fakeRows{a: a}, nil
+	return pgdb.Rows{Rows: &fakeRows{a: a}}, nil
 }
 
-func (d *fakeDB) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
+func (d *fakeDB) QueryRow(_ context.Context, sql string, args ...any) pgdb.Row {
 	a := d.next(sql, args)
 
-	return &fakeRow{a: a}
+	return pgdb.Row{Row: &fakeRow{a: a}}
 }
 
 func (d *fakeDB) next(sql string, args []any) answer {

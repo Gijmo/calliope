@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
+	"git.notusmi.com/rob/calliope/internal/pgdb"
 	"git.notusmi.com/rob/calliope/internal/tree"
 )
 
@@ -252,17 +253,17 @@ func (d *fakeDB) Exec(_ context.Context, sql string, args ...any) (pgconn.Comman
 	return pgconn.NewCommandTag("INSERT 0 " + strconv.FormatInt(a.affected, 10)), a.err
 }
 
-func (d *fakeDB) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (d *fakeDB) Query(_ context.Context, sql string, args ...any) (pgdb.Rows, error) {
 	a := d.next(sql, args)
 	if a.err != nil {
-		return nil, a.err
+		return pgdb.Rows{}, a.err
 	}
 
-	return &fakeRows{a: a}, nil
+	return pgdb.Rows{Rows: &fakeRows{a: a}}, nil
 }
 
-func (d *fakeDB) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
-	return &fakeRow{a: d.next(sql, args)}
+func (d *fakeDB) QueryRow(_ context.Context, sql string, args ...any) pgdb.Row {
+	return pgdb.Row{Row: &fakeRow{a: d.next(sql, args)}}
 }
 
 func (d *fakeDB) next(sql string, args []any) answer {

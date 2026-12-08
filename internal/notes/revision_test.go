@@ -392,7 +392,9 @@ func TestPgRevisionStoreClaimJtiPrunesThenInserts(t *testing.T) {
 	wall := NewPgRevisionStore(&fakeDB{}, nil)
 	_, err = wall.ClaimJti(bg(), "j", 1)
 	bMust(t, err)
-	if got := asserts.As[int64](t, asserts.As[*fakeDB](t, wall.db).calls[0].args[0]); got > time.Now().Unix()-59 ||
+	var walled *fakeDB
+	asserts.As(t, wall.db, &walled)
+	if got := asserts.Int(t, walled.calls[0].args[0]); got > time.Now().Unix()-59 ||
 		got < time.Now().Unix()-62 {
 		t.Errorf("prune cutoff %d is not a minute before now", got)
 	}

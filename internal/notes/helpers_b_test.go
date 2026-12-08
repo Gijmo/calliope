@@ -117,9 +117,19 @@ func (r *bRig) suppressed() IDSet {
 	return set
 }
 
-func asMiss[T error](t *testing.T, err error) T {
+func deleteMiss(t *testing.T, err error) *DeleteNotesError {
 	t.Helper()
-	var miss T
+	var miss *DeleteNotesError
+	if !errors.As(err, &miss) {
+		t.Fatalf("error = %v, want a %T", err, miss)
+	}
+
+	return miss
+}
+
+func sinkMiss(t *testing.T, err error) *NotesSinkError {
+	t.Helper()
+	var miss *NotesSinkError
 	if !errors.As(err, &miss) {
 		t.Fatalf("error = %v, want a %T", err, miss)
 	}

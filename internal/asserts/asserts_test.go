@@ -18,19 +18,37 @@ func (r *recorder) Fatalf(format string, _ ...any) { r.failed = format }
 
 func (r *recorder) Fatal(args ...any) { r.failed = fmt.Sprint(args...) }
 
-func TestAsReturnsAValueOfTheAskedType(t *testing.T) {
+func TestAsStoresAValueOfTheAskedType(t *testing.T) {
 	t.Parallel()
-	if got := As[string](t, "x"); got != "x" {
+	var got string
+	As(t, "x", &got)
+	if got != "x" {
 		t.Fatalf("got %q", got)
 	}
 }
 
-func TestAsFailsTheTestOnAnotherType(t *testing.T) {
+func TestAsFailsTheTestOnAnotherTypeAndStoresNothing(t *testing.T) {
 	t.Parallel()
 	rec := &recorder{}
-	got := As[string](rec, 3)
-	if rec.failed == "" || got != "" {
+	got := "kept"
+	As(rec, 3, &got)
+	if rec.failed == "" || got != "kept" {
 		t.Fatalf("failed = %q, got = %q", rec.failed, got)
+	}
+}
+
+func TestTheTypedHelpersAnswerTheirTypeAndFailOnAnother(t *testing.T) {
+	t.Parallel()
+	if Map(t, map[string]any{"k": 1})["k"] != 1 || len(List(t, []any{1, 2})) != 2 ||
+		Str(t, "s") != "s" || Float(t, 1.5) != 1.5 || Int(t, int64(4)) != 4 {
+		t.Fatal("a typed helper lost its value")
+	}
+	rec := &recorder{}
+	if Map(rec, 1) != nil || List(rec, 1) != nil || Str(rec, 1) != "" || Float(rec, "") != 0 || Int(rec, "") != 0 {
+		t.Fatal("a failed assertion answered a value")
+	}
+	if rec.failed == "" {
+		t.Fatal("a failed assertion did not fail the test")
 	}
 }
 

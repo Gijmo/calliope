@@ -528,7 +528,7 @@ func TestFixturePlacedReadsCarryTheirScope(t *testing.T) {
 		t.Errorf("referrers = %+v", refs)
 	}
 	reader, ok := AsPlaced(fixture)
-	if !ok || reader == nil {
+	if !ok || reader.PlacedReader == nil {
 		t.Error("a Fixture is a PlacedReader")
 	}
 }

@@ -337,21 +337,23 @@ type subscriber struct {
 	opened    atomic.Int32
 }
 
-func (s *subscriber) subscribe(ctx context.Context) (FocusStream, error) {
-	s.mu.Lock()
-	var next func() (FocusStream, error)
-	if len(s.behaviors) > 0 {
-		next, s.behaviors = s.behaviors[0], s.behaviors[1:]
-	}
-	s.mu.Unlock()
-	s.opened.Add(1)
-	if next == nil {
-		<-ctx.Done()
+func (s *subscriber) subscribe() func(context.Context) (FocusStream, error) {
+	return func(ctx context.Context) (FocusStream, error) {
+		s.mu.Lock()
+		var next func() (FocusStream, error)
+		if len(s.behaviors) > 0 {
+			next, s.behaviors = s.behaviors[0], s.behaviors[1:]
+		}
+		s.mu.Unlock()
+		s.opened.Add(1)
+		if next == nil {
+			<-ctx.Done()
 
-		return nil, ctx.Err()
-	}
+			return nil, ctx.Err()
+		}
 
-	return next()
+		return next()
+	}
 }
 
 func serving(s *fakeStream) func() (FocusStream, error) {
@@ -392,7 +394,7 @@ func TestTheConsumerFoldsEveryStreamedRecordLastWriteWinning(t *testing.T) {
 	consumer := StartFocusConsumer(
 		bg(),
 		register,
-		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: newFakeClock(), Now: foldNow},
+		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe(), Clock: newFakeClock(), Now: foldNow},
 	)
 	stream.items <- streamItem{value: selection(t, "first")}
 	stream.items <- streamItem{value: []byte("{not json")}
@@ -429,7 +431,7 @@ func TestASubscriptionThatCannotOpenIsRetriedAfterTheDelayWithAFreshOne(t *testi
 	consumer := StartFocusConsumer(
 		bg(),
 		&FocusRegister{},
-		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
+		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe(), Clock: clock, RetryDelay: time.Second},
 	)
 	w := clock.next(t)
 	if w.d != time.Second || sub.opened.Load() != 1 {
@@ -453,7 +455,7 @@ func TestAStreamThatDiesMidFlightIsReportedAndReconnected(t *testing.T) {
 	consumer := StartFocusConsumer(
 		bg(),
 		&FocusRegister{},
-		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
+		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe(), Clock: clock, RetryDelay: time.Second},
 	)
 	first.items <- streamItem{err: errBrokerWentAway}
 	w := clock.next(t)
@@ -477,7 +479,7 @@ func TestAStreamThatSimplyEndsIsReconnectedToo(t *testing.T) {
 	consumer := StartFocusConsumer(
 		bg(),
 		&FocusRegister{},
-		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
+		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe(), Clock: clock, RetryDelay: time.Second},
 	)
 	first.items <- streamItem{err: io.EOF}
 	w := clock.next(t)
@@ -498,7 +500,7 @@ func TestStopDuringTheRetryDelayCancelsTheRetry(t *testing.T) {
 	consumer := StartFocusConsumer(
 		bg(),
 		&FocusRegister{},
-		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
+		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe(), Clock: clock, RetryDelay: time.Second},
 	)
 	clock.next(t)
 	consumer.Stop()
@@ -513,7 +515,7 @@ func TestTheDefaultsResolveTheBootstrapFromTheEnvironmentAndTheDelayFromTheDecla
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(stream)}}
 	consumer := StartFocusConsumer(bg(), &FocusRegister{}, FocusOptions{
-		Log: logger, Subscribe: sub.subscribe, Clock: newFakeClock(), Getenv: env(map[string]string{
+		Log: logger, Subscribe: sub.subscribe(), Clock: newFakeClock(), Getenv: env(map[string]string{
 			kafkaBootstrap: "broker-from-env:9092",
 		}),
 	})

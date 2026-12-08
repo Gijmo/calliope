@@ -96,7 +96,7 @@ type Boot struct {
 	Interval time.Duration
 	// Connect opens one Postgres connection; nil is pgx.Connect. The returned
 	// func closes it.
-	Connect func(ctx context.Context, url string) (pgdb.DB, func(), error)
+	Connect func(ctx context.Context, url string) (pgdb.Conn, func(), error)
 	// Listen asks for a free port; nil is net.Listen.
 	Listen func(network, address string) (net.Listener, error)
 	// StopGrace is how long a child gets to end on its own before it is
@@ -175,16 +175,16 @@ func (b Boot) interval() time.Duration {
 	return pollInterval
 }
 
-func (b Boot) connect(ctx context.Context, url string) (pgdb.DB, func(), error) {
+func (b Boot) connect(ctx context.Context, url string) (pgdb.Conn, func(), error) {
 	if b.Connect != nil {
 		return b.Connect(ctx, url)
 	}
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
-		return nil, nil, fmt.Errorf("pgx.Connect: %w", err)
+		return pgdb.Conn{}, nil, fmt.Errorf("pgx.Connect: %w", err)
 	}
 
-	return conn, func() { _ = conn.Close(context.WithoutCancel(ctx)) }, nil
+	return pgdb.FromPgx(conn), func() { _ = conn.Close(context.WithoutCancel(ctx)) }, nil
 }
 
 // await polls probe until it answers nil or the attempts are spent. what names

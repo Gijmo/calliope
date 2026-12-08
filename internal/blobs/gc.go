@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/jackc/pgx/v5"
-
 	"git.notusmi.com/rob/calliope/internal/pgdb"
 )
 
@@ -64,7 +62,7 @@ func (g *Gc) MaxID(ctx context.Context) (string, bool, error) {
 }
 
 // ids collects the single id column of rows.
-func ids(rows pgx.Rows, operation string) ([]string, error) {
+func ids(rows pgdb.Rows, operation string) ([]string, error) {
 	defer rows.Close()
 	out := []string{}
 	for rows.Next() {

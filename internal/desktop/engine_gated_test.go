@@ -82,7 +82,8 @@ func engineFacet(t *testing.T) (*tree.Facet, *LocalDial, pgdb.DB) {
 	pool, err := pgdb.Open(bg(), calliopeURL, nil)
 	asserts.NoErr(t, err)
 	t.Cleanup(pool.Close)
-	prose := blobs.NewStore(pool)
+	db := pgdb.FromPgx(pool)
+	prose := blobs.NewStore(db)
 	if err := prose.EnsureSchema(bg()); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func engineFacet(t *testing.T) (*tree.Facet, *LocalDial, pgdb.DB) {
 	if err := dial.RegisterGraph(bg(), "notes"); err != nil {
 		t.Fatal(err)
 	}
-	return &tree.Facet{Blobs: prose, Dial: dial}, dial, pool
+	return &tree.Facet{Blobs: prose, Dial: dial}, dial, db
 }
 
 func TestTheLocalEngineWritesReadsAndServesAsOfHistoryEndToEnd(t *testing.T) {

@@ -75,10 +75,10 @@ func ferry(t *testing.T, srv *httptest.Server, verb string, args any) reply {
 
 func sectionsOfAnswer(t *testing.T, a reply) []map[string]any {
 	t.Helper()
-	sections := asserts.As[[]any](t, a.body[sections2])
+	sections := asserts.List(t, a.body[sections2])
 	out := make([]map[string]any, 0, len(sections))
 	for _, s := range sections {
-		out = append(out, asserts.As[map[string]any](t, s))
+		out = append(out, asserts.Map(t, s))
 	}
 
 	return out
@@ -92,7 +92,7 @@ func TestHealthReportsTheEngineBackend(t *testing.T) {
 		a.body["root"] != r.root {
 		t.Fatalf("health = %d %s", a.status, a.raw)
 	}
-	ports := asserts.As[map[string]any](t, a.body["engine_ports"])
+	ports := asserts.Map(t, a.body["engine_ports"])
 	if ports["pg"] != 1.0 || ports["chaos"] != 2.0 {
 		t.Fatalf("ports = %v", ports)
 	}
@@ -158,18 +158,18 @@ func TestHistoryIsTheGraphRevisionsListAndReconstruct(t *testing.T) {
 		ferry(t, srv, "write_body", map[string]any{nodeID: testNoteMd, sections2: []any{map[string]any{text2: text}}})
 	}
 	a := ferry(t, srv, "read_body_revisions", map[string]any{nodeID: testNoteMd})
-	revisions := asserts.As[[]any](t, a.body["revisions"])
+	revisions := asserts.List(t, a.body["revisions"])
 	if a.status != 200 || len(revisions) < 2 {
 		t.Fatalf("revisions = %d %s", a.status, a.raw)
 	}
-	oldest := asserts.As[map[string]any](t, revisions[len(revisions)-1])["revision"]
+	oldest := asserts.Map(t, revisions[len(revisions)-1])["revision"]
 	at := ferry(t, srv, "read_body_at", map[string]any{nodeID: testNoteMd, "revision": oldest})
 	sections := sectionsOfAnswer(t, at)
 	if at.status != 200 || len(sections) != 1 || sections[0][text2] != "v1" {
 		t.Fatalf("at = %d %s", at.status, at.raw)
 	}
 	one := ferry(t, srv, "read_body_revisions", map[string]any{nodeID: testNoteMd, "limit": 1.9})
-	if got := asserts.As[[]any](t, one.body["revisions"]); len(got) != 1 {
+	if got := asserts.List(t, one.body["revisions"]); len(got) != 1 {
 		t.Fatalf("limit 1.9 = %s", one.raw)
 	}
 }

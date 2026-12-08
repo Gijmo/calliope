@@ -133,7 +133,7 @@ func NewLive(opts Options) *Live {
 	return live
 }
 
-func door(url, star string) Caller {
+func door(url, star string) *mcpclient.Client {
 	return mcpclient.Dial(url, star, nil,
 		mcpclient.WithTransport(mcpclient.TransportREST),
 		mcpclient.WithTimeout(callTimeout))

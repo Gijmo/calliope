@@ -105,6 +105,12 @@ func awaitReady(t *testing.T, port string, done <-chan int) {
 	}
 }
 
+func memoryOpened() producer {
+	p := &memoryProducer{}
+
+	return producer{Producer: p, Close: p.Close}
+}
+
 type memoryProducer struct{ closed bool }
 
 func (*memoryProducer) Produce(context.Context, ...*kgo.Record) error { return nil }
@@ -112,14 +118,14 @@ func (p *memoryProducer) Close()                                      { p.closed
 
 func stubSeams(database pgdb.DB) Seams {
 	return Seams{
-		Connect: func(context.Context, string, dbauth.SVIDSource) (pgdb.DB, func(), error) {
+		Connect: func(context.Context, string, dbauth.SVIDSource) (pgdb.Conn, func(), error) {
 			if database == nil {
-				return nil, nil, errNoDatabase
+				return pgdb.Conn{}, nil, errNoDatabase
 			}
 
-			return database, func() {}, nil
+			return pgdb.Conn{DB: database}, func() {}, nil
 		},
-		NewProducer: func(string, string) (producer, error) { return &memoryProducer{}, nil },
+		NewProducer: func(string, string) (producer, error) { return memoryOpened(), nil },
 		StartTelemetry: func(context.Context, telemetry.Config, time.Duration) telemetry.Shutdown {
 			return func(context.Context) error { return errLate }
 		},
@@ -174,13 +180,13 @@ func TestServeRefusesToStartWhenABootStepFails(t *testing.T) {
 	t.Run("producer", func(t *testing.T) {
 		t.Parallel()
 		cfg := bootConfig(t, fakeDB{}, map[string]string{"KAFKA_BOOTSTRAP": "broker:9092"})
-		cfg.Seams.NewProducer = func(string, string) (producer, error) { return nil, errNoBroker }
+		cfg.Seams.NewProducer = func(string, string) (producer, error) { return producer{}, errNoBroker }
 		err := serve(context.Background(), cfg, quiet())
 		if err == nil {
 			t.Error("a consciousness producer that will not open must refuse")
 		}
 		cfg = bootConfig(t, fakeDB{}, map[string]string{"CALLIOPE_CONSCIOUSNESS_EMIT": "0"})
-		cfg.Seams.NewProducer = func(string, string) (producer, error) { return nil, errNoBroker }
+		cfg.Seams.NewProducer = func(string, string) (producer, error) { return producer{}, errNoBroker }
 		err = serve(context.Background(), cfg, quiet())
 		if err == nil {
 			t.Error("a telemetry producer that will not open must refuse")
@@ -365,7 +371,7 @@ func TestOpenPoolNamesAnUnparsableDSNAndOpensAReachableDatabase(t *testing.T) {
 	db, closeDB, err := openPool(t.Context(), url, nil)
 	asserts.NoErr(t, err)
 	defer closeDB()
-	if db == nil {
+	if db.DB == nil {
 		t.Fatal("a reachable database answered no pool")
 	}
 }
