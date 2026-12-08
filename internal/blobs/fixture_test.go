@@ -11,46 +11,50 @@ func mustMint(t *testing.T, s *FixtureStore, text string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return id
 }
 
 func TestFixtureNumbersBlobsFromOneAndDedupsByBytes(t *testing.T) {
-	s := NewFixtureStore()
-	a, b := mustMint(t, s, "alpha"), mustMint(t, s, "beta")
+	t.Parallel()
+	fixtureStore := NewFixtureStore()
+	a, b := mustMint(t, fixtureStore, "alpha"), mustMint(t, fixtureStore, "beta")
 	if a != "1" || b != "2" {
 		t.Fatalf("ids = %q, %q; want 1, 2", a, b)
 	}
-	if again := mustMint(t, s, "alpha"); again != "1" || s.Size() != 2 {
-		t.Fatalf("a repeated mint = %q with %d blobs; want 1 and 2", again, s.Size())
+	if again := mustMint(t, fixtureStore, "alpha"); again != "1" || fixtureStore.Size() != 2 {
+		t.Fatalf("a repeated mint = %q with %d blobs; want 1 and 2", again, fixtureStore.Size())
 	}
-	nfc, nfd := mustMint(t, s, "café"), mustMint(t, s, "café")
+	nfc, nfd := mustMint(t, fixtureStore, "café"), mustMint(t, fixtureStore, "café")
 	if nfc == nfd {
 		t.Fatal("NFC and NFD forms are one blob; identity is bytes")
 	}
 }
 
 func TestFixtureReadsBackByIDAndByContent(t *testing.T) {
-	s := NewFixtureStore()
-	id := mustMint(t, s, "kept")
-	if text, ok, _ := s.GetText(bg, id); !ok || text != "kept" {
+	t.Parallel()
+	fixtureStore := NewFixtureStore()
+	ident := mustMint(t, fixtureStore, "kept")
+	if text, ok, _ := fixtureStore.GetText(bg, ident); !ok || text != "kept" {
 		t.Fatalf("GetText = %q, %v", text, ok)
 	}
-	if _, ok, _ := s.GetText(bg, "999"); ok {
+	if _, ok, _ := fixtureStore.GetText(bg, "999"); ok {
 		t.Fatal("GetText of an unknown id found a row")
 	}
-	if got, ok, _ := s.FindByContent(bg, "kept"); !ok || got != id {
+	if got, ok, _ := fixtureStore.FindByContent(bg, "kept"); !ok || got != ident {
 		t.Fatalf("FindByContent = %q, %v", got, ok)
 	}
-	if _, ok, _ := s.FindByContent(bg, "never"); ok {
+	if _, ok, _ := fixtureStore.FindByContent(bg, "never"); ok {
 		t.Fatal("FindByContent of unseen text found a row")
 	}
-	empty := mustMint(t, s, "")
-	if text, ok, _ := s.GetText(bg, empty); !ok || text != "" {
+	empty := mustMint(t, fixtureStore, "")
+	if text, ok, _ := fixtureStore.GetText(bg, empty); !ok || text != "" {
 		t.Fatal("the empty blob does not round-trip")
 	}
 }
 
 func TestFixtureGetTextsAnswersOnlyTheIDsItHolds(t *testing.T) {
+	t.Parallel()
 	s := NewFixtureStore()
 	a := mustMint(t, s, "alpha")
 	got, _ := s.GetTexts(bg, []string{a, "999"})
@@ -60,18 +64,19 @@ func TestFixtureGetTextsAnswersOnlyTheIDsItHolds(t *testing.T) {
 }
 
 func TestFixtureSearchAnswersMatchesUnrankedInIDOrder(t *testing.T) {
-	s := NewFixtureStore()
-	a := mustMint(t, s, "alpha beta")
-	mustMint(t, s, "gamma")
-	c := mustMint(t, s, "beta delta")
-	hits, _ := s.Search(bg, "beta", DefaultSearchLimit)
+	t.Parallel()
+	fixtureStore := NewFixtureStore()
+	a := mustMint(t, fixtureStore, "alpha beta")
+	mustMint(t, fixtureStore, "gamma")
+	c := mustMint(t, fixtureStore, "beta delta")
+	hits, _ := fixtureStore.Search(bg, "beta", DefaultSearchLimit)
 	if len(hits) != 2 || hits[0] != (SearchHit{ID: a}) || hits[1] != (SearchHit{ID: c}) {
 		t.Fatalf("Search = %v", hits)
 	}
-	if hits, _ := s.Search(bg, "zzz", DefaultSearchLimit); len(hits) != 0 {
+	if hits, _ := fixtureStore.Search(bg, "zzz", DefaultSearchLimit); len(hits) != 0 {
 		t.Fatalf("a query no text holds answered %v", hits)
 	}
-	if hits, _ := s.Search(bg, "", DefaultSearchLimit); len(hits) != 0 || hits == nil {
+	if hits, _ := fixtureStore.Search(bg, "", DefaultSearchLimit); len(hits) != 0 || hits == nil {
 		t.Fatalf("an empty query answered %v, want an empty list", hits)
 	}
 	if hits, _ := NewFixtureStore().Search(bg, "x", DefaultSearchLimit); len(hits) != 0 {
@@ -80,27 +85,29 @@ func TestFixtureSearchAnswersMatchesUnrankedInIDOrder(t *testing.T) {
 }
 
 func TestFixtureReapCountsForgetsAndSkipsUnknownIDs(t *testing.T) {
-	s := NewFixtureStore()
-	a, b := mustMint(t, s, "alpha"), mustMint(t, s, "beta")
-	if n := s.ReapIDs([]string{a, "999", b}); n != 2 {
+	t.Parallel()
+	fixtureStore := NewFixtureStore()
+	arg, b := mustMint(t, fixtureStore, "alpha"), mustMint(t, fixtureStore, "beta")
+	if n := fixtureStore.ReapIDs([]string{arg, "999", b}); n != 2 {
 		t.Fatalf("ReapIDs = %d, want 2", n)
 	}
-	if n := s.ReapIDs([]string{a}); n != 0 || s.Size() != 0 {
-		t.Fatalf("a second reap = %d with %d blobs left", n, s.Size())
+	if n := fixtureStore.ReapIDs([]string{arg}); n != 0 || fixtureStore.Size() != 0 {
+		t.Fatalf("a second reap = %d with %d blobs left", n, fixtureStore.Size())
 	}
-	if _, ok, _ := s.FindByContent(bg, "alpha"); ok {
+	if _, ok, _ := fixtureStore.FindByContent(bg, "alpha"); ok {
 		t.Fatal("a reaped text is still found")
 	}
-	again := mustMint(t, s, "alpha")
-	if again == a {
-		t.Fatalf("a re-minted text reused the reaped id %s", a)
+	again := mustMint(t, fixtureStore, "alpha")
+	if again == arg {
+		t.Fatalf("a re-minted text reused the reaped id %s", arg)
 	}
-	if text, _, _ := s.GetText(bg, again); text != "alpha" {
+	if text, _, _ := fixtureStore.GetText(bg, again); text != "alpha" {
 		t.Fatalf("the re-minted text reads %q", text)
 	}
 }
 
 func TestCompareIDsIsNumeric(t *testing.T) {
+	t.Parallel()
 	ids := []string{"100", "9", "10", "2"}
 	slices.SortFunc(ids, CompareIDs)
 	if !slices.Equal(ids, []string{"2", "9", "10", "100"}) {

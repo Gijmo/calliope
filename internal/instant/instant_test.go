@@ -26,7 +26,7 @@ func TestAsDateTime(t *testing.T) {
 		t.Error("IsDateTime accepted a text that needed normalising")
 	}
 	for _, bad := range []string{
-		"", "never", "-", "1760000000", "2026-10-17", "2026-10-17T12:00:00",
+		"", "never", "-", "1760000000", test20261017, "2026-10-17T12:00:00",
 		"2026-02-30T12:00:00Z", "2026-13-01T12:00:00Z", "2026-10-17T24:00:00Z", "2026-10-17T12:00:00+25:00",
 	} {
 		if got, valid := AsDateTime(bad); valid {
@@ -45,6 +45,7 @@ func TestAsDateTime(t *testing.T) {
 }
 
 func TestParseMicros(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		text string
 		want int64
@@ -56,7 +57,7 @@ func TestParseMicros(t *testing.T) {
 		{"1970-01-01T00:00:01Z", 1000000},
 		{"1969-12-31T23:59:59Z", -1000000},
 		{"1969-12-31T23:59:59.5Z", -500000},
-		{"2026-10-17T18:11:45.188000-04:00", 1792275105188000},
+		{test20261017t1811, 1792275105188000},
 		{"2026-10-17T22:11:45.188Z", 1792275105188000},
 		{"2026-10-17T18:11:45.188-0400", 1792275105188000},
 		{"2026-10-17T18:11:45.188-04", 1792275105188000},
@@ -75,7 +76,7 @@ func TestParseMicros(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{
-		"2026-10-17", "2026-10-17T18:11:45", "2026-10-17T18:11:45.5", "not a time", "", "1792260705",
+		test20261017, test20261017t18112, "2026-10-17T18:11:45.5", "not a time", "", "1792260705",
 		"2026-13-01T00:00:00Z", "2026-02-30T00:00:00Z", "2025-02-29T00:00:00Z", "2026-10-17T24:00:00Z",
 		"2026-10-17T18:60:00Z", "2026-10-17T18:11:60Z", "2026-10-17T18:11:45+24:00", "2026-10-17T18:11:45+04:60",
 		"0000-01-01T00:00:00Z", "0001-01-01T00:00:00+01:00", "2026-10-17T18:11:45Zjunk",
@@ -87,18 +88,19 @@ func TestParseMicros(t *testing.T) {
 }
 
 func TestCanonicalForms(t *testing.T) {
+	t.Parallel()
 	instants := []struct {
 		text, want string
 		ok         bool
 	}{
-		{"2026-10-17T18:11:45.188000-04:00", "1792275105188000", true},
+		{test20261017t1811, "1792275105188000", true},
 		{"0", "0", true},
 		{"-5", "-5", true},
 		{"1792275105188000", "1792275105188000", true},
 		{"007", "", false},
 		{"-0", "", false},
-		{"2026-10-17T18:11:45", "", false},
-		{"2026-10-17", "", false},
+		{test20261017t18112, "", false},
+		{test20261017, "", false},
 	}
 	for _, c := range instants {
 		got, ok := CanonicalInstant(c.text)
@@ -110,15 +112,15 @@ func TestCanonicalForms(t *testing.T) {
 		text, want string
 		ok         bool
 	}{
-		{"2026-10-17T18:11:45", "2026-10-17T18:11:45", true},
-		{"2026-10-17 18:11:45", "2026-10-17T18:11:45", true},
+		{test20261017t18112, test20261017t18112, true},
+		{"2026-10-17 18:11:45", test20261017t18112, true},
 		{"2026-10-17T18:11:45.5", "2026-10-17T18:11:45.500000", true},
 		{"2026-10-17T18:11:45.1234567", "2026-10-17T18:11:45.123456", true},
 		{"2026-10-17T18:11:45.123456789012", "2026-10-17T18:11:45.123456", true},
-		{"2026-10-17T18:11:45.0", "2026-10-17T18:11:45", true},
+		{"2026-10-17T18:11:45.0", test20261017t18112, true},
 		{"2026-10-17T18:11:45Z", "", false},
-		{"2026-10-17T18:11:45-04:00", "", false},
-		{"2026-10-17", "", false},
+		{test20261017t18113, "", false},
+		{test20261017, "", false},
 		{"2026-02-30T00:00:00", "", false},
 	}
 	for _, c := range walls {
@@ -130,9 +132,20 @@ func TestCanonicalForms(t *testing.T) {
 }
 
 func TestTimeDtype(t *testing.T) {
+	t.Parallel()
 	preds := TimePredicates()
 	sort.Strings(preds)
-	want := []string{"created", "ctime", "dissolved_at", "extracted_at", "last_active", "migrated_at", "mtime", "summary_generated_at", "updated"}
+	want := []string{
+		"created",
+		"ctime",
+		"dissolved_at",
+		"extracted_at",
+		"last_active",
+		"migrated_at",
+		"mtime",
+		"summary_generated_at",
+		"updated",
+	}
 	if len(preds) != len(want) {
 		t.Fatalf("time predicates = %v, want %v", preds, want)
 	}
@@ -141,25 +154,25 @@ func TestTimeDtype(t *testing.T) {
 			t.Fatalf("time predicates = %v, want %v", preds, want)
 		}
 	}
-	for _, p := range preds {
-		for _, v := range []string{"2026-10-17T18:11:45-04:00", "2026-10-17T22:11:45Z", "2026-10-17T22:11:45.188+00:00"} {
-			if got := TimeDtype(p, v); got != DtypeInstant {
-				t.Errorf("TimeDtype(%s, %q) = %q, want instant", p, v, got)
+	for _, pool := range preds {
+		for _, v := range []string{test20261017t18113, test20261017t2211, "2026-10-17T22:11:45.188+00:00"} {
+			if got := TimeDtype(pool, v); got != DtypeInstant {
+				t.Errorf("TimeDtype(%s, %q) = %q, want instant", pool, v, got)
 			}
 		}
-		for _, v := range []string{"2026-10-17T18:11:45", "2026-10-17 18:11:45.25"} {
-			if got := TimeDtype(p, v); got != DtypeWallclock {
-				t.Errorf("TimeDtype(%s, %q) = %q, want wallclock", p, v, got)
+		for _, v := range []string{test20261017t18112, "2026-10-17 18:11:45.25"} {
+			if got := TimeDtype(pool, v); got != DtypeWallclock {
+				t.Errorf("TimeDtype(%s, %q) = %q, want wallclock", pool, v, got)
 			}
 		}
-		for _, v := range []string{"2026-10-17", "yesterday", "", "1792260705", "2026-13-45T00:00:00Z"} {
-			if got := TimeDtype(p, v); got != "" {
-				t.Errorf("TimeDtype(%s, %q) = %q, want untyped", p, v, got)
+		for _, v := range []string{test20261017, "yesterday", "", "1792260705", "2026-13-45T00:00:00Z"} {
+			if got := TimeDtype(pool, v); got != "" {
+				t.Errorf("TimeDtype(%s, %q) = %q, want untyped", pool, v, got)
 			}
 		}
 	}
 	for _, p := range []string{"status", "title", "source_path", "raw_hash", "hasTag", "date"} {
-		for _, v := range []string{"2026-10-17T18:11:45-04:00", "2026-10-17T18:11:45"} {
+		for _, v := range []string{test20261017t18113, test20261017t18112} {
 			if got := TimeDtype(p, v); got != "" {
 				t.Errorf("TimeDtype(%s, %q) = %q, want untyped", p, v, got)
 			}
@@ -168,13 +181,14 @@ func TestTimeDtype(t *testing.T) {
 }
 
 func TestSameAndCompare(t *testing.T) {
+	t.Parallel()
 	same := [][3]string{
-		{"2026-10-17T22:11:45Z", "2026-10-17T18:11:45-04:00", "t"},
+		{test20261017t2211, test20261017t18113, "t"},
 		{"2026-10-17T22:11:45.0Z", "2026-10-17T18:11:45.000000-04:00", "t"},
-		{"2026-10-17T22:11:45Z", "2026-10-17T22:11:46Z", "f"},
-		{"2026-10-17", "2026-10-17", "t"},
-		{"2026-10-17T18:11:45", "2026-10-17T22:11:45Z", "f"},
-		{"2026-10-17T18:11:45", "2026-10-17T18:11:45", "t"},
+		{test20261017t2211, "2026-10-17T22:11:46Z", "f"},
+		{test20261017, test20261017, "t"},
+		{test20261017t18112, test20261017t2211, "f"},
+		{test20261017t18112, test20261017t18112, "t"},
 		{"a", "b", "f"},
 	}
 	for _, c := range same {
@@ -182,7 +196,7 @@ func TestSameAndCompare(t *testing.T) {
 			t.Errorf("SameTime(%q, %q) = %v", c[0], c[1], got)
 		}
 	}
-	a, b := "2026-10-17T22:11:45Z", "2026-10-17T18:11:45-04:00"
+	a, b := test20261017t2211, test20261017t18113
 	if !SameValue("mtime", a, b) || SameValue("note", a, b) || !SameValue("note", a, a) {
 		t.Error("SameValue compares instants only under a time predicate")
 	}
@@ -198,7 +212,7 @@ func TestSameAndCompare(t *testing.T) {
 		t.Error("CompareTimes across the fall-back hour")
 	}
 	if CompareTimes("", "2026-10-17T18:00:00Z") != -1 || CompareTimes("2026-10-17T18:00:00Z", "") != 1 ||
-		CompareTimes("2026-10-17", "2026-10-18") != -1 || CompareTimes("x", "x") != 0 {
+		CompareTimes(test20261017, "2026-10-18") != -1 || CompareTimes("x", "x") != 0 {
 		t.Error("unparseable text sorts before any instant, totally")
 	}
 	items := []string{"", "2026-10-17T22:00:00Z", "2020-01-01", "2026-10-17T17:00:00-04:00"}
@@ -212,11 +226,12 @@ func TestSameAndCompare(t *testing.T) {
 }
 
 func TestRenderEastern(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		micros int64
 		want   string
 	}{
-		{1792275105188000, "2026-10-17T18:11:45.188000-04:00"},
+		{1792275105188000, test20261017t1811},
 		{1767621600000000, "2026-01-05T09:00:00-05:00"},
 		{0, "1969-12-31T19:00:00-05:00"},
 		{-500000, "1969-12-31T18:59:59.500000-05:00"},
@@ -227,18 +242,19 @@ func TestRenderEastern(t *testing.T) {
 			t.Errorf("RenderEastern(%d) = %q, %v; want %q", c.micros, got, err, c.want)
 		}
 	}
-	for _, m := range []int64{0, 1, -1, 1792260705188001, 1783000000999999} {
-		text, err := RenderEastern(m)
+	for _, entries := range []int64{0, 1, -1, 1792260705188001, 1783000000999999} {
+		text, err := RenderEastern(entries)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if back, ok := ParseMicros(text); !ok || back != m {
-			t.Errorf("round trip of %d through %q = %d, %v", m, text, back, ok)
+		if back, ok := ParseMicros(text); !ok || back != entries {
+			t.Errorf("round trip of %d through %q = %d, %v", entries, text, back, ok)
 		}
 	}
 }
 
 func TestTextShapes(t *testing.T) {
+	t.Parallel()
 	type shape struct {
 		text      string
 		micros    string
@@ -247,17 +263,17 @@ func TestTextShapes(t *testing.T) {
 		dtype     string
 	}
 	shapes := []shape{
-		{"0001-12-31T23:59:59.9999999+0059", "-62104064340000001", "", "-62104064340000001", "instant"},
+		{"0001-12-31T23:59:59.9999999+0059", "-62104064340000001", "", "-62104064340000001", testInstant},
 		{"1234567890123456", "", "", "1234567890123456", ""},
-		{"2026-10-17t18:11:45", "", "2026-10-17T18:11:45", "", "wallclock"},
+		{"2026-10-17t18:11:45", "", test20261017t18112, "", "wallclock"},
 		{"2026-10-17T18:11:45+", "", "", "", ""},
-		{"2026-10-17 18:11:45.5-04:00", "1792275105500000", "", "1792275105500000", "instant"},
+		{"2026-10-17 18:11:45.5-04:00", "1792275105500000", "", "1792275105500000", testInstant},
 		{"-9", "", "", "-9", ""},
-		{"2026-10-17T18:11:45+04", "1792246305000000", "", "1792246305000000", "instant"},
+		{"2026-10-17T18:11:45+04", "1792246305000000", "", "1792246305000000", testInstant},
 		{"20266-10-17T18:11:45", "", "", "", ""},
 		{"-0", "", "", "", ""},
-		{"2026-10-17T18:11:45Z", "1792260705000000", "", "1792260705000000", "instant"},
-		{"2026-10-17T18:11:45z", "1792260705000000", "", "1792260705000000", "instant"},
+		{"2026-10-17T18:11:45Z", "1792260705000000", "", "1792260705000000", testInstant},
+		{"2026-10-17T18:11:45z", "1792260705000000", "", "1792260705000000", testInstant},
 		{"2026-10-17T18:11:45+04:", "", "", "", ""},
 		{"2026-10-17T18:11:45+04:00:00", "", "", "", ""},
 		{"2026-10-17T18:11:45Zz", "", "", "", ""},
@@ -289,21 +305,26 @@ func TestTextShapes(t *testing.T) {
 		{"2026-10-17T18:11:45+x4:00", "", "", "", ""},
 		{"2026-10-17T18:11:45+04:x0", "", "", "", ""},
 	}
-	for _, s := range shapes {
+	for _, shape := range shapes {
 		micros := ""
-		if us, ok := ParseMicros(s.text); ok {
+		if us, ok := ParseMicros(shape.text); ok {
 			micros = strconv.FormatInt(us, 10)
 		}
-		wall, _ := CanonicalWallclock(s.text)
-		inst, _ := CanonicalInstant(s.text)
-		if micros != s.micros || wall != s.wallclock || inst != s.instant || TimeDtype("mtime", s.text) != s.dtype {
+		wall, _ := CanonicalWallclock(shape.text)
+		inst, _ := CanonicalInstant(shape.text)
+		if micros != shape.micros || wall != shape.wallclock || inst != shape.instant ||
+			TimeDtype("mtime", shape.text) != shape.dtype {
 			t.Errorf("%q: micros=%q wall=%q instant=%q dtype=%q; want %q %q %q %q",
-				s.text, micros, wall, inst, TimeDtype("mtime", s.text), s.micros, s.wallclock, s.instant, s.dtype)
+				shape.text, micros, wall, inst, TimeDtype(
+					"mtime",
+					shape.text,
+				), shape.micros, shape.wallclock, shape.instant, shape.dtype)
 		}
 	}
 }
 
 func TestCalendar(t *testing.T) {
+	t.Parallel()
 	for _, d := range []string{"2000-02-29", "2024-02-29", "2400-02-29"} {
 		if got, ok := CanonicalWallclock(d + "T00:00:00"); !ok || got != d+"T00:00:00" {
 			t.Errorf("%s is a day", d)
@@ -328,7 +349,12 @@ func TestCalendar(t *testing.T) {
 			t.Errorf("%s holds = %v, want %v", d, ok, want)
 		}
 	}
-	for _, text := range []string{"2026-00-10T00:00:00", "2026-10-00T00:00:00", "0000-01-01T00:00:00", "2026-13-10T00:00:00"} {
+	for _, text := range []string{
+		"2026-00-10T00:00:00",
+		"2026-10-00T00:00:00",
+		"0000-01-01T00:00:00",
+		"2026-13-10T00:00:00",
+	} {
 		if _, ok := CanonicalWallclock(text); ok {
 			t.Errorf("%s names nothing", text)
 		}
@@ -339,17 +365,23 @@ func TestCalendar(t *testing.T) {
 	if got, ok := CanonicalWallclock("0001-01-01T00:00:00"); !ok || got != "0001-01-01T00:00:00" {
 		t.Errorf("year one is a wallclock: %q, %v", got, ok)
 	}
-	for _, c := range []struct {
+	for _, client := range []struct {
 		text string
 		ok   bool
-	}{{"2026-10-17T23:59:59", true}, {"2026-10-17T24:00:00", false}, {"2026-10-17T23:60:00", false}, {"2026-10-17T23:59:60", false}} {
-		if _, ok := CanonicalWallclock(c.text); ok != c.ok {
-			t.Errorf("CanonicalWallclock(%q) ok = %v", c.text, ok)
+	}{
+		{"2026-10-17T23:59:59", true},
+		{"2026-10-17T24:00:00", false},
+		{"2026-10-17T23:60:00", false},
+		{"2026-10-17T23:59:60", false},
+	} {
+		if _, ok := CanonicalWallclock(client.text); ok != client.ok {
+			t.Errorf("CanonicalWallclock(%q) ok = %v", client.text, ok)
 		}
 	}
 }
 
 func TestOffsets(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"2026-10-17T18:11:45+23:00", "2026-10-17T18:11:45+04:59", "2026-10-17T18:11:45+23:59"} {
 		if _, ok := ParseMicros(text); !ok {
 			t.Errorf("%s is valid", text)
@@ -395,3 +427,15 @@ func TestAsDateTimeMonthLengths(t *testing.T) {
 		}
 	}
 }
+
+const test20261017 = "2026-10-17"
+
+const test20261017t1811 = "2026-10-17T18:11:45.188000-04:00"
+
+const test20261017t18112 = "2026-10-17T18:11:45"
+
+const test20261017t18113 = "2026-10-17T18:11:45-04:00"
+
+const test20261017t2211 = "2026-10-17T22:11:45Z"
+
+const testInstant = "instant"

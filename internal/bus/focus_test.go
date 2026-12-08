@@ -22,194 +22,250 @@ func pinIDs(r *FocusRegister) []string {
 	for _, p := range r.Pins() {
 		ids = append(ids, p.PinID)
 	}
+
 	return ids
 }
 
 func TestFocusRegisterIsLastWriteWinsAndReadsNeverMutate(t *testing.T) {
-	r := &FocusRegister{}
-	if r.Current() != nil {
+	t.Parallel()
+	focusRegister := &FocusRegister{}
+	if focusRegister.Current() != nil {
 		t.Fatal("empty register has a focus")
 	}
-	r.Set(pointerOf(func(p *BodyPointer) { p.Section = "first" }), "t1")
-	r.Set(pointerOf(func(p *BodyPointer) { p.Section = "second" }), "t2")
-	r.Current()
-	r.Current().Pointer.Section = "scribbled"
-	got := r.Current()
-	if got.Pointer.Section != "second" || got.ReceivedAt != "t2" {
+	focusRegister.Set(pointerOf(func(p *BodyPointer) { p.Section = "first" }), "t1")
+	focusRegister.Set(pointerOf(func(p *BodyPointer) { p.Section = testSecond }), "t2")
+	focusRegister.Current()
+	focusRegister.Current().Pointer.Section = "scribbled"
+	got := focusRegister.Current()
+	if got.Pointer.Section != testSecond || got.ReceivedAt != "t2" {
 		t.Fatalf("current = %+v", got)
 	}
 }
 
 func TestPinsStackInArrivalOrderAndDedupeRedeliveries(t *testing.T) {
-	r := &FocusRegister{}
-	r.Pin("p1", pointerOf(func(p *BodyPointer) { p.Section = "a" }), "t1")
-	r.Pin("p2", pointerOf(func(p *BodyPointer) { p.Section = "b" }), "t2")
-	r.Pin("p1", pointerOf(func(p *BodyPointer) { p.Section = "z" }), "t3")
-	if ids := pinIDs(r); strings.Join(ids, ",") != "p1,p2" {
+	t.Parallel()
+	focusRegister := &FocusRegister{}
+	focusRegister.Pin("p1", pointerOf(func(p *BodyPointer) { p.Section = "a" }), "t1")
+	focusRegister.Pin("p2", pointerOf(func(p *BodyPointer) { p.Section = "b" }), "t2")
+	focusRegister.Pin("p1", pointerOf(func(p *BodyPointer) { p.Section = "z" }), "t3")
+	if ids := pinIDs(focusRegister); strings.Join(ids, ",") != "p1,p2" {
 		t.Fatalf("pins = %v", ids)
 	}
-	if r.Pins()[0].Pointer.Section != "a" {
-		t.Errorf("redelivery replaced the pin: %+v", r.Pins()[0])
+	if focusRegister.Pins()[0].Pointer.Section != "a" {
+		t.Errorf("redelivery replaced the pin: %+v", focusRegister.Pins()[0])
 	}
 }
 
 func TestUnpinRemovesExactlyOneAndFocusIsIndependent(t *testing.T) {
-	r := &FocusRegister{}
-	r.Set(pointerOf(func(p *BodyPointer) { p.Section = "live" }), "t0")
-	r.Pin("p1", pointerOf(nil), "t1")
-	r.Pin("p2", pointerOf(nil), "t2")
-	if !r.Unpin("p1") || r.Unpin("p1") {
+	t.Parallel()
+	focusRegister := &FocusRegister{}
+	focusRegister.Set(pointerOf(func(p *BodyPointer) { p.Section = "live" }), "t0")
+	focusRegister.Pin("p1", pointerOf(nil), "t1")
+	focusRegister.Pin("p2", pointerOf(nil), "t2")
+	if !focusRegister.Unpin("p1") || focusRegister.Unpin("p1") {
 		t.Fatal("Unpin answers wrong")
 	}
-	if ids := pinIDs(r); strings.Join(ids, ",") != "p2" {
+	if ids := pinIDs(focusRegister); strings.Join(ids, ",") != "p2" {
 		t.Fatalf("pins = %v", ids)
 	}
-	if r.Current().Pointer.Section != "live" {
+	if focusRegister.Current().Pointer.Section != "live" {
 		t.Fatal("unpin touched the focus")
 	}
-	r.Set(pointerOf(func(p *BodyPointer) { p.Section = "moved-on" }), "t9")
-	if ids := pinIDs(r); strings.Join(ids, ",") != "p2" {
+	focusRegister.Set(pointerOf(func(p *BodyPointer) { p.Section = "moved-on" }), "t9")
+	if ids := pinIDs(focusRegister); strings.Join(ids, ",") != "p2" {
 		t.Fatalf("pins = %v", ids)
 	}
 }
 
 func TestFoldAcceptsASelectionChange(t *testing.T) {
 	r := &FocusRegister{}
-	HandleTelemetryMessage(r, wireMsg(t, map[string]any{"type": "selection-change", "pointer": pointerOf(nil)}), foldNow)
+	HandleTelemetryMessage(r, wireMsg(t, map[string]any{testType: selectionChange, testPointer: pointerOf(nil)}), foldNow)
 	got := r.Current()
 	if got == nil || got.Pointer.Section != "s1" || got.ReceivedAt != "2026-08-13T12:00:00.000Z" {
 		t.Fatalf("current = %+v", got)
 	}
-	if got.Pointer.Ts != "2026-08-13T00:00:00.000Z" {
+	if got.Pointer.Ts != test20260813t0000 {
 		t.Errorf("pointer ts = %q, want the editor's spelling", got.Pointer.Ts)
 	}
 }
 
 func TestFoldIsLastWriteWinsAcrossMessages(t *testing.T) {
-	r := &FocusRegister{}
+	focusRegister := &FocusRegister{}
 	for _, section := range []string{"a", "b"} {
 		s := section
-		HandleTelemetryMessage(r, wireMsg(t, map[string]any{"type": "selection-change", "pointer": pointerOf(func(p *BodyPointer) { p.Section = s })}), foldNow)
+		HandleTelemetryMessage(
+			focusRegister,
+			wireMsg(
+				t,
+				map[string]any{testType: selectionChange, testPointer: pointerOf(func(p *BodyPointer) { p.Section = s })},
+			),
+			foldNow,
+		)
 	}
-	if r.Current().Pointer.Section != "b" {
-		t.Fatalf("current = %+v", r.Current())
+	if focusRegister.Current().Pointer.Section != "b" {
+		t.Fatalf("current = %+v", focusRegister.Current())
 	}
 }
 
 func TestFoldStampsTheWallClockWhenGivenNone(t *testing.T) {
 	r := &FocusRegister{}
-	HandleTelemetryMessage(r, wireMsg(t, map[string]any{"type": "selection-change", "pointer": pointerOf(nil)}), nil)
+	HandleTelemetryMessage(r, wireMsg(t, map[string]any{testType: selectionChange, testPointer: pointerOf(nil)}), nil)
 	if r.Current() == nil || !strings.HasSuffix(r.Current().ReceivedAt, "Z") {
 		t.Fatalf("current = %+v", r.Current())
 	}
 }
 
 func TestFoldIgnoresWhatIsNotAFocus(t *testing.T) {
-	r := &FocusRegister{}
+	focusRegister := &FocusRegister{}
 	cases := map[string][]byte{
-		"array":         mustJSON(t, []any{map[string]any{"type": "selection-change", "pointer": pointerOf(nil)}}),
-		"doc-change":    wireMsg(t, map[string]any{"type": "doc-change"}),
-		"no pointer":    wireMsg(t, map[string]any{"type": "selection-change", "from": 1, "to": 5}),
-		"unknown kind":  wireMsg(t, map[string]any{"type": "selection-change", "pointer": pointerOf(func(p *BodyPointer) { p.Kind = "star-card" })}),
-		"stub pointer":  wireMsg(t, map[string]any{"type": "selection-change", "pointer": map[string]any{"kind": "star-card"}}),
+		"array":       mustJSON(t, []any{map[string]any{testType: selectionChange, testPointer: pointerOf(nil)}}),
+		testDocChange: wireMsg(t, map[string]any{testType: testDocChange}),
+		"no pointer":  wireMsg(t, map[string]any{testType: selectionChange, "from": 1, "to": 5}),
+		"unknown kind": wireMsg(
+			t,
+			map[string]any{testType: selectionChange, testPointer: pointerOf(func(p *BodyPointer) { p.Kind = "star-card" })},
+		),
+		"stub pointer": wireMsg(
+			t,
+			map[string]any{testType: selectionChange, testPointer: map[string]any{"kind": "star-card"}},
+		),
 		"malformed":     []byte("{not json"),
 		"nil":           nil,
 		"empty":         {},
-		"unknown type":  wireMsg(t, map[string]any{"type": "cursor-warp", "pointer": pointerOf(nil)}),
-		"session-start": wireMsg(t, map[string]any{"type": "session-start", "pointer": pointerOf(nil)}),
+		"unknown type":  wireMsg(t, map[string]any{testType: "cursor-warp", testPointer: pointerOf(nil)}),
+		"session-start": wireMsg(t, map[string]any{testType: "session-start", testPointer: pointerOf(nil)}),
 	}
 	for name, raw := range cases {
-		HandleTelemetryMessage(r, raw, foldNow)
-		if r.Current() != nil {
-			t.Fatalf("%s folded: %+v", name, r.Current())
+		HandleTelemetryMessage(focusRegister, raw, foldNow)
+		if focusRegister.Current() != nil {
+			t.Fatalf("%s folded: %+v", name, focusRegister.Current())
 		}
 	}
 }
 
 func TestFoldSkipsARecordTheContractRefuses(t *testing.T) {
-	r := &FocusRegister{}
-	for _, missing := range []string{"v", "ts", "nodeId", "eventId"} {
-		var m map[string]any
-		if err := jsonInto(wireMsg(t, map[string]any{"type": "selection-change", "pointer": pointerOf(nil)}), &m); err != nil {
+	focusRegister := &FocusRegister{}
+	for _, missing := range []string{"v", "ts", testNodeid, testEventid} {
+		var entries map[string]any
+		err := jsonInto(wireMsg(t, map[string]any{testType: selectionChange, testPointer: pointerOf(nil)}), &entries)
+		if err != nil {
 			t.Fatal(err)
 		}
-		delete(m, missing)
-		HandleTelemetryMessage(r, mustJSON(t, m), foldNow)
+		delete(entries, missing)
+		HandleTelemetryMessage(focusRegister, mustJSON(t, entries), foldNow)
 	}
-	if r.Current() != nil {
-		t.Fatalf("folded: %+v", r.Current())
+	if focusRegister.Current() != nil {
+		t.Fatalf("folded: %+v", focusRegister.Current())
 	}
 }
 
 func TestFoldDropsAPointerWhoseCaptureMomentIsNotAnInstant(t *testing.T) {
-	r := &FocusRegister{}
+	focusRegister := &FocusRegister{}
 	for _, ts := range []string{"", "yesterday", "1760000000", "2026-08-13T00:00:00"} {
 		bad := ts
 		over := func(p *BodyPointer) { p.Ts = bad }
-		HandleTelemetryMessage(r, wireMsg(t, map[string]any{"type": "selection-change", "pointer": pointerOf(over)}), foldNow)
-		HandleTelemetryMessage(r, wireMsg(t, map[string]any{"type": "pointer-pin", "pinId": "p", "pointer": pointerOf(over)}), foldNow)
+		HandleTelemetryMessage(
+			focusRegister,
+			wireMsg(t, map[string]any{testType: selectionChange, testPointer: pointerOf(over)}),
+			foldNow,
+		)
+		HandleTelemetryMessage(
+			focusRegister,
+			wireMsg(t, map[string]any{testType: pointerPin, testPinid: "p", testPointer: pointerOf(over)}),
+			foldNow,
+		)
 	}
-	if r.Current() != nil || len(r.Pins()) != 0 {
-		t.Fatalf("folded: %+v %v", r.Current(), r.Pins())
+	if focusRegister.Current() != nil || len(focusRegister.Pins()) != 0 {
+		t.Fatalf("folded: %+v %v", focusRegister.Current(), focusRegister.Pins())
 	}
 }
 
 func TestFoldAcceptsPointerPinsAndIgnoresMalformedOnes(t *testing.T) {
-	r := &FocusRegister{}
-	HandleTelemetryMessage(r, wireMsg(t, map[string]any{"type": "pointer-pin", "pinId": "p1", "pointer": pointerOf(func(p *BodyPointer) { p.Section = "a" })}), foldNow)
-	HandleTelemetryMessage(r, wireMsg(t, map[string]any{"type": "pointer-pin", "pointer": pointerOf(nil)}), foldNow)
-	HandleTelemetryMessage(r, wireMsg(t, map[string]any{"type": "pointer-pin", "pinId": "", "pointer": pointerOf(nil)}), foldNow)
-	HandleTelemetryMessage(r, wireMsg(t, map[string]any{"type": "pointer-pin", "pinId": "px", "pointer": map[string]any{"k": 1}}), foldNow)
-	if ids := pinIDs(r); strings.Join(ids, ",") != "p1" {
+	focusRegister := &FocusRegister{}
+	HandleTelemetryMessage(
+		focusRegister,
+		wireMsg(
+			t,
+			map[string]any{
+				testType:    pointerPin,
+				testPinid:   "p1",
+				testPointer: pointerOf(func(p *BodyPointer) { p.Section = "a" }),
+			},
+		),
+		foldNow,
+	)
+	HandleTelemetryMessage(focusRegister, wireMsg(t, map[string]any{testType: pointerPin, testPointer: pointerOf(nil)}), foldNow)
+	HandleTelemetryMessage(
+		focusRegister,
+		wireMsg(t, map[string]any{testType: pointerPin, testPinid: "", testPointer: pointerOf(nil)}),
+		foldNow,
+	)
+	HandleTelemetryMessage(
+		focusRegister,
+		wireMsg(t, map[string]any{testType: pointerPin, testPinid: "px", testPointer: map[string]any{"k": 1}}),
+		foldNow,
+	)
+	if ids := pinIDs(focusRegister); strings.Join(ids, ",") != "p1" {
 		t.Fatalf("pins = %v", ids)
 	}
 }
 
 func TestOnlyAPointerPinPins(t *testing.T) {
-	r := &FocusRegister{}
-	for _, typ := range []string{"doc-change", "session-end", "cursor-warp"} {
-		HandleTelemetryMessage(r, wireMsg(t, map[string]any{"type": typ, "pinId": "forged", "pointer": pointerOf(nil)}), foldNow)
+	focusRegister := &FocusRegister{}
+	for _, typ := range []string{testDocChange, "session-end", "cursor-warp"} {
+		HandleTelemetryMessage(
+			focusRegister,
+			wireMsg(t, map[string]any{testType: typ, testPinid: "forged", testPointer: pointerOf(nil)}),
+			foldNow,
+		)
 	}
-	if len(r.Pins()) != 0 {
-		t.Fatalf("pins = %v", r.Pins())
+	if len(focusRegister.Pins()) != 0 {
+		t.Fatalf("pins = %v", focusRegister.Pins())
 	}
 }
 
 func TestPointerLiveClearRetiresTheAmbientSlotOnly(t *testing.T) {
-	r := &FocusRegister{}
-	r.Set(pointerOf(func(p *BodyPointer) { p.Section = "ambient" }), "t0")
-	r.Pin("p1", pointerOf(nil), "t1")
-	clear := wireMsg(t, map[string]any{"type": "pointer-live-clear"})
-	HandleTelemetryMessage(r, clear, foldNow)
-	if r.Current() != nil || strings.Join(pinIDs(r), ",") != "p1" {
-		t.Fatalf("after clear: %+v %v", r.Current(), pinIDs(r))
+	focusRegister := &FocusRegister{}
+	focusRegister.Set(pointerOf(func(p *BodyPointer) { p.Section = "ambient" }), "t0")
+	focusRegister.Pin("p1", pointerOf(nil), "t1")
+	clear := wireMsg(t, map[string]any{testType: "pointer-live-clear"})
+	HandleTelemetryMessage(focusRegister, clear, foldNow)
+	if focusRegister.Current() != nil || strings.Join(pinIDs(focusRegister), ",") != "p1" {
+		t.Fatalf("after clear: %+v %v", focusRegister.Current(), pinIDs(focusRegister))
 	}
-	HandleTelemetryMessage(r, clear, foldNow)
-	HandleTelemetryMessage(r, wireMsg(t, map[string]any{"type": "selection-change", "pointer": pointerOf(nil)}), foldNow)
-	if r.Current() == nil || r.Current().Pointer.Section != "s1" {
-		t.Fatalf("current = %+v", r.Current())
+	HandleTelemetryMessage(focusRegister, clear, foldNow)
+	HandleTelemetryMessage(
+		focusRegister,
+		wireMsg(t, map[string]any{testType: selectionChange, testPointer: pointerOf(nil)}),
+		foldNow,
+	)
+	if focusRegister.Current() == nil || focusRegister.Current().Pointer.Section != "s1" {
+		t.Fatalf("current = %+v", focusRegister.Current())
 	}
 }
 
 func TestTheConsumersGroupAndBootstrap(t *testing.T) {
+	t.Parallel()
 	if ConsumerGroup != "calliope-focus-register" || FocusClientID != "calliope-focus" {
 		t.Fatalf("group = %q client = %q", ConsumerGroup, FocusClientID)
 	}
-	if FocusSessionTimeout != 30*time.Second || FocusRebalanceTimeout != 60*time.Second || FocusRetryDelay != 15*time.Second {
+	if FocusSessionTimeout != 30*time.Second || FocusRebalanceTimeout != 60*time.Second ||
+		FocusRetryDelay != 15*time.Second {
 		t.Fatal("the declared timing moved")
 	}
-	for _, vars := range []map[string]string{{}, {"KAFKA_BOOTSTRAP": ""}, {"KAFKA_BOOTSTRAP": "   "}} {
-		if got := ResolveBootstrap(env(vars)); got != "redpanda:29092" {
+	for _, vars := range []map[string]string{{}, {kafkaBootstrap: ""}, {kafkaBootstrap: "   "}} {
+		if got := ResolveBootstrap(env(vars)); got != testRedpanda29092 {
 			t.Errorf("ResolveBootstrap(%v) = %q", vars, got)
 		}
 	}
-	if got := ResolveBootstrap(env(map[string]string{"KAFKA_BOOTSTRAP": " b:9092 "})); got != "b:9092" {
+	if got := ResolveBootstrap(env(map[string]string{kafkaBootstrap: " b:9092 "})); got != testB9092 {
 		t.Errorf("ResolveBootstrap = %q", got)
 	}
 }
 
 func TestFocusOptsDeclareTheGroupAndStartFromTheLatest(t *testing.T) {
-	if got := len(focusOpts("b:9092")); got != 9 {
+	t.Parallel()
+	if got := len(focusOpts(testB9092)); got != 9 {
 		t.Fatalf("focusOpts = %d options, want 9", got)
 	}
 }
@@ -254,6 +310,7 @@ func (c *fakeClock) Now() time.Time { return fixedAt }
 func (c *fakeClock) After(d time.Duration) <-chan time.Time {
 	fire := make(chan time.Time, 1)
 	c.waits <- waitReq{d: d, fire: fire}
+
 	return fire
 }
 
@@ -277,8 +334,10 @@ func (s *subscriber) subscribe(ctx context.Context) (FocusStream, error) {
 	s.opened.Add(1)
 	if next == nil {
 		<-ctx.Done()
+
 		return nil, ctx.Err()
 	}
+
 	return next()
 }
 
@@ -287,7 +346,14 @@ func serving(s *fakeStream) func() (FocusStream, error) {
 }
 
 func selection(t *testing.T, text string) []byte {
-	return wireMsg(t, map[string]any{"eventId": "e-" + text, "type": "selection-change", "pointer": pointerOf(func(p *BodyPointer) { p.Text = text })})
+	return wireMsg(
+		t,
+		map[string]any{
+			testEventid: "e-" + text,
+			testType:    selectionChange,
+			testPointer: pointerOf(func(p *BodyPointer) { p.Text = text }),
+		},
+	)
 }
 
 func (c *fakeClock) next(t *testing.T) waitReq {
@@ -297,6 +363,7 @@ func (c *fakeClock) next(t *testing.T) waitReq {
 		return w
 	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for a retry wait")
+
 		return waitReq{}
 	}
 }
@@ -306,21 +373,26 @@ func TestTheConsumerFoldsEveryStreamedRecordLastWriteWinning(t *testing.T) {
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(stream)}}
 	register := &FocusRegister{}
-	consumer := StartFocusConsumer(register, FocusOptions{Bootstrap: "b:9092", Subscribe: sub.subscribe, Clock: newFakeClock(), Now: foldNow})
+	consumer := StartFocusConsumer(
+		register,
+		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: newFakeClock(), Now: foldNow},
+	)
 	stream.items <- streamItem{value: selection(t, "first")}
 	stream.items <- streamItem{value: []byte("{not json")}
 	stream.items <- streamItem{}
-	stream.items <- streamItem{value: selection(t, "second")}
+	stream.items <- streamItem{value: selection(t, testSecond)}
 	eventually(t, "the second record", func() bool {
 		c := register.Current()
-		return c != nil && c.Pointer.Text == "second"
+
+		return c != nil && c.Pointer.Text == testSecond
 	})
 	consumer.Stop()
 	if stream.closes.Load() != 1 {
 		t.Errorf("stream closes = %d, want 1", stream.closes.Load())
 	}
 	log := buf.String()
-	if !strings.Contains(log, "calliope-focus: consuming") || !strings.Contains(log, "bootstrap=b:9092") || !strings.Contains(log, "topic="+TelemetryTopic) {
+	if !strings.Contains(log, "calliope-focus: consuming") || !strings.Contains(log, "bootstrap=b:9092") ||
+		!strings.Contains(log, "topic="+TelemetryTopic) {
 		t.Errorf("log = %s", log)
 	}
 	if strings.Contains(log, "unavailable") || strings.Contains(log, "ended") {
@@ -332,11 +404,14 @@ func TestASubscriptionThatCannotOpenIsRetriedAfterTheDelayWithAFreshOne(t *testi
 	buf := captureLog(t)
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){
-		func() (FocusStream, error) { return nil, errors.New("Cannot connect to any broker") },
+		func() (FocusStream, error) { return nil, errCannotConnectToAnyBroker },
 		serving(stream),
 	}}
 	clock := newFakeClock()
-	consumer := StartFocusConsumer(&FocusRegister{}, FocusOptions{Bootstrap: "b:9092", Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second})
+	consumer := StartFocusConsumer(
+		&FocusRegister{},
+		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
+	)
 	w := clock.next(t)
 	if w.d != time.Second || sub.opened.Load() != 1 {
 		t.Fatalf("wait = %v, opened = %d", w.d, sub.opened.Load())
@@ -345,7 +420,7 @@ func TestASubscriptionThatCannotOpenIsRetriedAfterTheDelayWithAFreshOne(t *testi
 	eventually(t, "the second subscription", func() bool { return sub.opened.Load() == 2 })
 	consumer.Stop()
 	log := buf.String()
-	if !strings.Contains(log, "consumer unavailable") || !strings.Contains(log, "Cannot connect to any broker") {
+	if !strings.Contains(log, "consumer unavailable") || !strings.Contains(log, "cannot connect to any broker") {
 		t.Errorf("log = %s", log)
 	}
 }
@@ -355,8 +430,11 @@ func TestAStreamThatDiesMidFlightIsReportedAndReconnected(t *testing.T) {
 	first, second := newFakeStream(), newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(first), serving(second)}}
 	clock := newFakeClock()
-	consumer := StartFocusConsumer(&FocusRegister{}, FocusOptions{Bootstrap: "b:9092", Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second})
-	first.items <- streamItem{err: errors.New("broker went away")}
+	consumer := StartFocusConsumer(
+		&FocusRegister{},
+		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
+	)
+	first.items <- streamItem{err: errBrokerWentAway}
 	w := clock.next(t)
 	if first.closes.Load() != 1 {
 		t.Errorf("first closes = %d, want 1", first.closes.Load())
@@ -374,7 +452,10 @@ func TestAStreamThatSimplyEndsIsReconnectedToo(t *testing.T) {
 	first, second := newFakeStream(), newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(first), serving(second)}}
 	clock := newFakeClock()
-	consumer := StartFocusConsumer(&FocusRegister{}, FocusOptions{Bootstrap: "b:9092", Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second})
+	consumer := StartFocusConsumer(
+		&FocusRegister{},
+		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
+	)
 	first.items <- streamItem{err: io.EOF}
 	w := clock.next(t)
 	w.fire <- time.Time{}
@@ -387,10 +468,13 @@ func TestAStreamThatSimplyEndsIsReconnectedToo(t *testing.T) {
 
 func TestStopDuringTheRetryDelayCancelsTheRetry(t *testing.T) {
 	sub := &subscriber{behaviors: []func() (FocusStream, error){
-		func() (FocusStream, error) { return nil, errors.New("down") },
+		func() (FocusStream, error) { return nil, errDown },
 	}}
 	clock := newFakeClock()
-	consumer := StartFocusConsumer(&FocusRegister{}, FocusOptions{Bootstrap: "b:9092", Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second})
+	consumer := StartFocusConsumer(
+		&FocusRegister{},
+		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
+	)
 	clock.next(t)
 	consumer.Stop()
 	if sub.opened.Load() != 1 {
@@ -403,9 +487,15 @@ func TestTheDefaultsResolveTheBootstrapFromTheEnvironmentAndTheDelayFromTheDecla
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(stream)}}
 	consumer := StartFocusConsumer(&FocusRegister{}, FocusOptions{
-		Subscribe: sub.subscribe, Clock: newFakeClock(), Getenv: env(map[string]string{"KAFKA_BOOTSTRAP": "broker-from-env:9092"}),
+		Subscribe: sub.subscribe, Clock: newFakeClock(), Getenv: env(map[string]string{
+			kafkaBootstrap: "broker-from-env:9092",
+		}),
 	})
-	eventually(t, "the subscription", func() bool { return strings.Contains(buf.String(), "bootstrap=broker-from-env:9092") })
+	eventually(
+		t,
+		"the subscription",
+		func() bool { return strings.Contains(buf.String(), "bootstrap=broker-from-env:9092") },
+	)
 	consumer.Stop()
 }
 
@@ -449,6 +539,7 @@ type fakeFetcher struct {
 func (f *fakeFetcher) PollRecords(context.Context, int) kgo.Fetches {
 	next := f.polls[0]
 	f.polls = f.polls[1:]
+
 	return next
 }
 
@@ -459,23 +550,30 @@ func recordsFetch(values ...[]byte) kgo.Fetches {
 	for _, v := range values {
 		records = append(records, &kgo.Record{Value: v})
 	}
-	return kgo.Fetches{{Topics: []kgo.FetchTopic{{Topic: TelemetryTopic, Partitions: []kgo.FetchPartition{{Records: records}}}}}}
+
+	return kgo.Fetches{
+		{Topics: []kgo.FetchTopic{{Topic: TelemetryTopic, Partitions: []kgo.FetchPartition{{Records: records}}}}},
+	}
 }
 
 func TestTheKafkaStreamYieldsRecordValuesInOrderThenEndsWhenTheClientCloses(t *testing.T) {
+	t.Parallel()
 	client := &fakeFetcher{polls: []kgo.Fetches{
 		{},
 		recordsFetch([]byte("v1"), nil),
 		kgo.NewErrFetch(kgo.ErrClientClosed),
 	}}
 	stream := &kafkaStream{client: client}
-	if v, err := stream.Next(bg); err != nil || string(v) != "v1" {
-		t.Fatalf("first = %q, %v", v, err)
+	raw, err := stream.Next(bg)
+	if err != nil || string(raw) != "v1" {
+		t.Fatalf("first = %q, %v", raw, err)
 	}
-	if v, err := stream.Next(bg); err != nil || v != nil {
-		t.Fatalf("second = %q, %v; want the null value", v, err)
+	raw, err = stream.Next(bg)
+	if err != nil || raw != nil {
+		t.Fatalf("second = %q, %v; want the null value", raw, err)
 	}
-	if _, err := stream.Next(bg); !errors.Is(err, io.EOF) {
+	_, err = stream.Next(bg)
+	if !errors.Is(err, io.EOF) {
 		t.Fatalf("third error = %v, want io.EOF", err)
 	}
 	stream.Close()
@@ -485,8 +583,26 @@ func TestTheKafkaStreamYieldsRecordValuesInOrderThenEndsWhenTheClientCloses(t *t
 }
 
 func TestTheKafkaStreamReportsAFetchError(t *testing.T) {
+	t.Parallel()
 	stream := &kafkaStream{client: &fakeFetcher{polls: []kgo.Fetches{kgo.NewErrFetch(errBoom)}}}
-	if _, err := stream.Next(bg); !errors.Is(err, errBoom) {
+	_, err := stream.Next(bg)
+	if !errors.Is(err, errBoom) {
 		t.Fatalf("error = %v, want errBoom", err)
 	}
 }
+
+const testSecond = "second"
+
+const testPointer = "pointer"
+
+const test20260813t0000 = "2026-08-13T00:00:00.000Z"
+
+const testPinid = "pinId"
+
+const testB9092 = "b:9092"
+
+var errCannotConnectToAnyBroker = errors.New("cannot connect to any broker")
+
+var errBrokerWentAway = errors.New("broker went away")
+
+var errDown = errors.New("down")

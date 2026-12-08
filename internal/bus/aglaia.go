@@ -40,8 +40,12 @@ type TagSeed struct {
 func ReadTagSeed(getenv func(string) string) (TagSeed, *AglaiaRefusal) {
 	seed := strings.TrimSpace(getenv(TagSeedEnv))
 	if seed == "" {
-		return TagSeed{}, &AglaiaRefusal{Code: "not_found", Detail: fmt.Sprintf("no tag seed configured (%s is unset)", TagSeedEnv)}
+		return TagSeed{}, &AglaiaRefusal{Code: "not_found", Detail: fmt.Sprintf(
+			"no tag seed configured (%s is unset)",
+			TagSeedEnv,
+		)}
 	}
+
 	return TagSeed{TagStyles: seed}, nil
 }
 
@@ -71,6 +75,7 @@ func TelemetryRecords(events []json.RawMessage) ([]*kgo.Record, error) {
 		}
 		records = append(records, record)
 	}
+
 	return records, nil
 }
 
@@ -88,6 +93,7 @@ func withSpelledTS(value, raw []byte) []byte {
 	}
 	fields["ts"] = sent.TS
 	out, _ := json.Marshal(fields)
+
 	return out
 }
 
@@ -104,17 +110,26 @@ type IngestAnswer struct {
 func IngestBatch(ctx context.Context, producer Producer, events json.RawMessage) (IngestAnswer, *AglaiaRefusal) {
 	var batch []json.RawMessage
 	if err := json.Unmarshal(events, &batch); err != nil || len(batch) == 0 {
-		return IngestAnswer{}, &AglaiaRefusal{Code: "bad_args", Detail: "expected a non-empty events array"}
+		return IngestAnswer{}, &AglaiaRefusal{Code: badArgs, Detail: "expected a non-empty events array"}
 	}
 	if len(batch) > MaxBatch {
-		return IngestAnswer{}, &AglaiaRefusal{Code: "bad_args", Detail: fmt.Sprintf("batch exceeds %d events", MaxBatch)}
+		return IngestAnswer{}, &AglaiaRefusal{Code: badArgs, Detail: fmt.Sprintf("batch exceeds %d events", MaxBatch)}
 	}
 	records, err := TelemetryRecords(batch)
 	if err != nil {
-		return IngestAnswer{}, &AglaiaRefusal{Code: "bad_args", Detail: fmt.Sprintf("event breaks %s: %s", TelemetryTopic, strings.TrimPrefix(err.Error(), "kafkatopics: decode "+TelemetryTopic+": "))}
+		return IngestAnswer{}, &AglaiaRefusal{Code: badArgs, Detail: fmt.Sprintf(
+			"event breaks %s: %s",
+			TelemetryTopic,
+			strings.TrimPrefix(err.Error(), "kafkatopics: decode "+TelemetryTopic+": "),
+		)}
 	}
-	if err := producer.Produce(ctx, records...); err != nil {
-		return IngestAnswer{}, &AglaiaRefusal{Code: "backend_unavailable", Detail: "broker unavailable, keep the batch and replay: " + err.Error()}
+	err = producer.Produce(ctx, records...)
+	if err != nil {
+		return IngestAnswer{}, &AglaiaRefusal{
+			Code:   "backend_unavailable",
+			Detail: "broker unavailable, keep the batch and replay: " + err.Error(),
+		}
 	}
+
 	return IngestAnswer{Accepted: len(records), Topic: TelemetryTopic}, nil
 }

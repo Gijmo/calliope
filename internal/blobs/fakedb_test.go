@@ -33,18 +33,9 @@ type fakeDB struct {
 	answers []answer
 }
 
-func (d *fakeDB) next(sql string, args []any) answer {
-	d.calls = append(d.calls, call{sql: strings.Join(strings.Fields(sql), " "), args: args})
-	if len(d.answers) == 0 {
-		return answer{}
-	}
-	a := d.answers[0]
-	d.answers = d.answers[1:]
-	return a
-}
-
 func (d *fakeDB) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	a := d.next(sql, args)
+
 	return pgconn.NewCommandTag("DELETE " + strconv.FormatInt(a.affected, 10)), a.err
 }
 
@@ -53,25 +44,38 @@ func (d *fakeDB) Query(_ context.Context, sql string, args ...any) (pgx.Rows, er
 	if a.err != nil {
 		return nil, a.err
 	}
+
 	return &fakeRows{a: a}, nil
 }
 
 func (d *fakeDB) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	a := d.next(sql, args)
+
 	return &fakeRow{a: a}
 }
 
+func (d *fakeDB) next(sql string, args []any) answer {
+	d.calls = append(d.calls, call{sql: strings.Join(strings.Fields(sql), " "), args: args})
+	if len(d.answers) == 0 {
+		return answer{}
+	}
+	a := d.answers[0]
+	d.answers = d.answers[1:]
+
+	return a
+}
+
 // assign copies one column value into a scan destination.
-func assign(dest, v any) {
+func assign(dest, val any) {
 	switch d := dest.(type) {
 	case *int64:
-		*d = v.(int64)
+		*d = val.(int64)
 	case *string:
-		*d = v.(string)
+		*d = val.(string)
 	case *float64:
-		*d = v.(float64)
+		*d = val.(float64)
 	case **string:
-		if s, ok := v.(string); ok {
+		if s, ok := val.(string); ok {
 			*d = &s
 		} else {
 			*d = nil
@@ -83,6 +87,7 @@ func scanInto(row []any, dest []any) error {
 	for i, d := range dest {
 		assign(d, row[i])
 	}
+
 	return nil
 }
 
@@ -98,6 +103,7 @@ func (r *fakeRow) Scan(dest ...any) error {
 	if r.a.scanErr != nil {
 		return r.a.scanErr
 	}
+
 	return scanInto(r.a.rows[0], dest)
 }
 
@@ -116,6 +122,7 @@ func (r *fakeRows) TypeMap() *pgtype.Map                         { return nil }
 func (r *fakeRows) Conn() *pgx.Conn                              { return nil }
 func (r *fakeRows) Next() bool {
 	r.pos++
+
 	return r.pos <= len(r.a.rows)
 }
 
@@ -123,5 +130,6 @@ func (r *fakeRows) Scan(dest ...any) error {
 	if r.a.scanErr != nil {
 		return r.a.scanErr
 	}
+
 	return scanInto(r.a.rows[r.pos-1], dest)
 }

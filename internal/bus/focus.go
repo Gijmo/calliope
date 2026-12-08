@@ -77,6 +77,7 @@ type FocusEntry struct {
 // PinEntry is one deliberate pin: a FocusEntry with its editor-minted id.
 type PinEntry struct {
 	FocusEntry
+
 	PinID string `json:"pin_id"`
 }
 
@@ -105,6 +106,7 @@ func (r *FocusRegister) Current() *FocusEntry {
 		return nil
 	}
 	entry := *r.current
+
 	return &entry
 }
 
@@ -124,7 +126,7 @@ func (r *FocusRegister) Pin(pinID string, pointer BodyPointer, receivedAt string
 	if slices.ContainsFunc(r.pins, func(p PinEntry) bool { return p.PinID == pinID }) {
 		return
 	}
-	r.pins = append(r.pins, PinEntry{PinID: pinID, FocusEntry: FocusEntry{Pointer: pointer, ReceivedAt: receivedAt}})
+	r.pins = append(r.pins, PinEntry{PinID: pinID, Pointer: pointer, ReceivedAt: receivedAt})
 }
 
 // Unpin removes one pin by id and reports whether it existed.
@@ -133,6 +135,7 @@ func (r *FocusRegister) Unpin(pinID string) bool {
 	defer r.mu.Unlock()
 	before := len(r.pins)
 	r.pins = slices.DeleteFunc(r.pins, func(p PinEntry) bool { return p.PinID == pinID })
+
 	return len(r.pins) != before
 }
 
@@ -140,6 +143,7 @@ func (r *FocusRegister) Unpin(pinID string) bool {
 func (r *FocusRegister) Pins() []PinEntry {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
 	return append([]PinEntry{}, r.pins...)
 }
 
@@ -164,10 +168,12 @@ func HandleTelemetryMessage(register *FocusRegister, raw []byte, now func() time
 		return
 	}
 	var event writingDelta
-	if err := json.Unmarshal(raw, &event); err != nil {
+	err := json.Unmarshal(raw, &event)
+	if err != nil {
 		return
 	}
-	if _, err := kafkatopics.Decode(TelemetryTopic, raw); err != nil {
+	_, err = kafkatopics.Decode(TelemetryTopic, raw)
+	if err != nil {
 		return
 	}
 	if now == nil {
@@ -175,9 +181,9 @@ func HandleTelemetryMessage(register *FocusRegister, raw []byte, now func() time
 	}
 	receivedAt := now().UTC().Format(isoMillis)
 	switch {
-	case event.Type == "selection-change" && event.usable():
+	case event.Type == selectionChange && event.usable():
 		register.Set(*event.Pointer, receivedAt)
-	case event.Type == "pointer-pin" && event.PinID != nil && *event.PinID != "" && event.usable():
+	case event.Type == pointerPin && event.PinID != nil && *event.PinID != "" && event.usable():
 		register.Pin(*event.PinID, *event.Pointer, receivedAt)
 	case event.Type == "pointer-live-clear":
 		register.ClearFocus()
@@ -186,9 +192,10 @@ func HandleTelemetryMessage(register *FocusRegister, raw []byte, now func() time
 
 // ResolveBootstrap is the broker bootstrap exactly as the heartbeat resolves it.
 func ResolveBootstrap(getenv func(string) string) string {
-	if raw := strings.TrimSpace(getenv("KAFKA_BOOTSTRAP")); raw != "" {
+	if raw := strings.TrimSpace(getenv(kafkaBootstrap)); raw != "" {
 		return raw
 	}
+
 	return DefaultBootstrap
 }
 
@@ -286,6 +293,7 @@ func StartFocusConsumer(register *FocusRegister, opts FocusOptions) *FocusConsum
 			}
 			if errors.Is(err, errStreamEnded) {
 				slog.Warn("calliope-focus: stream ended; reconnecting", "retry_in", delay)
+
 				return
 			}
 			slog.Warn("calliope-focus: consumer unavailable; serving without live focus", "retry_in", delay, "err", err)
@@ -295,6 +303,7 @@ func StartFocusConsumer(register *FocusRegister, opts FocusOptions) *FocusConsum
 		defer close(consumer.done)
 		_ = retry.Do(ctx, policy, attempt)
 	}()
+
 	return consumer
 }
 
@@ -323,6 +332,7 @@ func (s *kafkaStream) Next(ctx context.Context) ([]byte, error) {
 	}
 	record := s.pending[0]
 	s.pending = s.pending[1:]
+
 	return record.Value, nil
 }
 
@@ -356,6 +366,7 @@ func KafkaSubscribe(bootstrap string) Subscribe {
 		if err != nil {
 			return nil, err
 		}
+
 		return &kafkaStream{client: client}, nil
 	}
 }

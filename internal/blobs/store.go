@@ -73,9 +73,11 @@ const (
 
 // EnsureSchema bootstraps the blob tables and GC marks, idempotently.
 func (s *Store) EnsureSchema(ctx context.Context) error {
-	if _, err := s.db.Exec(ctx, SchemaSQL); err != nil {
+	_, err := s.db.Exec(ctx, SchemaSQL)
+	if err != nil {
 		return fmt.Errorf("blobs: schema: %w", err)
 	}
+
 	return nil
 }
 
@@ -98,8 +100,9 @@ func (s *Store) Mint(ctx context.Context, text string) (string, error) {
 		return "", err
 	}
 	if !found {
-		return "", errors.New("blob mint failed: content-key conflict but no row matches the text")
+		return "", errBlobMintFailedContentKey
 	}
+
 	return existing, nil
 }
 
@@ -107,7 +110,7 @@ func (s *Store) Mint(ctx context.Context, text string) (string, error) {
 func (s *Store) GetText(ctx context.Context, id string) (string, bool, error) {
 	n, err := strconv.ParseInt(id, 10, 64)
 	if err != nil {
-		return "", false, fmt.Errorf("blobs: get: blob id %q is not a bigint", id)
+		return "", false, fmt.Errorf("%w %q is not a bigint", errBlobsGetBlobID, id)
 	}
 	var text string
 	err = s.db.QueryRow(ctx, getTextSQL, n).Scan(&text)
@@ -117,6 +120,7 @@ func (s *Store) GetText(ctx context.Context, id string) (string, bool, error) {
 	if err != nil {
 		return "", false, fmt.Errorf("blobs: get: %w", err)
 	}
+
 	return text, true, nil
 }
 
@@ -126,10 +130,11 @@ func bigints(ids []string) ([]int64, error) {
 	for _, id := range ids {
 		n, err := strconv.ParseInt(id, 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("blob id %q is not a bigint", id)
+			return nil, fmt.Errorf("%w %q is not a bigint", errBlobID, id)
 		}
 		out = append(out, n)
 	}
+
 	return out, nil
 }
 
@@ -149,30 +154,34 @@ func (s *Store) GetTexts(ctx context.Context, ids []string) (map[string]string, 
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var ident int64
 		var text string
-		if err := rows.Scan(&id, &text); err != nil {
+		err := rows.Scan(&ident, &text)
+		if err != nil {
 			return nil, fmt.Errorf("blobs: get texts: %w", err)
 		}
-		out[strconv.FormatInt(id, 10)] = text
+		out[strconv.FormatInt(ident, 10)] = text
 	}
-	if err := rows.Err(); err != nil {
+	err = rows.Err()
+	if err != nil {
 		return nil, fmt.Errorf("blobs: get texts: %w", err)
 	}
+
 	return out, nil
 }
 
 // FindByContent is the id for byte-identical stored text.
 func (s *Store) FindByContent(ctx context.Context, text string) (string, bool, error) {
-	var id int64
-	err := s.db.QueryRow(ctx, findSQL, text).Scan(&id)
+	var ident int64
+	err := s.db.QueryRow(ctx, findSQL, text).Scan(&ident)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}
 	if err != nil {
 		return "", false, fmt.Errorf("blobs: find: %w", err)
 	}
-	return strconv.FormatInt(id, 10), true, nil
+
+	return strconv.FormatInt(ident, 10), true, nil
 }
 
 // Search is the ranked full-text search, GIN-backed.
@@ -184,16 +193,19 @@ func (s *Store) Search(ctx context.Context, query string, limit int) ([]SearchHi
 	defer rows.Close()
 	hits := []SearchHit{}
 	for rows.Next() {
-		var id int64
+		var ident int64
 		var rank float64
-		if err := rows.Scan(&id, &rank); err != nil {
+		err := rows.Scan(&ident, &rank)
+		if err != nil {
 			return nil, fmt.Errorf("blobs: search: %w", err)
 		}
-		hits = append(hits, SearchHit{ID: strconv.FormatInt(id, 10), Rank: rank})
+		hits = append(hits, SearchHit{ID: strconv.FormatInt(ident, 10), Rank: rank})
 	}
-	if err := rows.Err(); err != nil {
+	err = rows.Err()
+	if err != nil {
 		return nil, fmt.Errorf("blobs: search: %w", err)
 	}
+
 	return hits, nil
 }
 

@@ -35,6 +35,7 @@ var timePredicates = map[string]struct{}{
 // IsTimePredicate reports whether predicate names a time fact.
 func IsTimePredicate(predicate string) bool {
 	_, ok := timePredicates[predicate]
+
 	return ok
 }
 
@@ -44,6 +45,7 @@ func TimePredicates() []string {
 	for p := range timePredicates {
 		out = append(out, p)
 	}
+
 	return out
 }
 
@@ -66,30 +68,31 @@ const maxFraction = 9
 // because timefmt takes both cases. It answers false when text is outside
 // calliope's grammar.
 func strict(text string) (string, bool) {
-	m := dateTimeRE.FindStringSubmatch(text)
-	if m == nil {
+	entries := dateTimeRE.FindStringSubmatch(text)
+	if entries == nil {
 		return "", false
 	}
-	var b strings.Builder
-	b.WriteString(m[1])
-	b.WriteByte('T')
-	b.WriteString(m[2])
-	if m[3] != "" {
-		b.WriteByte('.')
-		b.WriteString(m[3][:min(len(m[3]), maxFraction)])
+	var builder strings.Builder
+	builder.WriteString(entries[1])
+	builder.WriteByte('T')
+	builder.WriteString(entries[2])
+	if entries[3] != "" {
+		builder.WriteByte('.')
+		builder.WriteString(entries[3][:min(len(entries[3]), maxFraction)])
 	}
 	switch {
-	case m[4] != "":
-		b.WriteString(m[4])
-	case m[5] != "":
-		b.WriteString(m[5] + m[6] + ":")
-		if m[7] == "" {
-			b.WriteString("00")
+	case entries[4] != "":
+		builder.WriteString(entries[4])
+	case entries[5] != "":
+		builder.WriteString(entries[5] + entries[6] + ":")
+		if entries[7] == "" {
+			builder.WriteString("00")
 		} else {
-			b.WriteString(m[7])
+			builder.WriteString(entries[7])
 		}
 	}
-	return b.String(), true
+
+	return builder.String(), true
 }
 
 // ParseMicros is the epoch microseconds (floored) of an offset-bearing
@@ -104,6 +107,7 @@ func ParseMicros(text string) (int64, bool) {
 	if err != nil {
 		return 0, false
 	}
+
 	return us, true
 }
 
@@ -117,6 +121,7 @@ func CanonicalInstant(text string) (string, bool) {
 	if canonicalMicrosRE.MatchString(text) {
 		return text, true
 	}
+
 	return "", false
 }
 
@@ -132,6 +137,7 @@ func CanonicalWallclock(text string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
+
 	return out, true
 }
 
@@ -148,19 +154,21 @@ func TimeDtype(predicate, value string) string {
 	if _, ok := CanonicalWallclock(value); ok {
 		return DtypeWallclock
 	}
+
 	return ""
 }
 
 // SameTime reports whether a held value and a wanted value say the same thing:
 // instants compare as instants when both parse offset-bearing, everything else
 // as text.
-func SameTime(a, b string) bool {
-	ma, oka := ParseMicros(a)
-	mb, okb := ParseMicros(b)
+func SameTime(arg, buf string) bool {
+	ma, oka := ParseMicros(arg)
+	mb, okb := ParseMicros(buf)
 	if oka && okb {
 		return ma == mb
 	}
-	return a == b
+
+	return arg == buf
 }
 
 // SameValue is SameTime for a predicate: only time predicates compare as
@@ -169,27 +177,30 @@ func SameValue(predicate, a, b string) bool {
 	if IsTimePredicate(predicate) {
 		return SameTime(a, b)
 	}
+
 	return a == b
 }
 
 // CompareTimes orders two time texts by their instant, ascending. Unparseable
 // or naive text sorts before any instant; ties fall back to the text so the
 // order is total and stable.
-func CompareTimes(a, b string) int {
-	ma, oka := ParseMicros(a)
-	mb, okb := ParseMicros(b)
+func CompareTimes(arg, buf string) int {
+	ma, oka := ParseMicros(arg)
+	mb, okb := ParseMicros(buf)
 	switch {
 	case oka && okb && ma != mb:
 		if ma < mb {
 			return -1
 		}
+
 		return 1
 	case oka && !okb:
 		return 1
 	case !oka && okb:
 		return -1
 	}
-	return strings.Compare(a, b)
+
+	return strings.Compare(arg, buf)
 }
 
 // RenderEastern is how chaos answers a stored instant: America/New_York
@@ -208,10 +219,12 @@ func monthLength(year, month int) int {
 		if year%4 == 0 && (year%100 != 0 || year%400 == 0) {
 			return 29
 		}
+
 		return 28
 	case 4, 6, 9, 11:
 		return 30
 	}
+
 	return 31
 }
 
@@ -221,17 +234,21 @@ func monthLength(year, month int) int {
 // false for text that names no instant: naive, date-only, epoch, prose,
 // impossible dates, offsets past 23:59.
 func AsDateTime(text string) (string, bool) {
-	m := dateTimeFormatRE.FindStringSubmatch(text)
-	if m == nil {
+	entries := dateTimeFormatRE.FindStringSubmatch(text)
+	if entries == nil {
 		return "", false
 	}
-	num := func(s string) int { n, _ := strconv.Atoi(s); return n }
-	year, month, day := num(m[1]), num(m[2]), num(m[3])
+	num := func(s string) int {
+		n, _ := strconv.Atoi(s)
+
+		return n
+	}
+	year, month, day := num(entries[1]), num(entries[2]), num(entries[3])
 	if month < 1 || month > 12 || day < 1 || day > monthLength(year, month) ||
-		num(m[4]) > 23 || num(m[5]) > 59 || num(m[6]) > 60 {
+		num(entries[4]) > 23 || num(entries[5]) > 59 || num(entries[6]) > 60 {
 		return "", false
 	}
-	offset := strings.ToUpper(m[8])
+	offset := strings.ToUpper(entries[8])
 	if offset != "Z" {
 		digits := strings.ReplaceAll(offset[1:], ":", "")
 		hh, mm := digits[:2], "00"
@@ -243,12 +260,14 @@ func AsDateTime(text string) (string, bool) {
 		}
 		offset = offset[:1] + hh + ":" + mm
 	}
-	return m[1] + "-" + m[2] + "-" + m[3] + "T" + m[4] + ":" + m[5] + ":" + m[6] + m[7] + offset, true
+
+	return entries[1] + "-" + entries[2] + "-" + entries[3] + "T" + entries[4] + ":" + entries[5] + ":" + entries[6] + entries[7] + offset, true
 }
 
 // IsDateTime reports whether text already is a date-time AsDateTime accepts,
 // as written.
 func IsDateTime(text string) bool {
 	s, ok := AsDateTime(text)
+
 	return ok && s == text
 }

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"time"
 
@@ -32,7 +31,7 @@ type Caller interface {
 // ErosURL is the arm's configuration: the URL with its trailing slashes
 // dropped, or "" when unset (the arm does not exist: dark).
 func ErosURL(getenv func(string) string) string {
-	return strings.TrimRight(getenv("CALLIOPE_EROS_URL"), "/")
+	return strings.TrimRight(getenv(calliopeErosURL), "/")
 }
 
 // ErosSearchProvider searches through Eros: calliope ports no rank fusion, the
@@ -51,6 +50,7 @@ func MakeErosProvider(getenv func(string) string) *ErosSearchProvider {
 	if url == "" {
 		return nil
 	}
+
 	return NewErosSearchProvider(mcpclient.Dial(url, "eros", nil,
 		mcpclient.WithTransport(mcpclient.TransportREST), mcpclient.WithTimeout(erosTimeout)))
 }
@@ -75,45 +75,60 @@ func idOf(raw json.RawMessage) string {
 	if dec.Decode(&n) == nil && n != "" {
 		return n.String()
 	}
+
 	return ""
 }
 
 func textOf(raw json.RawMessage) string {
 	var s string
 	_ = json.Unmarshal(raw, &s)
+
 	return s
 }
 
 func scoreOf(raw json.RawMessage) float64 {
 	var f float64
 	_ = json.Unmarshal(raw, &f)
+
 	return f
 }
 
 // Search implements search.SearchProvider. scope is unused: the eros source is fixed.
 // Any failure answers the arm dark.
-func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, k int) (search.SearchResponse, error) {
-	dark := search.SearchResponse{Hits: []search.SearchHit{}, ArmsQueried: []search.SearchArm{}, ArmsDark: []search.SearchArm{search.ArmEros}}
-	if k <= 0 {
-		k = DefaultK
+func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, key int) (search.SearchResponse, error) {
+	dark := search.SearchResponse{
+		Hits:        []search.SearchHit{},
+		ArmsQueried: []search.SearchArm{},
+		ArmsDark:    []search.SearchArm{search.ArmEros},
 	}
-	hits, err := p.call(ctx, query, k)
+	if key <= 0 {
+		key = DefaultK
+	}
+	hits, err := p.call(ctx, query, key)
 	if err != nil {
 		return dark, nil
 	}
 	out := make([]search.SearchHit, 0, len(hits))
 	for _, hit := range hits {
 		title, snippet := textOf(hit.Title), textOf(hit.Snippet)
-		id := idOf(hit.SourceID)
-		if id == "" {
-			id = idOf(hit.DocID)
+		ident := idOf(hit.SourceID)
+		if ident == "" {
+			ident = idOf(hit.DocID)
 		}
 		if title != "" {
 			snippet = title + " — " + snippet
 		}
-		out = append(out, search.SearchHit{ID: id, Snippet: snippet, Score: scoreOf(hit.Score), Arms: []search.SearchArm{search.ArmEros}})
+		out = append(
+			out,
+			search.SearchHit{ID: ident, Snippet: snippet, Score: scoreOf(hit.Score), Arms: []search.SearchArm{search.ArmEros}},
+		)
 	}
-	return search.SearchResponse{Hits: out, ArmsQueried: []search.SearchArm{search.ArmEros}, ArmsDark: []search.SearchArm{}}, nil
+
+	return search.SearchResponse{
+		Hits:        out,
+		ArmsQueried: []search.SearchArm{search.ArmEros},
+		ArmsDark:    []search.SearchArm{},
+	}, nil
 }
 
 // call is one REST round trip per query, bounded by the eros timeout.
@@ -129,18 +144,20 @@ func (p *ErosSearchProvider) call(ctx context.Context, query string, k int) ([]e
 	body := bytes.TrimSpace(reply.Structured)
 	if len(body) == 0 || string(body) == "null" {
 		if len(reply.Texts) == 0 {
-			return nil, errors.New("eros answered no content")
+			return nil, errErosAnsweredNoContent
 		}
 		body = []byte(reply.Texts[0])
 	}
 	if string(bytes.TrimSpace(body)) == "null" {
-		return nil, errors.New("eros answered a non-object body")
+		return nil, errErosAnsweredANonObject
 	}
 	var parsed struct {
 		Results []erosHit `json:"results"`
 	}
-	if err := json.Unmarshal(body, &parsed); err != nil {
+	err = json.Unmarshal(body, &parsed)
+	if err != nil {
 		return nil, err
 	}
+
 	return parsed.Results, nil
 }

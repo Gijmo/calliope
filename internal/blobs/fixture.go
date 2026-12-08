@@ -9,12 +9,13 @@ import (
 )
 
 // CompareIDs orders two decimal blob ids numerically.
-func CompareIDs(a, b string) int {
-	a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
-	if len(a) != len(b) {
-		return len(a) - len(b)
+func CompareIDs(arg, buf string) int {
+	arg, buf = strings.TrimLeft(arg, "0"), strings.TrimLeft(buf, "0")
+	if len(arg) != len(buf) {
+		return len(arg) - len(buf)
 	}
-	return strings.Compare(a, b)
+
+	return strings.Compare(arg, buf)
 }
 
 // FixtureStore is the in-memory ProseStore for the fixture backend: byte-identical
@@ -44,6 +45,7 @@ func (f *FixtureStore) Mint(_ context.Context, text string) (string, error) {
 	id := strconv.Itoa(f.seq)
 	f.byText[text] = id
 	f.byID[id] = text
+
 	return id, nil
 }
 
@@ -52,6 +54,7 @@ func (f *FixtureStore) GetText(_ context.Context, id string) (string, bool, erro
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	text, ok := f.byID[id]
+
 	return text, ok, nil
 }
 
@@ -65,6 +68,7 @@ func (f *FixtureStore) GetTexts(_ context.Context, ids []string) (map[string]str
 			out[id] = text
 		}
 	}
+
 	return out, nil
 }
 
@@ -73,6 +77,7 @@ func (f *FixtureStore) FindByContent(_ context.Context, text string) (string, bo
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	id, ok := f.byText[text]
+
 	return id, ok, nil
 }
 
@@ -90,22 +95,15 @@ func (f *FixtureStore) Search(_ context.Context, query string, _ int) ([]SearchH
 			hits = append(hits, SearchHit{ID: id})
 		}
 	}
-	return hits, nil
-}
 
-func (f *FixtureStore) sortedIDs() []string {
-	ids := make([]string, 0, len(f.byID))
-	for id := range f.byID {
-		ids = append(ids, id)
-	}
-	slices.SortFunc(ids, CompareIDs)
-	return ids
+	return hits, nil
 }
 
 // Size is how many blobs exist.
 func (f *FixtureStore) Size() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	return len(f.byID)
 }
 
@@ -113,6 +111,7 @@ func (f *FixtureStore) Size() int {
 func (f *FixtureStore) AllIDs() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	return f.sortedIDs()
 }
 
@@ -121,7 +120,7 @@ func (f *FixtureStore) AllIDs() []string {
 func (f *FixtureStore) ReapIDs(ids []string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	n := 0
+	count := 0
 	for _, id := range ids {
 		text, ok := f.byID[id]
 		if !ok {
@@ -129,9 +128,20 @@ func (f *FixtureStore) ReapIDs(ids []string) int {
 		}
 		delete(f.byID, id)
 		delete(f.byText, text)
-		n++
+		count++
 	}
-	return n
+
+	return count
+}
+
+func (f *FixtureStore) sortedIDs() []string {
+	ids := make([]string, 0, len(f.byID))
+	for id := range f.byID {
+		ids = append(ids, id)
+	}
+	slices.SortFunc(ids, CompareIDs)
+
+	return ids
 }
 
 var _ ProseStore = (*FixtureStore)(nil)

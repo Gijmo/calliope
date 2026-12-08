@@ -2,33 +2,39 @@ package bus
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 func TestMemoryProducerKeepsRecordsInOrder(t *testing.T) {
-	p := &MemoryProducer{}
-	a, b, c := &kgo.Record{Topic: "a"}, &kgo.Record{Topic: "b"}, &kgo.Record{Topic: "c"}
-	if err := p.Produce(bg, a, b); err != nil {
+	t.Parallel()
+	memoryProducer := &MemoryProducer{}
+	record, buf, client := &kgo.Record{Topic: "a"}, &kgo.Record{Topic: "b"}, &kgo.Record{Topic: "c"}
+	err := memoryProducer.Produce(bg, record, buf)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Produce(bg, c); err != nil {
+	err = memoryProducer.Produce(bg, client)
+	if err != nil {
 		t.Fatal(err)
 	}
-	got := p.Records()
-	if len(got) != 3 || got[0] != a || got[1] != b || got[2] != c {
+	got := memoryProducer.Records()
+	if len(got) != 3 || got[0] != record || got[1] != buf || got[2] != client {
 		t.Fatalf("records = %v", got)
 	}
-	p.Reset()
-	if len(p.Records()) != 0 {
+	memoryProducer.Reset()
+	if len(memoryProducer.Records()) != 0 {
 		t.Fatal("Reset kept records")
 	}
 }
 
 func TestMemoryProducerFailsEveryCallWithErr(t *testing.T) {
+	t.Parallel()
 	p := &MemoryProducer{Err: errBoom}
-	if err := p.Produce(bg, &kgo.Record{Topic: "a"}); err != errBoom {
+	err := p.Produce(bg, &kgo.Record{Topic: "a"})
+	if !errors.Is(err, errBoom) {
 		t.Fatalf("Produce error = %v, want errBoom", err)
 	}
 	if len(p.Records()) != 0 {
@@ -44,29 +50,34 @@ type stubClient struct {
 
 func (c *stubClient) ProduceSync(_ context.Context, rs ...*kgo.Record) kgo.ProduceResults {
 	c.sent = append(c.sent, rs...)
+
 	return c.results
 }
 
 func (c *stubClient) Close() { c.closed++ }
 
 func TestKafkaProducerReportsTheFirstError(t *testing.T) {
+	t.Parallel()
 	client := &stubClient{}
-	p := &KafkaProducer{client: client}
+	kafkaProducer := &KafkaProducer{client: client}
 	rec := &kgo.Record{Topic: "t"}
-	if err := p.Produce(bg, rec); err != nil || len(client.sent) != 1 || client.sent[0] != rec {
+	err := kafkaProducer.Produce(bg, rec)
+	if err != nil || len(client.sent) != 1 || client.sent[0] != rec {
 		t.Fatalf("Produce = %v, sent %v", err, client.sent)
 	}
 	client.results = kgo.ProduceResults{{Err: errBoom}}
-	if err := p.Produce(bg, rec); err != errBoom {
+	err = kafkaProducer.Produce(bg, rec)
+	if !errors.Is(err, errBoom) {
 		t.Fatalf("Produce error = %v, want errBoom", err)
 	}
-	p.Close()
+	kafkaProducer.Close()
 	if client.closed != 1 {
 		t.Fatalf("closed = %d, want 1", client.closed)
 	}
 }
 
 func TestNewKafkaProducerDialsNothingUntilTheFirstBatch(t *testing.T) {
+	t.Parallel()
 	p, err := NewKafkaProducer("127.0.0.1:1", "calliope-test")
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +86,9 @@ func TestNewKafkaProducerDialsNothingUntilTheFirstBatch(t *testing.T) {
 }
 
 func TestNewKafkaProducerRefusesABadBootstrap(t *testing.T) {
-	if _, err := NewKafkaProducer("[bad", "calliope-test"); err == nil {
+	t.Parallel()
+	_, err := NewKafkaProducer("[bad", "calliope-test")
+	if err == nil {
 		t.Fatal("NewKafkaProducer([bad) error = nil")
 	}
 }

@@ -38,7 +38,7 @@ const (
 // MetadataKeys are the metadata keys this producer emits: the de facto
 // vocabulary.
 var MetadataKeys = []string{
-	"title", "date_sent", "source_path", "tags", "container", "revision",
+	title, "date_sent", "source_path", "tags", "container", "revision",
 	"author_kind", "created_at", "updated_at", "lifecycle", "schema_type",
 }
 
@@ -77,8 +77,9 @@ type NotePublisher interface {
 func StyxRef(node string) (string, error) {
 	token := strings.ToLower(strings.TrimSpace(node))
 	if !chaosdial.IsNodeToken(token) {
-		return "", fmt.Errorf("not a chaos token: %s", node)
+		return "", fmt.Errorf("%w: %s", errNotAChaosToken, node)
 	}
+
 	return "styx://" + token, nil
 }
 
@@ -87,47 +88,49 @@ func StyxRef(node string) (string, error) {
 func RecordSourceID(ref string) int64 {
 	h, _ := blake2b.New(8, nil)
 	h.Write([]byte(ref))
+
 	return int64(binary.BigEndian.Uint64(h.Sum(nil)) & mask63)
 }
 
 // NoteEvent is the event for one note. A key the note has nothing for is absent.
-func NoteEvent(p NoteProjection, now time.Time) (kafkatopics.ConsciousnessEvent, error) {
-	ref, err := StyxRef(p.Node)
+func NoteEvent(noteProjection NoteProjection, now time.Time) (kafkatopics.ConsciousnessEvent, error) {
+	ref, err := StyxRef(noteProjection.Node)
 	if err != nil {
 		return kafkatopics.ConsciousnessEvent{}, err
 	}
 	metadata := map[string]any{}
-	if p.Title != "" {
-		metadata["title"] = p.Title
+	if noteProjection.Title != "" {
+		metadata[title] = noteProjection.Title
 	}
 	metadata["date_sent"] = now.UTC().Format("2006-01-02T15:04:05.000Z")
-	if p.UpdatedAt != "" {
-		metadata["date_sent"] = p.UpdatedAt
+	if noteProjection.UpdatedAt != "" {
+		metadata["date_sent"] = noteProjection.UpdatedAt
 	}
-	if p.SourcePath != "" {
-		metadata["source_path"] = p.SourcePath
+	if noteProjection.SourcePath != "" {
+		metadata["source_path"] = noteProjection.SourcePath
 	}
-	if len(p.Tags) > 0 {
-		metadata["tags"] = slices.Compact(slices.Sorted(slices.Values(p.Tags)))
+	if len(noteProjection.Tags) > 0 {
+		metadata["tags"] = slices.Compact(slices.Sorted(slices.Values(noteProjection.Tags)))
 	}
 	metadata["container"] = strings.TrimPrefix(ref, "styx://")
-	if p.Revision != nil {
-		metadata["revision"] = *p.Revision
+	if noteProjection.Revision != nil {
+		metadata["revision"] = *noteProjection.Revision
 	}
 	for key, value := range map[string]string{
-		"author_kind": p.AuthorKind, "created_at": p.CreatedAt, "updated_at": p.UpdatedAt, "lifecycle": p.Lifecycle,
-		"schema_type": p.SchemaType,
+		"author_kind": noteProjection.AuthorKind, "created_at": noteProjection.CreatedAt, "updated_at": noteProjection.UpdatedAt, "lifecycle": noteProjection.Lifecycle,
+		"schema_type": noteProjection.SchemaType,
 	} {
 		if value != "" {
 			metadata[key] = value
 		}
 	}
+
 	return kafkatopics.ConsciousnessEvent{
 		SchemaVersion: SchemaVersion,
 		SourceStar:    SourceStar,
 		SourceTable:   NotesSourceTable,
 		SourceID:      int(RecordSourceID(ref)),
-		Content:       p.Body,
+		Content:       noteProjection.Body,
 		SchemaType:    SchemaType,
 		Metadata:      metadata,
 		SourceRef:     &ref,
@@ -142,6 +145,7 @@ func NoteKey(node string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	return NotesSourceTable + ":" + strconv.FormatInt(RecordSourceID(ref), 10), nil
 }
 
@@ -172,6 +176,7 @@ func Escalates(total int64) bool {
 	for unit*10 <= total {
 		unit *= 10
 	}
+
 	return total == unit || total == 2*unit || total == 5*unit
 }
 
@@ -190,7 +195,13 @@ func NewConsciousnessPublisher(producer Producer, now func() time.Time) *Conscio
 		now = time.Now
 	}
 	wired.Store(1)
-	return &ConsciousnessPublisher{producer: producer, now: now, record: kafkatopics.Record, tombstone: kafkatopics.Tombstone}
+
+	return &ConsciousnessPublisher{
+		producer:  producer,
+		now:       now,
+		record:    kafkatopics.Record,
+		tombstone: kafkatopics.Tombstone,
+	}
 }
 
 // Publish publishes one note and reports whether the broker took it. The
@@ -201,18 +212,23 @@ func (p *ConsciousnessPublisher) Publish(ctx context.Context, projection NotePro
 	event, err := NoteEvent(projection, p.now())
 	if err != nil {
 		p.fail(projection.Node, err)
+
 		return false
 	}
 	record, err := p.record(ConsciousnessTopic, &event)
 	if err != nil {
 		p.fail(projection.Node, err)
+
 		return false
 	}
-	if err := p.producer.Produce(ctx, record); err != nil {
+	err = p.producer.Produce(ctx, record)
+	if err != nil {
 		p.fail(projection.Node, err)
+
 		return false
 	}
 	published.Add(1)
+
 	return true
 }
 
@@ -230,9 +246,11 @@ func (p *ConsciousnessPublisher) Retract(ctx context.Context, node string) bool 
 	}
 	if err != nil {
 		p.fail(node, err)
+
 		return false
 	}
 	retracted.Add(1)
+
 	return true
 }
 
@@ -252,7 +270,8 @@ func Bootstrap(getenv func(string) string) string {
 	if getenv("CALLIOPE_CONSCIOUSNESS_EMIT") == "0" {
 		return ""
 	}
-	return strings.TrimSpace(getenv("KAFKA_BOOTSTRAP"))
+
+	return strings.TrimSpace(getenv(kafkaBootstrap))
 }
 
 // EmitEnabled is whether publishing is on: whenever the fleet hands this process
@@ -261,14 +280,22 @@ func EmitEnabled(getenv func(string) string) bool { return Bootstrap(getenv) != 
 
 // MakeConsciousnessPublisher is the boot-time factory: a publisher when enabled,
 // else nil, and a log line either way, so the absence of a writer is never quiet.
-func MakeConsciousnessPublisher(getenv func(string) string, open func(bootstrap, clientID string) (Producer, error)) (*ConsciousnessPublisher, error) {
+func MakeConsciousnessPublisher(
+	getenv func(string) string,
+	open func(bootstrap, clientID string) (Producer, error),
+) (*ConsciousnessPublisher, error) {
 	bootstrap := Bootstrap(getenv)
 	if bootstrap == "" {
 		reason := "KAFKA_BOOTSTRAP is unset"
 		if getenv("CALLIOPE_CONSCIOUSNESS_EMIT") == "0" {
 			reason = "CALLIOPE_CONSCIOUSNESS_EMIT=0"
 		}
-		slog.Warn("calliope-consciousness: NOT publishing note events; notes written by this process will not reach the index", "reason", reason)
+		slog.Warn(
+			"calliope-consciousness: NOT publishing note events; notes written by this process will not reach the index",
+			"reason",
+			reason,
+		)
+
 		return nil, nil
 	}
 	producer, err := open(bootstrap, ConsciousnessClientID)
@@ -276,5 +303,6 @@ func MakeConsciousnessPublisher(getenv func(string) string, open func(bootstrap,
 		return nil, err
 	}
 	slog.Info("calliope-consciousness: publishing note events", "topic", ConsciousnessTopic, "bootstrap", bootstrap)
+
 	return NewConsciousnessPublisher(producer, nil), nil
 }
