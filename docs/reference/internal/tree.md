@@ -106,6 +106,7 @@ Package tree is calliope's container tree over the chaos graph: a container hold
 - [type SlotState](<#SlotState>)
   - [func StateOf\(ctx context.Context, dial chaosdial.Dial, slot string\) \(SlotState, error\)](<#StateOf>)
 - [type WireOp](<#WireOp>)
+  - [func \(w \*WireOp\) UnmarshalJSON\(raw \[\]byte\) error](<#WireOp.UnmarshalJSON>)
 - [type WriteResult](<#WriteResult>)
   - [func WriteContainer\(ctx context.Context, facet \*Facet, container string, ops \[\]Op, tenant string\) \(WriteResult, error\)](<#WriteContainer>)
 
@@ -476,7 +477,7 @@ type Block struct {
 func (b Block) MarshalJSON() ([]byte, error)
 ```
 
-MarshalJSON is the wire shape: blobId and text are null when dangling, and facts and placements are present, even empty, exactly when the read asked.
+MarshalJSON is the wire shape: blob\_id and text are null when dangling, and facts and placements are present, even empty, exactly when the read asked.
 
 <a name="BlockFact"></a>
 ## type BlockFact
@@ -1033,7 +1034,7 @@ ReadResult is a container read.
 type ReadResult struct {
     Blocks []Block `json:"blocks"`
     // AsOfTx is echoed when this was an as-of read.
-    AsOfTx *int64 `json:"asOfTx,omitempty"`
+    AsOfTx *int64 `json:"as_of_tx,omitempty"`
 }
 ```
 
@@ -1105,7 +1106,7 @@ type Section struct {
     Text string `json:"text"`
     // OrderKey is the fractional sort key. Sections render in ascending order,
     // compared as raw bytes, never numerically.
-    OrderKey string `json:"orderKey"`
+    OrderKey string `json:"order_key"`
 }
 ```
 
@@ -1302,13 +1303,22 @@ type WireOp struct {
     Ref         *string    `json:"ref,omitempty"`
     Position    string     `json:"position,omitempty"`
     Slot        string     `json:"slot,omitempty"`
-    OldBlobID   string     `json:"oldBlobId,omitempty"`
-    OldPosition string     `json:"oldPosition,omitempty"`
-    BlobID      string     `json:"blobId,omitempty"`
+    OldBlobID   string     `json:"old_blob_id,omitempty"`
+    OldPosition string     `json:"old_position,omitempty"`
+    BlobID      string     `json:"blob_id,omitempty"`
     Facts       []SlotFact `json:"facts,omitempty"`
     Placements  string     `json:"placements,omitempty"`
 }
 ```
+
+<a name="WireOp.UnmarshalJSON"></a>
+### func \(\*WireOp\) UnmarshalJSON
+
+```go
+func (w *WireOp) UnmarshalJSON(raw []byte) error
+```
+
+UnmarshalJSON reads an op under its snake\_case keys \(old\_blob\_id, old\_position, blob\_id\) or the camelCase spellings callers still send \(oldBlobId, oldPosition, blobId\); the snake\_case key wins when both are present.
 
 <a name="WriteResult"></a>
 ## type WriteResult
@@ -1324,7 +1334,7 @@ type WriteResult struct {
     // Minted is op index to minted slot token, adds only.
     Minted map[int]string `json:"minted"`
     // BlobIDs is op index to blob id, adds and updates.
-    BlobIDs map[int]string `json:"blobIds"`
+    BlobIDs map[int]string `json:"blob_ids"`
     // Tx is the graph transaction the batch landed as: nil on a noop, or when
     // the gate answered none.
     Tx  *int64 `json:"tx,omitempty"`

@@ -94,8 +94,8 @@ SearchResponse is a search's answer: the hits, the arms asked and the arms that 
 ```go
 type SearchResponse struct {
     Hits        []SearchHit `json:"hits"`
-    ArmsQueried []SearchArm `json:"armsQueried"`
-    ArmsDark    []SearchArm `json:"armsDark"`
+    ArmsQueried []SearchArm `json:"arms_queried"`
+    ArmsDark    []SearchArm `json:"arms_dark"`
 }
 ```
 
