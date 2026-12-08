@@ -11,7 +11,6 @@ Package chaosdial is calliope's dial onto the chaos graph: the Dial interface th
 ## Index
 
 - [Constants](<#constants>)
-- [Variables](<#variables>)
 - [func CanonicalOps\(ops \[\]Op\) \[\]map\[string\]any](<#CanonicalOps>)
 - [func ChaosRows\(raw any\) \(\[\]any, bool\)](<#ChaosRows>)
 - [func CodeOf\(err error\) string](<#CodeOf>)
@@ -30,6 +29,7 @@ Package chaosdial is calliope's dial onto the chaos graph: the Dial interface th
 - [func ScopeHash\(name string\) string](<#ScopeHash>)
 - [func ShapeFromTexts\(texts \[\]string\) \(any, error\)](<#ShapeFromTexts>)
 - [func TenantScope\(tenant string, lookup func\(string\) \(string, bool\)\) string](<#TenantScope>)
+- [func Tenants\(\) \[\]string](<#Tenants>)
 - [func WithAuthor\(ctx context.Context, a Author\) context.Context](<#WithAuthor>)
 - [func WithCallerSubject\(ctx context.Context, subject string\) context.Context](<#WithCallerSubject>)
 - [type AdmitCall](<#AdmitCall>)
@@ -170,6 +170,18 @@ const (
 )
 ```
 
+<a name="NodeTokenPattern"></a>The styx grammar chaos pins on the wire \(stellar\-core kafkatopics source\_ref\): three lowercase 3\-6 letter words, bare or styx://.
+
+```go
+const (
+    // NodeTokenPattern is a graph node token: 64 lowercase hex.
+    NodeTokenPattern = `^[0-9a-f]{64}$`
+    // NodeRefPattern is a container ref, a 64-hex token or a styx address, as
+    // the JSON-schema pattern the advertised input schema carries.
+    NodeRefPattern = `^(?:[0-9a-f]{64}|(?:styx://)?` + styxWords + `)$`
+)
+```
+
 <a name="DomainNode"></a>The domains of an edge's object.
 
 ```go
@@ -184,27 +196,6 @@ const (
 
 ```go
 const FixtureAuthor = "fixture"
-```
-
-## Variables
-
-<a name="NodeTokenPattern"></a>The styx grammar chaos pins on the wire \(stellar\-core kafkatopics source\_ref\): three lowercase 3\-6 letter words, bare or styx://.
-
-```go
-var (
-
-    // NodeTokenPattern is a graph node token: 64 lowercase hex.
-    NodeTokenPattern = `^[0-9a-f]{64}$`
-    // NodeRefPattern is a container ref, a 64-hex token or a styx address, as
-    // the JSON-schema pattern the advertised input schema carries.
-    NodeRefPattern = `^(?:[0-9a-f]{64}|(?:styx://)?` + styxWords + `)$`
-)
-```
-
-<a name="Tenants"></a>Tenants are the graphs calliope owns, one per tenant. Notes predates the tenant split; the others are registered idempotently at first use. threads is the seventh: each signed thread segment is a Block slot under the Thread's node, its metadata facts on the slot, scoped to graph:threads.
-
-```go
-var Tenants = []string{notes, "documents", "comments", "governance", issues2, "threads"}
 ```
 
 <a name="CanonicalOps"></a>
@@ -368,6 +359,15 @@ func TenantScope(tenant string, lookup func(string) (string, bool)) string
 ```
 
 TenantScope is the bare\-scope convention \(the chaos guard registers graphs bare\), generalised per tenant. lookup is os.LookupEnv when nil; a variable that is set, even to the empty string, is the scope.
+
+<a name="Tenants"></a>
+## func Tenants
+
+```go
+func Tenants() []string
+```
+
+Tenants are the graphs calliope owns, one per tenant. Notes predates the tenant split; the others are registered idempotently at first use. threads is the seventh: each signed thread segment is a Block slot under the Thread's node, its metadata facts on the slot, scoped to graph:threads.
 
 <a name="WithAuthor"></a>
 ## func WithAuthor

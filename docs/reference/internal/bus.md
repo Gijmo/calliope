@@ -11,24 +11,24 @@ Package bus is calliope's edge to the rest of the fleet: the Kafka producers \(t
 ## Index
 
 - [Constants](<#constants>)
-- [Variables](<#variables>)
 - [func Bootstrap\(getenv func\(string\) string\) string](<#Bootstrap>)
 - [func ConsciousnessMetrics\(\) map\[string\]int64](<#ConsciousnessMetrics>)
 - [func EmitEnabled\(getenv func\(string\) string\) bool](<#EmitEnabled>)
 - [func ErosURL\(getenv func\(string\) string\) string](<#ErosURL>)
 - [func Escalates\(total int64\) bool](<#Escalates>)
 - [func HandleTelemetryMessage\(register \*FocusRegister, raw \[\]byte, now func\(\) time.Time\)](<#HandleTelemetryMessage>)
-- [func IngestBatch\(ctx context.Context, producer Producer, events json.RawMessage\) \(IngestAnswer, \*AglaiaRefusal\)](<#IngestBatch>)
+- [func IngestBatch\(ctx context.Context, producer Producer, events json.RawMessage\) \(IngestAnswer, \*AglaiaRefusalError\)](<#IngestBatch>)
+- [func MetadataKeys\(\) \[\]string](<#MetadataKeys>)
 - [func NoteEvent\(noteProjection NoteProjection, now time.Time\) \(kafkatopics.ConsciousnessEvent, error\)](<#NoteEvent>)
 - [func NoteKey\(node string\) \(string, error\)](<#NoteKey>)
-- [func ReadTagSeed\(getenv func\(string\) string\) \(TagSeed, \*AglaiaRefusal\)](<#ReadTagSeed>)
+- [func ReadTagSeed\(getenv func\(string\) string\) \(TagSeed, \*AglaiaRefusalError\)](<#ReadTagSeed>)
 - [func RecordSourceID\(ref string\) int64](<#RecordSourceID>)
 - [func ResetConsciousnessMetrics\(\)](<#ResetConsciousnessMetrics>)
 - [func ResolveBootstrap\(getenv func\(string\) string\) string](<#ResolveBootstrap>)
 - [func StyxRef\(node string\) \(string, error\)](<#StyxRef>)
 - [func TelemetryRecords\(events \[\]json.RawMessage\) \(\[\]\*kgo.Record, error\)](<#TelemetryRecords>)
-- [type AglaiaRefusal](<#AglaiaRefusal>)
-  - [func \(r \*AglaiaRefusal\) Error\(\) string](<#AglaiaRefusal.Error>)
+- [type AglaiaRefusalError](<#AglaiaRefusalError>)
+  - [func \(r \*AglaiaRefusalError\) Error\(\) string](<#AglaiaRefusalError.Error>)
 - [type BodyPointer](<#BodyPointer>)
 - [type Caller](<#Caller>)
 - [type ConsciousnessPublisher](<#ConsciousnessPublisher>)
@@ -148,17 +148,6 @@ const (
 )
 ```
 
-## Variables
-
-<a name="MetadataKeys"></a>MetadataKeys are the metadata keys this producer emits: the de facto vocabulary.
-
-```go
-var MetadataKeys = []string{
-    title, "date_sent", "source_path", "tags", "container", "revision",
-    "author_kind", "created_at", "updated_at", "lifecycle", "schema_type",
-}
-```
-
 <a name="Bootstrap"></a>
 ## func Bootstrap
 
@@ -217,10 +206,19 @@ HandleTelemetryMessage folds one topic message into the register. The message pa
 ## func IngestBatch
 
 ```go
-func IngestBatch(ctx context.Context, producer Producer, events json.RawMessage) (IngestAnswer, *AglaiaRefusal)
+func IngestBatch(ctx context.Context, producer Producer, events json.RawMessage) (IngestAnswer, *AglaiaRefusalError)
 ```
 
 IngestBatch validates and produces one batch. The records are built before the send, so a contract refusal never depends on whether the broker is reachable \(the same bad batch must not answer drop one day and replay the next\). events is the raw events array.
+
+<a name="MetadataKeys"></a>
+## func MetadataKeys
+
+```go
+func MetadataKeys() []string
+```
+
+MetadataKeys are the metadata keys this producer emits: the de facto vocabulary.
 
 <a name="NoteEvent"></a>
 ## func NoteEvent
@@ -244,7 +242,7 @@ NoteKey is the compaction key of node's row, calliope\_notes:\<source\_id\>: the
 ## func ReadTagSeed
 
 ```go
-func ReadTagSeed(getenv func(string) string) (TagSeed, *AglaiaRefusal)
+func ReadTagSeed(getenv func(string) string) (TagSeed, *AglaiaRefusalError)
 ```
 
 ReadTagSeed is the seed, or a not\_found refusal when none is configured.
@@ -294,24 +292,24 @@ func TelemetryRecords(events []json.RawMessage) ([]*kgo.Record, error)
 
 TelemetryRecords builds the contract's records for a batch, the pure half. It fails on the first event that breaks the contract, having sent nothing. type stays an open string in the decoder, so a theia variant this fleet has not shipped yet relays through untouched.
 
-<a name="AglaiaRefusal"></a>
-## type AglaiaRefusal
+<a name="AglaiaRefusalError"></a>
+## type AglaiaRefusalError
 
-AglaiaRefusal is a refusal as this package builds it \(the verbs put it on the wire\).
+AglaiaRefusalError is a refusal as this package builds it \(the verbs put it on the wire\).
 
 ```go
-type AglaiaRefusal struct {
+type AglaiaRefusalError struct {
     // Code is not_found, bad_args or backend_unavailable.
     Code   string `json:"code"`
     Detail string `json:"detail"`
 }
 ```
 
-<a name="AglaiaRefusal.Error"></a>
-### func \(\*AglaiaRefusal\) Error
+<a name="AglaiaRefusalError.Error"></a>
+### func \(\*AglaiaRefusalError\) Error
 
 ```go
-func (r *AglaiaRefusal) Error() string
+func (r *AglaiaRefusalError) Error() string
 ```
 
 

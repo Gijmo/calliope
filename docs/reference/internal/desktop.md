@@ -33,6 +33,7 @@ Package desktop is the desktop sidecar: the local engine store that serves a wor
   - [func \(e \*Engine\) Stop\(\)](<#Engine.Stop>)
 - [type EnginePorts](<#EnginePorts>)
 - [type EngineState](<#EngineState>)
+- [type Files](<#Files>)
 - [type LocalDial](<#LocalDial>)
   - [func NewLocalDial\(chaosURL string\) \*LocalDial](<#NewLocalDial>)
   - [func NewLocalDialOver\(chaos chaosdial.Caller, author string\) \*LocalDial](<#NewLocalDialOver>)
@@ -42,8 +43,8 @@ Package desktop is the desktop sidecar: the local engine store that serves a wor
 - [type Options](<#Options>)
 - [type Payload](<#Payload>)
   - [func ResolvePayload\(lookup func\(string\) \(string, bool\), exeDir string\) \*Payload](<#ResolvePayload>)
-- [type Refusal](<#Refusal>)
-  - [func \(r \*Refusal\) Error\(\) string](<#Refusal.Error>)
+- [type RefusalError](<#RefusalError>)
+  - [func \(r \*RefusalError\) Error\(\) string](<#RefusalError.Error>)
 - [type RevisionBodyResult](<#RevisionBodyResult>)
   - [func ReadBodyAt\(ctx context.Context, client BodyClient, nodeID, revision string\) \(RevisionBodyResult, error\)](<#ReadBodyAt>)
 - [type RevisionMeta](<#RevisionMeta>)
@@ -291,6 +292,11 @@ type Boot struct {
     // Connect opens one Postgres connection; nil is pgx.Connect. The returned
     // func closes it.
     Connect func(ctx context.Context, url string) (pgdb.DB, func(), error)
+    // Listen asks for a free port; nil is net.Listen.
+    Listen func(network, address string) (net.Listener, error)
+    // StopGrace is how long a child gets to end on its own before it is
+    // killed; zero is 5s.
+    StopGrace time.Duration
 }
 ```
 
@@ -416,6 +422,20 @@ const (
 )
 ```
 
+<a name="Files"></a>
+## type Files
+
+Files is the store's reach to the file system; a nil member is the os one.
+
+```go
+type Files struct {
+    MkdirAll   func(string, os.FileMode) error
+    WriteFile  func(string, []byte, os.FileMode) error
+    Rename     func(string, string) error
+    NewWatcher func() (*fsnotify.Watcher, error)
+}
+```
+
 <a name="LocalDial"></a>
 ## type LocalDial
 
@@ -492,6 +512,8 @@ type Options struct {
     // Debounce is how long a changed file settles before it is ingested; zero is
     // 300ms.
     Debounce time.Duration
+    // Files is the store's reach to the file system.
+    Files Files
 }
 ```
 
@@ -518,23 +540,23 @@ func ResolvePayload(lookup func(string) (string, bool), exeDir string) *Payload
 
 ResolvePayload finds the bundled payload: the environment's override for development, else babychaos/ beside the executable. Nil when the layout is absent, so there is nothing to serve.
 
-<a name="Refusal"></a>
-## type Refusal
+<a name="RefusalError"></a>
+## type RefusalError
 
-Refusal is a structured refusal; its text is the code, a colon and the detail.
+RefusalError is a structured refusal; its text is the code, a colon and the detail.
 
 ```go
-type Refusal struct {
+type RefusalError struct {
     Code   string
     Detail string
 }
 ```
 
-<a name="Refusal.Error"></a>
-### func \(\*Refusal\) Error
+<a name="RefusalError.Error"></a>
+### func \(\*RefusalError\) Error
 
 ```go
-func (r *Refusal) Error() string
+func (r *RefusalError) Error() string
 ```
 
 
