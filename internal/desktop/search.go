@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strings"
 
@@ -89,6 +90,7 @@ func (s *Store) Search(ctx context.Context, query, scope string, key int) (searc
 	}
 	hits, err := s.ftsHits(ctx, trimmed, scope, min(key, armDepth))
 	if err != nil {
+		slog.WarnContext(ctx, "calliope-search: fts arm dark", "err", err)
 		out.ArmsDark = []search.SearchArm{search.ArmFTS, search.ArmSemantic}
 
 		return out, nil
@@ -107,10 +109,14 @@ func (s *Store) Mentions(ctx context.Context, nodeID string) (search.MentionsRes
 	title := titleOf(nodeID)
 	err := s.ensureSearch(ctx)
 	if err != nil {
+		slog.WarnContext(ctx, "calliope-search: mentions index unavailable", "err", err)
+
 		return empty, nil
 	}
 	linked, err := s.linkedMentions(ctx, nodeID, title)
 	if err != nil {
+		slog.WarnContext(ctx, "calliope-search: mentions lookup failed", "err", err)
+
 		return empty, nil
 	}
 	hits, _ := s.ftsHits(ctx, title, "", armDepth)

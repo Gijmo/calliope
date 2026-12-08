@@ -80,6 +80,26 @@ func EnsureNotesRoot(ctx context.Context, dial Dial, scope string, log func(stri
 
 		return winner, nil
 	}
+	token, err := mintNotesRoot(ctx, dial, scope)
+	if err != nil {
+		return "", err
+	}
+	settled, err := dial.FindByName(ctx, NoteRootKind, NoteRootLabel)
+	if err != nil {
+		return "", fmt.Errorf("chaosdial.Dial.FindByName: %w", err)
+	}
+	winner := token
+	if len(settled) > 0 {
+		winner = lowest(settled)
+	}
+	if len(settled) > 1 {
+		log(fmt.Sprintf("ensureNotesRoot: mint race — %d twins; winner %s, this mint %s", len(settled), winner, token))
+	}
+
+	return winner, nil
+}
+
+func mintNotesRoot(ctx context.Context, dial Dial, scope string) (string, error) {
 	mint, err := dial.Admit(ctx, []Op{OpCreate(NoteRootKind, NoteRootLabel)}, scope, nil)
 	if err != nil {
 		return "", fmt.Errorf("%w", err)
@@ -101,17 +121,6 @@ func EnsureNotesRoot(ctx context.Context, dial Dial, scope string, log func(stri
 	if !edges.Admitted {
 		return "", &Error{Code: CodeAdmitRefused, Msg: "ensureNotesRoot: edge admit refused", Violations: edges.Violations}
 	}
-	settled, err := dial.FindByName(ctx, NoteRootKind, NoteRootLabel)
-	if err != nil {
-		return "", fmt.Errorf("chaosdial.Dial.FindByName: %w", err)
-	}
-	winner := token
-	if len(settled) > 0 {
-		winner = lowest(settled)
-	}
-	if len(settled) > 1 {
-		log(fmt.Sprintf("ensureNotesRoot: mint race — %d twins; winner %s, this mint %s", len(settled), winner, token))
-	}
 
-	return winner, nil
+	return token, nil
 }

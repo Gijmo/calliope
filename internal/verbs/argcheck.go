@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -106,22 +107,9 @@ func parseChildren(text *schema, fields map[string]json.RawMessage) error {
 		}
 		text.items = items
 	}
-	for _, key := range []string{"oneOf", "anyOf"} {
-		r, ok := fields[key]
-		if !ok || len(text.branches) > 0 {
-			continue
-		}
-		var list []json.RawMessage
-		if json.Unmarshal(r, &list) != nil {
-			continue
-		}
-		for _, b := range list {
-			branch, err := parseSchema(b)
-			if err != nil {
-				return err
-			}
-			text.branches = append(text.branches, branch)
-		}
+	err := parseBranches(text, fields)
+	if err != nil {
+		return err
 	}
 	if r, ok := fields["additionalProperties"]; ok {
 		var flag bool
@@ -140,6 +128,28 @@ func parseChildren(text *schema, fields map[string]json.RawMessage) error {
 	if r, ok := fields["const"]; ok {
 		text.hasConst = true
 		_ = json.Unmarshal(r, &text.constVal)
+	}
+
+	return nil
+}
+
+func parseBranches(text *schema, fields map[string]json.RawMessage) error {
+	for _, key := range []string{"oneOf", "anyOf"} {
+		r, ok := fields[key]
+		if !ok || len(text.branches) > 0 {
+			continue
+		}
+		var list []json.RawMessage
+		if json.Unmarshal(r, &list) != nil {
+			continue
+		}
+		for _, b := range list {
+			branch, err := parseSchema(b)
+			if err != nil {
+				return err
+			}
+			text.branches = append(text.branches, branch)
+		}
 	}
 
 	return nil
@@ -219,21 +229,9 @@ func doorCheck(text *schema, call map[string]any) string {
 	if len(missing) > 0 {
 		return "required: " + strings.Join(missing, ", ")
 	}
-	keys := make([]string, 0, len(call))
-	for k := range call {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	if text.closed {
-		var unknown []string
-		for _, k := range keys {
-			if text.prop(k) == nil {
-				unknown = append(unknown, k)
-			}
-		}
-		if len(unknown) > 0 {
-			return "no such field: " + strings.Join(unknown, ", ")
-		}
+	keys := slices.Sorted(maps.Keys(call))
+	if unknown := undeclaredRoot(text, keys); len(unknown) > 0 {
+		return "no such field: " + strings.Join(unknown, ", ")
 	}
 	var nested []string
 	for _, k := range keys {
@@ -246,6 +244,20 @@ func doorCheck(text *schema, call map[string]any) string {
 	}
 
 	return ""
+}
+
+func undeclaredRoot(text *schema, keys []string) []string {
+	var unknown []string
+	if !text.closed {
+		return unknown
+	}
+	for _, k := range keys {
+		if text.prop(k) == nil {
+			unknown = append(unknown, k)
+		}
+	}
+
+	return unknown
 }
 
 // candidates are the branches of a union a value can be: every branch whose
@@ -272,16 +284,7 @@ func candidates(s *schema, value map[string]any) []*schema {
 
 func undeclared(path string, text *schema, value any) []string {
 	if list, ok := value.([]any); ok {
-		out := make([]string, 0, len(list))
-		for i, e := range list {
-			var items *schema
-			if text != nil {
-				items = text.items
-			}
-			out = append(out, undeclared(fmt.Sprintf("%s[%d]", path, i), items, e)...)
-		}
-
-		return out
+		return undeclaredIn(path, text, list)
 	}
 	obj, ok := value.(map[string]any)
 	if !ok || text == nil {
@@ -294,21 +297,9 @@ func undeclared(path string, text *schema, value any) []string {
 	if len(shapes) == 0 {
 		return nil
 	}
-	keys := make([]string, 0, len(obj))
-	for k := range obj {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
 	var out []string
-	for _, key := range keys {
-		var owner *schema
-		for _, sh := range shapes {
-			if sh.prop(key) != nil {
-				owner = sh
-
-				break
-			}
-		}
+	for _, key := range slices.Sorted(maps.Keys(obj)) {
+		owner := ownerOf(shapes, key)
 		if owner == nil {
 			if allClosed(shapes) {
 				out = append(out, path+"."+key)
@@ -320,6 +311,29 @@ func undeclared(path string, text *schema, value any) []string {
 	}
 
 	return out
+}
+
+func undeclaredIn(path string, text *schema, list []any) []string {
+	out := make([]string, 0, len(list))
+	for i, e := range list {
+		var items *schema
+		if text != nil {
+			items = text.items
+		}
+		out = append(out, undeclared(fmt.Sprintf("%s[%d]", path, i), items, e)...)
+	}
+
+	return out
+}
+
+func ownerOf(shapes []*schema, key string) *schema {
+	for _, sh := range shapes {
+		if sh.prop(key) != nil {
+			return sh
+		}
+	}
+
+	return nil
 }
 
 func allClosed(shapes []*schema) bool {
@@ -358,6 +372,11 @@ func shapeIssue(path string, text *schema, value any, present bool) string {
 	if text.hasConst && value != text.constVal {
 		return located("Invalid input: expected " + quoteJSON(text.constVal))
 	}
+
+	return valueIssue(path, text, value, located)
+}
+
+func valueIssue(path string, text *schema, value any, located func(string) string) string {
 	switch val := value.(type) {
 	case string:
 		return located(stringIssue(text, val))
@@ -374,21 +393,7 @@ func shapeIssue(path string, text *schema, value any, present bool) string {
 
 func unionIssue(path string, text *schema, val any) string {
 	if obj, isObject := val.(map[string]any); isObject && discriminatorKey(text) != "" {
-		key := discriminatorKey(text)
-		var hits []*schema
-		for _, b := range text.branches {
-			if p := b.prop(key); p != nil && p.hasConst && p.constVal == obj[key] {
-				hits = append(hits, b)
-			}
-		}
-		if len(hits) == 1 {
-			return shapeIssue(path, hits[0], val, true)
-		}
-		if path != "" {
-			key = path + "." + key
-		}
-
-		return "Invalid discriminator value. Expected " + discriminatorWords(text) + " at " + key
+		return discriminated(path, text, obj)
 	}
 	var last string
 	for _, b := range text.branches {
@@ -400,6 +405,24 @@ func unionIssue(path string, text *schema, val any) string {
 	}
 
 	return last
+}
+
+func discriminated(path string, text *schema, obj map[string]any) string {
+	key := discriminatorKey(text)
+	var hits []*schema
+	for _, b := range text.branches {
+		if p := b.prop(key); p != nil && p.hasConst && p.constVal == obj[key] {
+			hits = append(hits, b)
+		}
+	}
+	if len(hits) == 1 {
+		return shapeIssue(path, hits[0], obj, true)
+	}
+	if path != "" {
+		key = path + "." + key
+	}
+
+	return "Invalid discriminator value. Expected " + discriminatorWords(text) + " at " + key
 }
 
 func discriminatorKey(s *schema) string {
@@ -592,12 +615,7 @@ func objectIssue(path string, text *schema, val map[string]any) string {
 		}
 	}
 	if text.valueShape != nil && !text.hasProps {
-		keys := make([]string, 0, len(val))
-		for k := range val {
-			keys = append(keys, k)
-		}
-		slices.Sort(keys)
-		for _, k := range keys {
+		for _, k := range slices.Sorted(maps.Keys(val)) {
 			if msg := shapeIssue(join(k), text.valueShape, val[k], true); msg != "" {
 				return msg
 			}

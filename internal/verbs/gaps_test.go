@@ -143,9 +143,9 @@ func TestProjectNoteTakesTheArchiveFlagAndStampsFromEdgesAndHistory(t *testing.T
 		history: []chaosdial.HistoryEntry{{Tx: 1, At: &first}, {Tx: 2, At: &last}},
 	}
 	facet := &tree.Facet{Blobs: world.deps.Containers.Blobs, Dial: dial, GC: world.deps.Containers.GC}
-	p, err := projectNote(context.Background(), facet, node, "")
-	if err != nil || p == nil {
-		t.Fatalf("projectNote = %v, %v", p, err)
+	p, ok, err := projectNote(context.Background(), facet, node, "")
+	if err != nil || !ok {
+		t.Fatalf("projectNote = %v, %v, %v", p, ok, err)
 	}
 	if p.Lifecycle != "archived" || p.CreatedAt != first || p.UpdatedAt != last {
 		t.Errorf("projection = %q created %q updated %q", p.Lifecycle, p.CreatedAt, p.UpdatedAt)

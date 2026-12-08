@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"git.notusmi.com/rob/calliope/internal/notes"
@@ -46,7 +47,7 @@ func (s *Store) ListByTag(_ context.Context, tag string) (TaggedNodes, error) {
 func (s *Store) readTags() tagIndex {
 	byTag := map[string][]string{}
 	for _, abs := range walkTree(s.root) {
-		raw, _ := os.ReadFile(abs)
+		raw, _ := os.ReadFile(filepath.Clean(abs))
 		nodeID := nodeIDOf(s.root, abs)
 		for _, tag := range notes.ExtractInlineTags(string(raw)) {
 			byTag[tag] = append(byTag[tag], nodeID)

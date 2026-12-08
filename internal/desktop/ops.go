@@ -32,58 +32,9 @@ func (s *Store) ApplySectionOps(ctx context.Context, nodeID string, ops []Sectio
 	for _, b := range blocks {
 		bySlot[b.Slot] = b
 	}
-	var containerOps []tree.Op
-	var plan []planned
-	for _, sectionOp := range ops {
-		switch sectionOp.Op {
-		case OpAdd:
-			plan = append(plan, planned{addAt: len(containerOps), isAdd: true, orderKey: deref(sectionOp.OrderKey)})
-			containerOps = append(
-				containerOps,
-				tree.Op{Kind: tree.KindAdd, Text: sectionOp.Text, Position: deref(sectionOp.OrderKey)},
-			)
-		case OpUpdate:
-			cur, ok := bySlot[sectionOp.SectionID]
-			if !ok {
-				return ApplyResult{}, staleSection(sectionOp.SectionID, nodeID)
-			}
-			containerOps = append(
-				containerOps,
-				tree.Op{Kind: tree.KindUpdate, Slot: cur.Slot, OldBlobID: blobOf(cur), Text: sectionOp.Text},
-			)
-			key := cur.Position
-			if sectionOp.OrderKey != nil && *sectionOp.OrderKey != cur.Position {
-				key = *sectionOp.OrderKey
-				containerOps = append(
-					containerOps,
-					tree.Op{Kind: tree.KindReorder, Slot: cur.Slot, OldPosition: cur.Position, Position: key},
-				)
-			}
-			plan = append(plan, planned{id: cur.Slot, orderKey: key})
-		case OpDelete:
-			cur, ok := bySlot[sectionOp.SectionID]
-			if !ok {
-				return ApplyResult{}, staleSection(sectionOp.SectionID, nodeID)
-			}
-			if cur.BlobID != nil {
-				containerOps = append(
-					containerOps,
-					tree.Op{Kind: tree.KindRemove, Slot: cur.Slot, Position: cur.Position, BlobID: *cur.BlobID},
-				)
-			}
-			plan = append(plan, planned{id: cur.Slot, orderKey: cur.Position})
-		default:
-			cur, ok := bySlot[sectionOp.SectionID]
-			if !ok {
-				return ApplyResult{}, staleSection(sectionOp.SectionID, nodeID)
-			}
-			key := deref(sectionOp.OrderKey)
-			containerOps = append(
-				containerOps,
-				tree.Op{Kind: tree.KindReorder, Slot: cur.Slot, OldPosition: cur.Position, Position: key},
-			)
-			plan = append(plan, planned{id: cur.Slot, orderKey: key})
-		}
+	containerOps, plan, err := planSectionOps(ops, bySlot, nodeID)
+	if err != nil {
+		return ApplyResult{}, err
 	}
 	var minted map[int]string
 	if len(containerOps) > 0 {
@@ -113,6 +64,71 @@ func (s *Store) ApplySectionOps(ctx context.Context, nodeID string, ops []Sectio
 	}
 
 	return ApplyResult{Sections: tree.SectionsOf(fresh), Applied: applied}, nil
+}
+
+func planSectionOps(
+	ops []SectionOp,
+	bySlot map[string]tree.Block,
+	nodeID string,
+) ([]tree.Op, []planned, error) {
+	var containerOps []tree.Op
+	var plan []planned
+	for _, sectionOp := range ops {
+		var made []tree.Op
+		var step planned
+		if sectionOp.Op == OpAdd {
+			made, step = planAdd(sectionOp, len(containerOps))
+		} else {
+			cur, ok := bySlot[sectionOp.SectionID]
+			if !ok {
+				return nil, nil, staleSection(sectionOp.SectionID, nodeID)
+			}
+			switch sectionOp.Op {
+			case OpUpdate:
+				made, step = planUpdate(sectionOp, cur)
+			case OpDelete:
+				made, step = planDelete(cur)
+			default:
+				made, step = planReorder(sectionOp, cur)
+			}
+		}
+		containerOps = append(containerOps, made...)
+		plan = append(plan, step)
+	}
+
+	return containerOps, plan, nil
+}
+
+func planAdd(sectionOp SectionOp, at int) ([]tree.Op, planned) {
+	return []tree.Op{{Kind: tree.KindAdd, Text: sectionOp.Text, Position: deref(sectionOp.OrderKey)}},
+		planned{addAt: at, isAdd: true, orderKey: deref(sectionOp.OrderKey)}
+}
+
+func planUpdate(sectionOp SectionOp, cur tree.Block) ([]tree.Op, planned) {
+	made := []tree.Op{{Kind: tree.KindUpdate, Slot: cur.Slot, OldBlobID: blobOf(cur), Text: sectionOp.Text}}
+	key := cur.Position
+	if sectionOp.OrderKey != nil && *sectionOp.OrderKey != cur.Position {
+		key = *sectionOp.OrderKey
+		made = append(made, tree.Op{Kind: tree.KindReorder, Slot: cur.Slot, OldPosition: cur.Position, Position: key})
+	}
+
+	return made, planned{id: cur.Slot, orderKey: key}
+}
+
+func planDelete(cur tree.Block) ([]tree.Op, planned) {
+	var made []tree.Op
+	if cur.BlobID != nil {
+		made = append(made, tree.Op{Kind: tree.KindRemove, Slot: cur.Slot, Position: cur.Position, BlobID: *cur.BlobID})
+	}
+
+	return made, planned{id: cur.Slot, orderKey: cur.Position}
+}
+
+func planReorder(sectionOp SectionOp, cur tree.Block) ([]tree.Op, planned) {
+	key := deref(sectionOp.OrderKey)
+
+	return []tree.Op{{Kind: tree.KindReorder, Slot: cur.Slot, OldPosition: cur.Position, Position: key}},
+		planned{id: cur.Slot, orderKey: key}
 }
 
 func deref(s *string) string {

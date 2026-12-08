@@ -22,93 +22,146 @@ func tenantOf(t *string) string {
 	return *t
 }
 
+type writeContainerArgs struct {
+	Container    string              `json:"container"`
+	Ops          *[]tree.WireOp      `json:"ops"`
+	Slot         *string             `json:"slot"`
+	Replacements *[]tree.Replacement `json:"replacements"`
+	Tenant       *string             `json:"tenant"`
+}
+
+// containerWrite is what one write_container call did: its answer, whether it
+// netted out, and the slots it edited.
+type containerWrite struct {
+	result any
+	noop   bool
+	text   string
+	edited []string
+}
+
 func (r *registry) writeContainer() {
+	r.add(writeContainer, typed(r.writeContainerCall))
+}
+
+func (r *registry) writeContainerCall(ctx context.Context, arg writeContainerArgs) *mcp.CallToolResult {
 	facet := r.deps.Containers
-	r.add(writeContainer, typed(func(ctx context.Context, arg struct {
-		Container    string              `json:"container"`
-		Ops          *[]tree.WireOp      `json:"ops"`
-		Slot         *string             `json:"slot"`
-		Replacements *[]tree.Replacement `json:"replacements"`
-		Tenant       *string             `json:"tenant"`
-	}) *mcp.CallToolResult {
-		graph := tenantOf(arg.Tenant)
-		const exactlyOne = "send exactly one of ops or replacements"
-		var result any
-		var noop bool
-		var text string
-		var edited []string
-		switch {
-		case arg.Replacements != nil:
-			if arg.Ops != nil {
-				return refuse("bad_args", exactlyOne)
-			}
-			slot := ""
-			if arg.Slot != nil {
-				slot = *arg.Slot
-			}
-			patched, err := tree.PatchContainer(
-				ctx,
-				facet,
-				tree.PatchInput{Container: arg.Container, Slot: slot, Replacements: *arg.Replacements},
-				graph,
-			)
-			if err != nil {
-				return writeFailure(err)
-			}
-			edited, result, noop = patched.SlotsChanged, patched, patched.Noop
-			if noop {
-				text = "noop: the replacements changed nothing"
-			} else {
-				tx := int64(0)
-				if patched.Tx != nil {
-					tx = *patched.Tx
-				}
-				text = fmt.Sprintf("patched %d block(s) in tx %d", len(patched.SlotsChanged), tx)
-			}
-		case arg.Ops != nil:
-			if arg.Slot != nil {
-				return refuse("bad_args", "slot applies only to replacements")
-			}
-			typed, detail := tree.ContainerOps(*arg.Ops)
-			if detail != "" {
-				return refuse("bad_args", detail)
-			}
-			saved, err := tree.WriteContainer(ctx, facet, arg.Container, typed, graph)
-			if err != nil {
-				return writeFailure(err)
-			}
-			for _, op := range typed {
-				if op.Kind == tree.KindUpdate {
-					edited = append(edited, op.Slot)
-				}
-			}
-			result, noop = saved, saved.Noop
-			if noop {
-				text = "noop: every op netted out"
-			} else {
-				text = fmt.Sprintf("applied %d op(s)", len(saved.Applied))
-			}
-		default:
+	graph := tenantOf(arg.Tenant)
+	const exactlyOne = "send exactly one of ops or replacements"
+	var done containerWrite
+	var refused *mcp.CallToolResult
+	switch {
+	case arg.Replacements != nil:
+		if arg.Ops != nil {
 			return refuse("bad_args", exactlyOne)
 		}
-		extra := map[string]any{}
-		if !noop && graph == tree.DefaultTenant {
-			maps.Copy(extra, r.afterContainerWrite(ctx, arg.Container))
-			r.publishNote(ctx, arg.Container, "")
-			if len(edited) > 0 {
-				others, err := tree.FanOutContainers(ctx, facet.Dial, edited, arg.Container)
-				if err != nil {
-					return writeFailure(err)
-				}
-				for _, other := range others {
-					r.afterContainerWrite(ctx, other)
-					r.publishNote(ctx, other, "")
-				}
-			}
+		done, refused = patchWrite(ctx, facet, arg, graph)
+	case arg.Ops != nil:
+		if arg.Slot != nil {
+			return refuse("bad_args", "slot applies only to replacements")
 		}
+		done, refused = opsWrite(ctx, facet, arg, graph)
+	default:
+		return refuse("bad_args", exactlyOne)
+	}
+	if refused != nil {
+		return refused
+	}
+	extra := map[string]any{}
+	if !done.noop && graph == tree.DefaultTenant {
+		refused = r.afterWrite(ctx, facet, arg.Container, done.edited, extra)
+		if refused != nil {
+			return refused
+		}
+	}
 
-		return answer(text, withExtras(result, extra))
-	}))
+	return answer(done.text, withExtras(done.result, extra))
+}
+
+func patchWrite(
+	ctx context.Context,
+	facet *tree.Facet,
+	arg writeContainerArgs,
+	graph string,
+) (containerWrite, *mcp.CallToolResult) {
+	slot := ""
+	if arg.Slot != nil {
+		slot = *arg.Slot
+	}
+	patched, err := tree.PatchContainer(
+		ctx,
+		facet,
+		tree.PatchInput{Container: arg.Container, Slot: slot, Replacements: *arg.Replacements},
+		graph,
+	)
+	if err != nil {
+		return containerWrite{}, writeFailure(err)
+	}
+	done := containerWrite{edited: patched.SlotsChanged, result: patched, noop: patched.Noop}
+	if patched.Noop {
+		done.text = "noop: the replacements changed nothing"
+
+		return done, nil
+	}
+	tx := int64(0)
+	if patched.Tx != nil {
+		tx = *patched.Tx
+	}
+	done.text = fmt.Sprintf("patched %d block(s) in tx %d", len(patched.SlotsChanged), tx)
+
+	return done, nil
+}
+
+func opsWrite(
+	ctx context.Context,
+	facet *tree.Facet,
+	arg writeContainerArgs,
+	graph string,
+) (containerWrite, *mcp.CallToolResult) {
+	typed, detail := tree.ContainerOps(*arg.Ops)
+	if detail != "" {
+		return containerWrite{}, refuse("bad_args", detail)
+	}
+	saved, err := tree.WriteContainer(ctx, facet, arg.Container, typed, graph)
+	if err != nil {
+		return containerWrite{}, writeFailure(err)
+	}
+	done := containerWrite{result: saved, noop: saved.Noop}
+	for _, op := range typed {
+		if op.Kind == tree.KindUpdate {
+			done.edited = append(done.edited, op.Slot)
+		}
+	}
+	if saved.Noop {
+		done.text = "noop: every op netted out"
+	} else {
+		done.text = fmt.Sprintf("applied %d op(s)", len(saved.Applied))
+	}
+
+	return done, nil
+}
+
+func (r *registry) afterWrite(
+	ctx context.Context,
+	facet *tree.Facet,
+	container string,
+	edited []string,
+	extra map[string]any,
+) *mcp.CallToolResult {
+	maps.Copy(extra, r.afterContainerWrite(ctx, container))
+	r.publishNote(ctx, container, "")
+	if len(edited) == 0 {
+		return nil
+	}
+	others, err := tree.FanOutContainers(ctx, facet.Dial, edited, container)
+	if err != nil {
+		return writeFailure(err)
+	}
+	for _, other := range others {
+		r.afterContainerWrite(ctx, other)
+		r.publishNote(ctx, other, "")
+	}
+
+	return nil
 }
 
 func (r *registry) moveBlocks() {
@@ -172,76 +225,95 @@ func (r *registry) readContainer() {
 	}))
 }
 
+type readContainersArgs struct {
+	Containers []string `json:"containers"`
+	Texts      *bool    `json:"texts"`
+	Facts      bool     `json:"facts"`
+}
+
 func (r *registry) readContainers() {
+	r.add("read_containers", typed(r.readContainersCall))
+}
+
+func (r *registry) readContainersCall(ctx context.Context, arg readContainersArgs) *mcp.CallToolResult {
 	facet := r.deps.Containers
-	r.add("read_containers", typed(func(ctx context.Context, arg struct {
-		Containers []string `json:"containers"`
-		Texts      *bool    `json:"texts"`
-		Facts      bool     `json:"facts"`
-	}) *mcp.CallToolResult {
-		texts := arg.Texts == nil || *arg.Texts
-		asked := dedupe(arg.Containers)
-		var styx []string
-		for _, c := range asked {
-			if chaosdial.IsStyx(c) {
-				styx = append(styx, c)
-			}
+	texts := arg.Texts == nil || *arg.Texts
+	asked := dedupe(arg.Containers)
+	var styx []string
+	for _, c := range asked {
+		if chaosdial.IsStyx(c) {
+			styx = append(styx, c)
 		}
-		resolved, err := chaosdial.ResolveStyx(ctx, facet.Dial, styx)
+	}
+	resolved, err := chaosdial.ResolveStyx(ctx, facet.Dial, styx)
+	if err != nil {
+		return failure(err)
+	}
+	names := styxNames{tokens: resolved.Tokens, unresolved: map[string]bool{}}
+	for _, m := range resolved.Missing {
+		names.unresolved[m] = true
+	}
+	var readable []string
+	for _, c := range asked {
+		if !names.unresolved[c] {
+			readable = append(readable, c)
+		}
+	}
+	out := tree.ReadContainersResult{Containers: []tree.BatchContainer{}, Missing: []string{}}
+	if len(readable) > 0 {
+		tokens := make([]string, len(readable))
+		for i, c := range readable {
+			tokens[i] = names.tokenOf(c)
+		}
+		out, err = tree.ReadContainers(ctx, facet, dedupe(tokens), tree.BatchOpts{Texts: texts, Facts: arg.Facts})
 		if err != nil {
-			return failure(err)
+			return writeFailure(err)
 		}
-		unresolved := map[string]bool{}
-		for _, m := range resolved.Missing {
-			unresolved[m] = true
-		}
-		tokenOf := func(c string) string {
-			if t, ok := resolved.Tokens[c]; ok {
-				return t
-			}
+	}
+	if len(resolved.Tokens) > 0 || len(names.unresolved) > 0 {
+		out = names.rename(out, asked, readable)
+	}
 
-			return c
-		}
-		var readable []string
-		for _, c := range asked {
-			if !unresolved[c] {
-				readable = append(readable, c)
-			}
-		}
-		out := tree.ReadContainersResult{Containers: []tree.BatchContainer{}, Missing: []string{}}
-		if len(readable) > 0 {
-			tokens := make([]string, len(readable))
-			for i, c := range readable {
-				tokens[i] = tokenOf(c)
-			}
-			out, err = tree.ReadContainers(ctx, facet, dedupe(tokens), tree.BatchOpts{Texts: texts, Facts: arg.Facts})
-			if err != nil {
-				return writeFailure(err)
-			}
-		}
-		if len(resolved.Tokens) > 0 || len(unresolved) > 0 {
-			rows := map[string]tree.BatchContainer{}
-			for _, row := range out.Containers {
-				rows[row.Container] = row
-			}
-			gone := out.Missing
-			out.Containers = []tree.BatchContainer{}
-			for _, c := range readable {
-				if row, ok := rows[tokenOf(c)]; ok {
-					row.Container = c
-					out.Containers = append(out.Containers, row)
-				}
-			}
-			out.Missing = []string{}
-			for _, c := range asked {
-				if unresolved[c] || slices.Contains(gone, tokenOf(c)) {
-					out.Missing = append(out.Missing, c)
-				}
-			}
-		}
+	return answer(fmt.Sprintf("%d container(s), %d missing", len(out.Containers), len(out.Missing)), out)
+}
 
-		return answer(fmt.Sprintf("%d container(s), %d missing", len(out.Containers), len(out.Missing)), out)
-	}))
+// styxNames maps the styx names a batch read was asked by to the tokens it read.
+type styxNames struct {
+	tokens     map[string]string
+	unresolved map[string]bool
+}
+
+func (n styxNames) tokenOf(c string) string {
+	if t, ok := n.tokens[c]; ok {
+		return t
+	}
+
+	return c
+}
+
+// rename answers a batch read under the names it was asked by, and names every
+// unresolved or absent container as missing.
+func (n styxNames) rename(out tree.ReadContainersResult, asked, readable []string) tree.ReadContainersResult {
+	rows := map[string]tree.BatchContainer{}
+	for _, row := range out.Containers {
+		rows[row.Container] = row
+	}
+	gone := out.Missing
+	out.Containers = []tree.BatchContainer{}
+	for _, c := range readable {
+		if row, ok := rows[n.tokenOf(c)]; ok {
+			row.Container = c
+			out.Containers = append(out.Containers, row)
+		}
+	}
+	out.Missing = []string{}
+	for _, c := range asked {
+		if n.unresolved[c] || slices.Contains(gone, n.tokenOf(c)) {
+			out.Missing = append(out.Missing, c)
+		}
+	}
+
+	return out
 }
 
 func dedupe(in []string) []string {

@@ -95,23 +95,7 @@ func (d *LocalDial) Admit(
 	}
 	reply, err := d.chaos.CallReply(ctx, "capture", args)
 	if err != nil {
-		var tool *mcpclient.ToolError
-		if !errors.As(err, &tool) {
-			return chaosdial.AdmitResult{}, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
-		}
-		if tool.Code == chaosdial.CodeConflict {
-			return chaosdial.AdmitResult{}, &chaosdial.Error{
-				Code:       chaosdial.CodeConflict,
-				Msg:        "local capture: conflict: " + tool.Detail,
-				Violations: []any{},
-			}
-		}
-
-		return chaosdial.AdmitResult{}, &chaosdial.Error{
-			Code:       chaosdial.CodeWireError,
-			Msg:        "local capture: " + tool.Text,
-			Violations: []any{},
-		}
+		return chaosdial.AdmitResult{}, captureFailure(err)
 	}
 	raw, err := captureBody(reply)
 	if err != nil {
@@ -133,6 +117,26 @@ func (d *LocalDial) Admit(
 	}
 
 	return out, nil
+}
+
+func captureFailure(err error) error {
+	var tool *mcpclient.ToolError
+	if !errors.As(err, &tool) {
+		return fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
+	}
+	if tool.Code == chaosdial.CodeConflict {
+		return &chaosdial.Error{
+			Code:       chaosdial.CodeConflict,
+			Msg:        "local capture: conflict: " + tool.Detail,
+			Violations: []any{},
+		}
+	}
+
+	return &chaosdial.Error{
+		Code:       chaosdial.CodeWireError,
+		Msg:        "local capture: " + tool.Text,
+		Violations: []any{},
+	}
 }
 
 func badResult(msg string) error {

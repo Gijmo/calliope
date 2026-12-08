@@ -24,99 +24,117 @@ type idsArgs struct {
 }
 
 func (r *registry) deleteVerbs() {
+	r.add("delete_note", typed(r.deleteNoteCall))
+	r.add("restore_note", typed(r.restoreNoteCall))
+}
+
+func (r *registry) deleteNoteCall(ctx context.Context, arg idsArgs) *mcp.CallToolResult {
+	if arg.Purge == nil || !*arg.Purge {
+		return r.suppressCall(ctx, arg)
+	}
+
+	return r.purgeCall(ctx, arg)
+}
+
+func (r *registry) suppressCall(ctx context.Context, arg idsArgs) *mcp.CallToolResult {
 	chaos := r.deps.Chaos
-	r.add("delete_note", typed(func(ctx context.Context, arg idsArgs) *mcp.CallToolResult {
-		if arg.Purge == nil || !*arg.Purge {
-			res, err := notes.SuppressNotes(
-				ctx,
-				chaos.Dial,
-				chaos.Scope,
-				notes.SuppressInput{IDs: arg.IDs, DryRun: arg.DryRun},
-				hideable(),
-			)
-			if err != nil {
-				return noteFailure(err)
-			}
-			if !res.DryRun {
-				for _, n := range res.Notes {
-					if slices.Contains([]string{"suppressed", "already_suppressed", "not_found"}, n.Status) {
-						r.retract(ctx, n.NodeID)
-					}
-				}
-			}
-			verb := "suppressed"
-			if res.DryRun {
-				verb = "would suppress"
-			}
-			suppressTotals := res.Totals
-
-			return answer(
-				fmt.Sprintf(
-					"%s %d note(s), %d already suppressed, %d not found.",
-					verb,
-					suppressTotals.Suppressed,
-					suppressTotals.AlreadySuppressed,
-					suppressTotals.NotFound,
-				),
-				res,
-			)
-		}
-		res, err := notes.DeleteNotes(
-			ctx,
-			chaos.Dial,
-			chaos.Scope,
-			r.deps.Tags,
-			notes.DeleteNotesInput{IDs: arg.IDs, DryRun: arg.DryRun, Placements: arg.Placements},
-		)
-		if err != nil {
-			return noteFailure(err)
-		}
-		if !res.DryRun {
-			for _, n := range res.Notes {
-				if n.Status == "deleted" || n.Status == "not_found" {
-					r.retract(ctx, n.NodeID)
-				}
-			}
-		}
-		verb := "purged"
-		if res.DryRun {
-			verb = "would purge"
-		}
-		deleteTotals := res.Totals
-		body := struct {
-			Mode string `json:"mode"`
-			notes.DeleteNotesResult
-		}{"purge", res}
-
-		return answer(
-			fmt.Sprintf(
-				"%s %d note(s), %d not found, %d block(s), %d tag row(s).",
-				verb,
-				deleteTotals.Deleted,
-				deleteTotals.NotFound,
-				deleteTotals.Blocks,
-				deleteTotals.TagRows,
-			),
-			body,
-		)
-	}))
-	r.add("restore_note", typed(func(ctx context.Context, a idsArgs) *mcp.CallToolResult {
-		res, err := notes.RestoreNotes(ctx, chaos.Dial, chaos.Scope, a.IDs, hideable())
-		if err != nil {
-			return noteFailure(err)
-		}
+	res, err := notes.SuppressNotes(
+		ctx,
+		chaos.Dial,
+		chaos.Scope,
+		notes.SuppressInput{IDs: arg.IDs, DryRun: arg.DryRun},
+		hideable(),
+	)
+	if err != nil {
+		return noteFailure(err)
+	}
+	if !res.DryRun {
 		for _, n := range res.Notes {
-			if n.Status == "restored" {
-				r.publishNote(ctx, n.NodeID, "")
+			if slices.Contains([]string{"suppressed", "already_suppressed", "not_found"}, n.Status) {
+				r.retract(ctx, n.NodeID)
 			}
 		}
-		t := res.Totals
+	}
+	verb := "suppressed"
+	if res.DryRun {
+		verb = "would suppress"
+	}
+	suppressTotals := res.Totals
 
-		return answer(
-			fmt.Sprintf("restored %d note(s), %d not suppressed, %d not found.", t.Restored, t.NotSuppressed, t.NotFound),
-			res,
-		)
-	}))
+	return answer(
+		fmt.Sprintf(
+			"%s %d note(s), %d already suppressed, %d not found.",
+			verb,
+			suppressTotals.Suppressed,
+			suppressTotals.AlreadySuppressed,
+			suppressTotals.NotFound,
+		),
+		res,
+	)
+}
+
+func (r *registry) purgeCall(ctx context.Context, arg idsArgs) *mcp.CallToolResult {
+	chaos := r.deps.Chaos
+	res, err := notes.DeleteNotes(
+		ctx,
+		chaos.Dial,
+		chaos.Scope,
+		r.deps.Tags,
+		notes.DeleteNotesInput{IDs: arg.IDs, DryRun: arg.DryRun, Placements: arg.Placements},
+	)
+	if err != nil {
+		return noteFailure(err)
+	}
+	if !res.DryRun {
+		for _, n := range res.Notes {
+			if n.Status == "deleted" || n.Status == "not_found" {
+				r.retract(ctx, n.NodeID)
+			}
+		}
+	}
+	verb := "purged"
+	if res.DryRun {
+		verb = "would purge"
+	}
+	deleteTotals := res.Totals
+	body := purgeBody{DeleteNotesResult: res, Mode: "purge"}
+
+	return answer(
+		fmt.Sprintf(
+			"%s %d note(s), %d not found, %d block(s), %d tag row(s).",
+			verb,
+			deleteTotals.Deleted,
+			deleteTotals.NotFound,
+			deleteTotals.Blocks,
+			deleteTotals.TagRows,
+		),
+		body,
+	)
+}
+
+type purgeBody struct {
+	notes.DeleteNotesResult
+
+	Mode string `json:"mode"`
+}
+
+func (r *registry) restoreNoteCall(ctx context.Context, arg idsArgs) *mcp.CallToolResult {
+	chaos := r.deps.Chaos
+	res, err := notes.RestoreNotes(ctx, chaos.Dial, chaos.Scope, arg.IDs, hideable())
+	if err != nil {
+		return noteFailure(err)
+	}
+	for _, n := range res.Notes {
+		if n.Status == "restored" {
+			r.publishNote(ctx, n.NodeID, "")
+		}
+	}
+	t := res.Totals
+
+	return answer(
+		fmt.Sprintf("restored %d note(s), %d not suppressed, %d not found.", t.Restored, t.NotSuppressed, t.NotFound),
+		res,
+	)
 }
 
 func (r *registry) tagVerbs() {

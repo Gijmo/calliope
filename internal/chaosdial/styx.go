@@ -73,19 +73,11 @@ func ResolveStyx(ctx context.Context, dial Dial, refs []string) (Resolved, error
 		}
 	}
 	for _, ref := range found {
-		token, found := tokenOf[ref]
-		if !found {
-			single, err := dial.ResolveNodeRefs(ctx, []string{ref})
-			if err != nil {
-				return out, fmt.Errorf("chaosdial.Dial.ResolveNodeRefs: %w", err)
-			}
-			for t := range single {
-				token, found = t, true
-
-				break
-			}
+		token, ok, err := tokenFor(ctx, dial, tokenOf, ref)
+		if err != nil {
+			return out, err
 		}
-		if !found {
+		if !ok {
 			out.Missing = append(out.Missing, ref)
 
 			continue
@@ -94,6 +86,23 @@ func ResolveStyx(ctx context.Context, dial Dial, refs []string) (Resolved, error
 	}
 
 	return out, nil
+}
+
+// tokenFor is the token a ref names: the joined one, else the one a lone ask
+// for the ref answers.
+func tokenFor(ctx context.Context, dial Dial, tokenOf map[string]string, ref string) (string, bool, error) {
+	if token, ok := tokenOf[ref]; ok {
+		return token, true, nil
+	}
+	single, err := dial.ResolveNodeRefs(ctx, []string{ref})
+	if err != nil {
+		return "", false, fmt.Errorf("chaosdial.Dial.ResolveNodeRefs: %w", err)
+	}
+	for t := range single {
+		return t, true, nil
+	}
+
+	return "", false, nil
 }
 
 func dedupe(in []string) []string {

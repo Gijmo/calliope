@@ -96,44 +96,68 @@ func (e *OpFieldError) Error() string {
 func DecodeSectionOps(wire []WireSectionOp) ([]SectionOp, error) {
 	out := make([]SectionOp, len(wire))
 	for idx, wireSectionOp := range wire {
-		missing := func(field string) error { return &OpFieldError{Index: idx, Op: wireSectionOp.Op, Field: field} }
-		sectionOp := SectionOp{Op: wireSectionOp.Op, OrderKey: wireSectionOp.OrderKey}
-		switch wireSectionOp.Op {
-		case OpAdd:
-			if wireSectionOp.Text == nil {
-				return nil, missing(text2)
-			}
-			if wireSectionOp.OrderKey == nil {
-				return nil, missing("order_key")
-			}
-			sectionOp.Text = *wireSectionOp.Text
-		case OpUpdate:
-			if wireSectionOp.SectionID == nil {
-				return nil, missing("section_id")
-			}
-			if wireSectionOp.Text == nil {
-				return nil, missing(text2)
-			}
-			sectionOp.SectionID, sectionOp.Text = *wireSectionOp.SectionID, *wireSectionOp.Text
-		case OpDelete:
-			if wireSectionOp.SectionID == nil {
-				return nil, missing("section_id")
-			}
-			sectionOp.SectionID = *wireSectionOp.SectionID
-		default:
-			sectionOp.Op = OpReorder
-			if wireSectionOp.SectionID == nil {
-				return nil, missing("section_id")
-			}
-			if wireSectionOp.OrderKey == nil {
-				return nil, missing("order_key")
-			}
-			sectionOp.SectionID = *wireSectionOp.SectionID
+		sectionOp, field := decodeSectionOp(wireSectionOp)
+		if field != "" {
+			return nil, &OpFieldError{Index: idx, Op: wireSectionOp.Op, Field: field}
 		}
 		out[idx] = sectionOp
 	}
 
 	return out, nil
+}
+
+const (
+	fieldOrderKey  = "order_key"
+	fieldSectionID = "section_id"
+)
+
+// decodeSectionOp narrows one wire op; the second answer names its first
+// missing field, or is empty.
+func decodeSectionOp(wire WireSectionOp) (SectionOp, string) {
+	kind := wire.Op
+	if kind != OpAdd && kind != OpUpdate && kind != OpDelete {
+		kind = OpReorder
+	}
+	for _, field := range opFields(kind) {
+		if !hasWireField(wire, field) {
+			return SectionOp{}, field
+		}
+	}
+	sectionOp := SectionOp{Op: kind, OrderKey: wire.OrderKey}
+	if kind == OpAdd || kind == OpUpdate {
+		sectionOp.Text = *wire.Text
+	}
+	if kind != OpAdd {
+		sectionOp.SectionID = *wire.SectionID
+	}
+
+	return sectionOp, ""
+}
+
+// opFields are the fields an op of kind must carry, in the order they are
+// checked.
+func opFields(kind string) []string {
+	switch kind {
+	case OpAdd:
+		return []string{text2, fieldOrderKey}
+	case OpUpdate:
+		return []string{fieldSectionID, text2}
+	case OpDelete:
+		return []string{fieldSectionID}
+	}
+
+	return []string{fieldSectionID, fieldOrderKey}
+}
+
+func hasWireField(wire WireSectionOp, field string) bool {
+	switch field {
+	case text2:
+		return wire.Text != nil
+	case fieldOrderKey:
+		return wire.OrderKey != nil
+	}
+
+	return wire.SectionID != nil
 }
 
 // ApplySectionOps is apply_section_ops: the block-grain transactional write.

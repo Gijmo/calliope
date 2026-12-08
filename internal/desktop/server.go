@@ -160,14 +160,14 @@ func statusFor(err error) int {
 	return http.StatusInternalServerError
 }
 
-// readJSON is the request body as decoded JSON; a blank body is nil.
+// readJSON is the request body as decoded JSON; a blank body is an empty object.
 func readJSON(r *http.Request) (any, error) {
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
 		return nil, fmt.Errorf("io.ReadAll: %w", err)
 	}
 	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil, nil
+		return map[string]any{}, nil
 	}
 	var val any
 	err = json.Unmarshal(raw, &val)
@@ -211,60 +211,86 @@ func dispatch(ctx context.Context, store *Store, body any) (any, error) {
 		return nil, refuse(CodeBadRequest, "expected {verb, args}.")
 	}
 	args, _ := envelope["args"].(map[string]any)
-	nodeID := strArg(args, nodeID)
-	switch verb {
-	case readBody:
-		return ReadBody(ctx, store, nodeID)
-	case "write_body":
-		var sections []tree.SectionInput
-		err := convert(args[sections2], &sections)
-		if err != nil {
-			return nil, err
-		}
-
-		return WriteBody(ctx, store, nodeID, sections)
-	case applySectionOps:
-		var ops []WireSectionOp
-		err := convert(args[ops2], &ops)
-		if err != nil {
-			return nil, err
-		}
-
-		return ApplySectionOps(ctx, store, nodeID, ops)
-	case "read_body_revisions":
-		var limit *int
-		if n, ok := args["limit"].(float64); ok {
-			l := limitOf(n)
-			limit = &l
-		}
-
-		return ReadBodyRevisions(ctx, store, nodeID, limit)
-	case "read_body_at":
-		return ReadBodyAt(ctx, store, nodeID, strArg(args, "revision"))
-	case "copy_reference":
-		return copyReference(ctx, store, nodeID)
-	case "list_tags":
-		return store.ListTags(ctx)
-	case "list_by_tag":
-		return store.ListByTag(ctx, strArg(args, "tag"))
-	case "mentions":
-		id := strArg(args, "id")
-		if strings.TrimSpace(id) == "" {
-			return nil, refuse(CodeBadRequest, "mentions needs a node id.")
-		}
-
-		return store.Mentions(ctx, id)
-	case "search":
-		query := strArg(args, "query")
-		if strings.TrimSpace(query) == "" {
-			return nil, refuse(CodeBadRequest, "search needs a non-empty query.")
-		}
-		k, _ := args["k"].(float64)
-
-		return store.Search(ctx, query, strArg(args, "scope"), limitOf(k))
+	run, known := verbTable()[verb]
+	if !known {
+		return nil, refuse(CodeUnsupportedVerb, verb)
 	}
 
-	return nil, refuse(CodeUnsupportedVerb, verb)
+	return run(ctx, store, strArg(args, nodeID), args)
+}
+
+type verbFunc func(ctx context.Context, store *Store, nodeID string, args map[string]any) (any, error)
+
+func verbTable() map[string]verbFunc {
+	return map[string]verbFunc{
+		readBody: func(ctx context.Context, store *Store, nodeID string, _ map[string]any) (any, error) {
+			return ReadBody(ctx, store, nodeID)
+		},
+		"write_body":    writeBodyVerb,
+		applySectionOps: applySectionOpsVerb,
+		"read_body_revisions": func(ctx context.Context, store *Store, nodeID string, args map[string]any) (any, error) {
+			var limit *int
+			if n, ok := args["limit"].(float64); ok {
+				l := limitOf(n)
+				limit = &l
+			}
+
+			return ReadBodyRevisions(ctx, store, nodeID, limit)
+		},
+		"read_body_at": func(ctx context.Context, store *Store, nodeID string, args map[string]any) (any, error) {
+			return ReadBodyAt(ctx, store, nodeID, strArg(args, "revision"))
+		},
+		"copy_reference": func(ctx context.Context, store *Store, nodeID string, _ map[string]any) (any, error) {
+			return copyReference(ctx, store, nodeID)
+		},
+		"list_tags": func(ctx context.Context, store *Store, _ string, _ map[string]any) (any, error) {
+			return store.ListTags(ctx)
+		},
+		"list_by_tag": func(ctx context.Context, store *Store, _ string, args map[string]any) (any, error) {
+			return store.ListByTag(ctx, strArg(args, "tag"))
+		},
+		"mentions": mentionsVerb,
+		"search":   searchVerb,
+	}
+}
+
+func writeBodyVerb(ctx context.Context, store *Store, nodeID string, args map[string]any) (any, error) {
+	var sections []tree.SectionInput
+	err := convert(args[sections2], &sections)
+	if err != nil {
+		return nil, err
+	}
+
+	return WriteBody(ctx, store, nodeID, sections)
+}
+
+func applySectionOpsVerb(ctx context.Context, store *Store, nodeID string, args map[string]any) (any, error) {
+	var ops []WireSectionOp
+	err := convert(args[ops2], &ops)
+	if err != nil {
+		return nil, err
+	}
+
+	return ApplySectionOps(ctx, store, nodeID, ops)
+}
+
+func mentionsVerb(ctx context.Context, store *Store, _ string, args map[string]any) (any, error) {
+	id := strArg(args, "id")
+	if strings.TrimSpace(id) == "" {
+		return nil, refuse(CodeBadRequest, "mentions needs a node id.")
+	}
+
+	return store.Mentions(ctx, id)
+}
+
+func searchVerb(ctx context.Context, store *Store, _ string, args map[string]any) (any, error) {
+	query := strArg(args, "query")
+	if strings.TrimSpace(query) == "" {
+		return nil, refuse(CodeBadRequest, "search needs a non-empty query.")
+	}
+	k, _ := args["k"].(float64)
+
+	return store.Search(ctx, query, strArg(args, "scope"), limitOf(k))
 }
 
 // copyReference is copy_reference for a path-addressed node: the compound form

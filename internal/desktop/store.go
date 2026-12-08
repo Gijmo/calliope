@@ -501,7 +501,7 @@ func (s *Store) project(ctx context.Context, nodeID, abs, text string) error {
 // engine disagrees with becomes one block, because block boundaries are what
 // the user states, not what a file implies.
 func (s *Store) ingest(ctx context.Context, nodeID, abs string) ([]tree.Block, error) {
-	raw, err := os.ReadFile(abs)
+	raw, err := os.ReadFile(filepath.Clean(abs))
 	missing := isNotExist(err)
 	if err != nil && !missing {
 		return nil, fmt.Errorf("os.ReadFile: %w", err)
@@ -525,18 +525,7 @@ func (s *Store) ingest(ctx context.Context, nodeID, abs string) ([]tree.Block, e
 		return blocks, nil
 	}
 
-	var ops []tree.Op
-	switch {
-	case len(blocks) == 0:
-		ops = []tree.Op{{Kind: tree.KindAdd, Text: fileText, Position: ordkey.Sequence(1)[0]}}
-	case fileText == "":
-		ops = removals(blocks)
-	default:
-		ops = append(
-			[]tree.Op{{Kind: tree.KindUpdate, Slot: blocks[0].Slot, OldBlobID: blobOf(blocks[0]), Text: fileText}},
-			removals(blocks[1:])...,
-		)
-	}
+	ops := ingestOps(blocks, fileText)
 	if len(ops) > 0 {
 		_, err := s.write(ctx, s.cached(nodeID), ops)
 		if err != nil {
@@ -547,6 +536,20 @@ func (s *Store) ingest(ctx context.Context, nodeID, abs string) ([]tree.Block, e
 	s.index(ctx, nodeID, fileText)
 
 	return s.blocks(ctx, nodeID)
+}
+
+func ingestOps(blocks []tree.Block, fileText string) []tree.Op {
+	switch {
+	case len(blocks) == 0:
+		return []tree.Op{{Kind: tree.KindAdd, Text: fileText, Position: ordkey.Sequence(1)[0]}}
+	case fileText == "":
+		return removals(blocks)
+	}
+
+	return append(
+		[]tree.Op{{Kind: tree.KindUpdate, Slot: blocks[0].Slot, OldBlobID: blobOf(blocks[0]), Text: fileText}},
+		removals(blocks[1:])...,
+	)
 }
 
 // parseInt reads the integer a string opens with, as a lenient parse does: blanks
