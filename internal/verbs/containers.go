@@ -239,13 +239,7 @@ func (r *registry) readContainersCall(ctx context.Context, arg readContainersArg
 	facet := r.deps.Containers
 	texts := arg.Texts == nil || *arg.Texts
 	asked := dedupe(arg.Containers)
-	var styx []string
-	for _, c := range asked {
-		if chaosdial.IsStyx(c) {
-			styx = append(styx, c)
-		}
-	}
-	resolved, err := chaosdial.ResolveStyx(ctx, facet.Dial, styx)
+	resolved, err := chaosdial.ResolveStyx(ctx, facet.Dial, styxAmong(asked))
 	if err != nil {
 		return failure(err)
 	}
@@ -253,28 +247,61 @@ func (r *registry) readContainersCall(ctx context.Context, arg readContainersArg
 	for _, m := range resolved.Missing {
 		names.unresolved[m] = true
 	}
-	var readable []string
-	for _, c := range asked {
-		if !names.unresolved[c] {
-			readable = append(readable, c)
-		}
-	}
-	out := tree.ReadContainersResult{Containers: []tree.BatchContainer{}, Missing: []string{}}
-	if len(readable) > 0 {
-		tokens := make([]string, len(readable))
-		for i, c := range readable {
-			tokens[i] = names.tokenOf(c)
-		}
-		out, err = tree.ReadContainers(ctx, facet, dedupe(tokens), tree.BatchOpts{Texts: texts, Facts: arg.Facts})
-		if err != nil {
-			return writeFailure(err)
-		}
+	readable := names.readable(asked)
+	out, err := readBatch(ctx, facet, names, readable, tree.BatchOpts{Texts: texts, Facts: arg.Facts})
+	if err != nil {
+		return writeFailure(err)
 	}
 	if len(resolved.Tokens) > 0 || len(names.unresolved) > 0 {
 		out = names.rename(out, asked, readable)
 	}
 
 	return answer(fmt.Sprintf("%d container(s), %d missing", len(out.Containers), len(out.Missing)), out)
+}
+
+func styxAmong(asked []string) []string {
+	var styx []string
+	for _, c := range asked {
+		if chaosdial.IsStyx(c) {
+			styx = append(styx, c)
+		}
+	}
+
+	return styx
+}
+
+func readBatch(
+	ctx context.Context,
+	facet *tree.Facet,
+	names styxNames,
+	readable []string,
+	opts tree.BatchOpts,
+) (tree.ReadContainersResult, error) {
+	out := tree.ReadContainersResult{Containers: []tree.BatchContainer{}, Missing: []string{}}
+	if len(readable) == 0 {
+		return out, nil
+	}
+	tokens := make([]string, len(readable))
+	for i, c := range readable {
+		tokens[i] = names.tokenOf(c)
+	}
+	out, err := tree.ReadContainers(ctx, facet, dedupe(tokens), opts)
+	if err != nil {
+		return out, fmt.Errorf("tree.ReadContainers: %w", err)
+	}
+
+	return out, nil
+}
+
+func (n styxNames) readable(asked []string) []string {
+	var readable []string
+	for _, c := range asked {
+		if !n.unresolved[c] {
+			readable = append(readable, c)
+		}
+	}
+
+	return readable
 }
 
 // styxNames maps the styx names a batch read was asked by to the tokens it read.

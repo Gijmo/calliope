@@ -135,8 +135,7 @@ func ValidateSlotFacts(facts []SlotFact, text, mode string) ([]SlotFact, error) 
 	return out, nil
 }
 
-func checkFactForm(slotFact SlotFact, mode string) error {
-	pool := slotFact.Predicate
+func checkFactPredicate(pool, mode string) error {
 	if !slices.Contains(SlotFactPredicates(), pool) {
 		return factErr(
 			"facts: predicate %s is not allowed (allowed: %s)",
@@ -151,28 +150,53 @@ func checkFactForm(slotFact SlotFact, mode string) error {
 			strings.Join(updatable(), ", "),
 		)
 	}
+
+	return nil
+}
+
+func checkFactForm(slotFact SlotFact, mode string) error {
+	pool := slotFact.Predicate
+	err := checkFactPredicate(pool, mode)
+	if err != nil {
+		return err
+	}
 	computed := pool == contenthash && slotFact.Node == nil
 	if !computed && (slotFact.Node == nil) == (slotFact.Literal == nil) {
 		return factErr("facts: %s needs exactly one of node or literal", pool)
 	}
 	if slotFact.Node != nil {
-		if !slices.Contains(nodeValued(), pool) {
-			return factErr("facts: %s takes a literal, not a node", pool)
-		}
-		if !hex64Re.MatchString(*slotFact.Node) {
-			return factErr("facts: %s node must be a 64-hex token", pool)
+		err = checkFactNode(pool, *slotFact.Node)
+		if err != nil {
+			return err
 		}
 	}
 	if slotFact.Literal != nil && *slotFact.Literal == "" {
 		return factErr("facts: %s literal is empty", pool)
 	}
-	if slotFact.Dtype != nil {
-		if pool != writtenat {
-			return factErr("facts: dtype applies only to writtenAt")
-		}
-		if *slotFact.Dtype != "instant" && *slotFact.Dtype != "wallclock" {
-			return factErr("facts: writtenAt dtype must be instant or wallclock")
-		}
+
+	return checkFactDtype(pool, slotFact.Dtype)
+}
+
+func checkFactNode(pool, node string) error {
+	if !slices.Contains(nodeValued(), pool) {
+		return factErr("facts: %s takes a literal, not a node", pool)
+	}
+	if !hex64Re.MatchString(node) {
+		return factErr("facts: %s node must be a 64-hex token", pool)
+	}
+
+	return nil
+}
+
+func checkFactDtype(pool string, dtype *string) error {
+	if dtype == nil {
+		return nil
+	}
+	if pool != writtenat {
+		return factErr("facts: dtype applies only to writtenAt")
+	}
+	if *dtype != "instant" && *dtype != "wallclock" {
+		return factErr("facts: writtenAt dtype must be instant or wallclock")
 	}
 
 	return nil

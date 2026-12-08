@@ -122,8 +122,9 @@ type resolvedPointer struct {
 }
 
 type resolvedPin struct {
-	PinID string `json:"pin_id"`
 	resolvedPointer
+
+	PinID string `json:"pin_id"`
 }
 
 // utf16Slice is JavaScript's text.slice(from, to) over UTF-16 code units.

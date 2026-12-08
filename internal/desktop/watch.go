@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"context"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -100,7 +101,7 @@ func (s *Store) noteChanged(rel string) {
 	}
 	s.mu.Lock()
 	debouncer := s.settlers[nodeID]
-	if debouncer == nil && s.ctx.Err() == nil {
+	if debouncer == nil && !s.closed.Load() {
 		debouncer, _ = debounce.New(func(struct{}) struct{} {
 			s.ingestChanged(nodeID)
 
@@ -118,7 +119,7 @@ func (s *Store) noteChanged(rel string) {
 // what the store last projected or ingested is skipped: that is the store's own
 // write coming back as an event.
 func (s *Store) ingestChanged(nodeID string) {
-	if s.ctx.Err() != nil {
+	if s.closed.Load() {
 		return
 	}
 	abs := filepath.Join(s.root, filepath.FromSlash(nodeID))
@@ -128,7 +129,7 @@ func (s *Store) ingestChanged(nodeID string) {
 	}
 	unlock := s.lock(abs)
 	defer unlock()
-	_, _ = s.ingest(s.ctx, nodeID, abs)
+	_, _ = s.ingest(context.Background(), nodeID, abs)
 }
 
 func (s *Store) unchanged(nodeID, text string) bool {

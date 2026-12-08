@@ -21,16 +21,11 @@ func nodeAB() string { return strings.Repeat("ab", 32) }
 
 func fixedAt() time.Time { return time.Date(2026, 9, 5, 21, 0, 0, 0, time.UTC) }
 
-// captureLog routes slog's default logger into the returned buffer until the
-// test ends.
-func captureLog(t *testing.T) *syncBuffer {
-	t.Helper()
+// captureLogger is a logger writing into the returned buffer.
+func captureLogger() (*slog.Logger, *syncBuffer) {
 	buf := &syncBuffer{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
 
-	return buf
+	return slog.New(slog.NewTextHandler(buf, nil)), buf
 }
 
 // syncBuffer is a buffer a background goroutine may log into while a test reads.

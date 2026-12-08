@@ -108,13 +108,9 @@ func SuppressNotes(
 		return SuppressNotesResult{}, refusedBatch(refused, len(input.IDs))
 	}
 
-	var txn *int64
-	pending := pendingSuppressions(notes)
-	if !dryRun && len(pending) > 0 {
-		txn, err = applySuppression(ctx, dial, scope, notes, pending)
-		if err != nil {
-			return SuppressNotesResult{}, err
-		}
+	txn, err := suppressPending(ctx, dial, scope, notes, dryRun)
+	if err != nil {
+		return SuppressNotesResult{}, err
 	}
 	suppressed := countSuppression(notes, suppressed)
 	if dryRun {
@@ -132,6 +128,22 @@ func SuppressNotes(
 		},
 		Tx: txn,
 	}, nil
+}
+
+func suppressPending(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope string,
+	notes []NoteSuppression,
+	dryRun bool,
+) (*int64, error) {
+	var txn *int64
+	pending := pendingSuppressions(notes)
+	if dryRun || len(pending) == 0 {
+		return txn, nil
+	}
+
+	return applySuppression(ctx, dial, scope, notes, pending)
 }
 
 func classifySuppression(
@@ -304,20 +316,9 @@ func RestoreNotes(
 	if len(refused) > 0 {
 		return RestoreNotesResult{}, refusedBatch(refused, len(ids))
 	}
-	var txID *int64
-	if len(ops) > 0 {
-		res, err := dial.Admit(ctx, ops, scope, nil)
-		if err != nil {
-			return RestoreNotesResult{}, fmt.Errorf("%w", err)
-		}
-		if !res.Admitted {
-			return RestoreNotesResult{}, &DeleteNotesError{
-				Code:       admitRefused,
-				Detail:     "the gate refused the restore; nothing was written",
-				Violations: res.Violations,
-			}
-		}
-		txID = res.Tx
+	txID, err := admitRestore(ctx, dial, scope, ops)
+	if err != nil {
+		return RestoreNotesResult{}, err
 	}
 	count := func(status string) int {
 		count := 0
@@ -335,6 +336,26 @@ func RestoreNotes(
 		Totals: RestoreTotals{Restored: count(restored), NotSuppressed: count("not_suppressed"), NotFound: count(notFound)},
 		Tx:     txID,
 	}, nil
+}
+
+func admitRestore(ctx context.Context, dial chaosdial.Dial, scope string, ops []chaosdial.Op) (*int64, error) {
+	var txID *int64
+	if len(ops) == 0 {
+		return txID, nil
+	}
+	res, err := dial.Admit(ctx, ops, scope, nil)
+	if err != nil {
+		return txID, fmt.Errorf("%w", err)
+	}
+	if !res.Admitted {
+		return txID, &DeleteNotesError{
+			Code:       admitRefused,
+			Detail:     "the gate refused the restore; nothing was written",
+			Violations: res.Violations,
+		}
+	}
+
+	return res.Tx, nil
 }
 
 // Visible is items without the suppressed ids, keeping its order.

@@ -57,11 +57,12 @@ func SectionsOf(blocks []Block) []Section {
 // blob to name in a remove op and is left for the census.
 func BodyDiffOps(blocks []Block, sections []SectionInput) []Op {
 	shared := min(len(blocks), len(sections))
-	ops := bodyUpdateOps(blocks[:shared], sections[:shared])
+	kept := blocks[:shared]
+	ops := bodyUpdateOps(kept, sections[:shared])
 	extras := sections[shared:]
 	var tail *string
-	if shared > 0 {
-		tail = &blocks[shared-1].Position
+	if len(kept) > 0 {
+		tail = &kept[len(kept)-1].Position
 	}
 	var addKeys []string
 	if minted, ok := ordkey.MintRun(tail, nil, len(extras)); ok {

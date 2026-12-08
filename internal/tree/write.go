@@ -53,13 +53,36 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 		return noopResult(blobIDs), nil
 	}
 
+	batch, expects, addSlots, err := composeBatch(ctx, facet, container, routing, surviving)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	if len(batch) == 0 {
+		return noopResult(blobIDs), nil
+	}
+
+	res, err := admitBatch(ctx, facet, batch, scope, expects)
+	if err != nil {
+		return WriteResult{}, err
+	}
+
+	return writeOutcome(ctx, facet, ops, routing, surviving, addSlots, blobIDs, res)
+}
+
+func composeBatch(
+	ctx context.Context,
+	facet *Facet,
+	container string,
+	routing *Routing,
+	surviving []survivor,
+) ([]chaosdial.Op, []chaosdial.Expect, []int, error) {
 	batch := []chaosdial.Op{}
 	expects := []chaosdial.Expect{}
 	addSlots := []int{}
 	for _, survivor := range surviving {
-		ops, exps, isAdd, composeErr := composeOp(ctx, facet, container, routing, survivor)
-		if composeErr != nil {
-			return WriteResult{}, composeErr
+		ops, exps, isAdd, err := composeOp(ctx, facet, container, routing, survivor)
+		if err != nil {
+			return nil, nil, nil, err
 		}
 		batch = append(batch, ops...)
 		expects = append(expects, exps...)
@@ -67,19 +90,26 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 			addSlots = append(addSlots, survivor.index)
 		}
 	}
-	if len(batch) == 0 {
-		return noopResult(blobIDs), nil
-	}
 
+	return batch, expects, addSlots, nil
+}
+
+func admitBatch(
+	ctx context.Context,
+	facet *Facet,
+	batch []chaosdial.Op,
+	scope string,
+	expects []chaosdial.Expect,
+) (chaosdial.AdmitResult, error) {
 	res, err := facet.Dial.Admit(ctx, batch, scope, expects)
 	if chaosdial.IsConflict(err) {
-		return WriteResult{}, conflictError(err, expects)
+		return chaosdial.AdmitResult{}, conflictError(err, expects)
 	}
 	if err != nil {
-		return WriteResult{}, fmt.Errorf("%w", err)
+		return chaosdial.AdmitResult{}, fmt.Errorf("%w", err)
 	}
 	if !res.Admitted {
-		return WriteResult{}, &chaosdial.Error{
+		return chaosdial.AdmitResult{}, &chaosdial.Error{
 			Code: chaosdial.CodeAdmitRefused,
 			Msg: "write_container: the gate refused the batch (minted blobs remain as " +
 				"orphans for the census; no tree change landed)",
@@ -87,7 +117,7 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 		}
 	}
 
-	return writeOutcome(ctx, facet, ops, routing, surviving, addSlots, blobIDs, res)
+	return res, nil
 }
 
 func checkWriteOps(ops []Op) (map[int][]SlotFact, error) {
@@ -173,18 +203,8 @@ func writeOutcome(
 	blobIDs map[int]string,
 	res chaosdial.AdmitResult,
 ) (WriteResult, error) {
-	minted := map[int]string{}
-	for ord, index := range addSlots {
-		if ord < len(res.Minted) {
-			minted[index] = res.Minted[ord]
-		}
-	}
-	removedOrigins := []string{}
-	for i, operation := range ops {
-		if _, unplaced := routing.Unplaces[i]; operation.Kind == KindRemove && !unplaced {
-			removedOrigins = append(removedOrigins, operation.Slot)
-		}
-	}
+	minted := mintedSlots(addSlots, res.Minted)
+	removedOrigins := removedOriginsOf(ops, routing)
 	out := WriteResult{Applied: []int{}, Minted: minted, BlobIDs: blobIDs, Tx: res.Tx}
 	for _, s := range surviving {
 		out.Applied = append(out.Applied, s.index)
@@ -203,6 +223,28 @@ func writeOutcome(
 	}
 
 	return out, nil
+}
+
+func mintedSlots(addSlots []int, mintedIDs []string) map[int]string {
+	minted := map[int]string{}
+	for ord, index := range addSlots {
+		if ord < len(mintedIDs) {
+			minted[index] = mintedIDs[ord]
+		}
+	}
+
+	return minted
+}
+
+func removedOriginsOf(ops []Op, routing *Routing) []string {
+	removed := []string{}
+	for i, operation := range ops {
+		if _, unplaced := routing.Unplaces[i]; operation.Kind == KindRemove && !unplaced {
+			removed = append(removed, operation.Slot)
+		}
+	}
+
+	return removed
 }
 
 func noopResult(blobIDs map[int]string) WriteResult {

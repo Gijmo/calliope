@@ -1,10 +1,9 @@
 package tree
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"strings"
+
+	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
 // The codes a PlacementError carries.
@@ -77,10 +76,5 @@ func (e *PatchError) Error() string { return e.Code + ": " + e.Detail }
 // jsString spells s as JSON.stringify does for the strings the wire carries:
 // quoted, with markup characters left alone.
 func jsString(s string) string {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(s)
-
-	return strings.TrimSuffix(b.String(), "\n")
+	return chaosdial.JSONText(s)
 }

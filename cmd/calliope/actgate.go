@@ -38,8 +38,7 @@ func refusal(w http.ResponseWriter, e *notes.ActRefusalError) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Star", Star)
 	w.WriteHeader(e.Status)
-	body, _ := json.Marshal(map[string]string{"code": e.Code, "detail": e.Detail})
-	_, _ = w.Write(body)
+	_, _ = w.Write([]byte(`{"code":` + chaosdial.JSONText(e.Code) + `,"detail":` + chaosdial.JSONText(e.Detail) + `}`))
 }
 
 func invalid(detail string) *notes.ActRefusalError {
@@ -162,84 +161,21 @@ func (g actGate) callerSubject(client caller.Caller) (string, bool) {
 
 func (g actGate) asserted(writer http.ResponseWriter, req *http.Request, client caller.Caller, next http.Handler) {
 	assertion := client.Assertion
-	if assertion.Act == "" || assertion.Jti == "" || assertion.ArgsSHA256 == "" || assertion.Azp == "" {
-		refusal(writer, invalid("malformed"))
+	refused := assertionShape(req, assertion)
+	if refused != nil {
+		refusal(writer, refused)
 
 		return
 	}
-	if !isWrite(req) {
-		refusal(
-			writer,
-			&notes.ActRefusalError{
-				Status: http.StatusForbidden,
-				Code:   notes.CodeActForbidden,
-				Detail: "an act assertion rides only the note write verbs",
-			},
-		)
+	body, verb, refused := readAsserted(req, assertion)
+	if refused != nil {
+		refusal(writer, refused)
 
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(req.Body, maxBody+1))
-	if err != nil || len(body) > maxBody {
-		refusal(
-			writer,
-			&notes.ActRefusalError{
-				Status: http.StatusRequestEntityTooLarge, Code: notes.CodeActInvalid, Detail: "unreadable body",
-			},
-		)
-
-		return
-	}
-	verb := verbOf(req.URL.Path)
-	tool := toolPrefix + verb
-	if assertion.Act != tool {
-		refusal(
-			writer,
-			&notes.ActRefusalError{
-				Status: http.StatusForbidden,
-				Code:   notes.CodeActForbidden,
-				Detail: "the assertion names another act",
-			},
-		)
-
-		return
-	}
-	args, found := assembled(req.URL.Path, body)
-	if !found {
-		refusal(writer, invalid("malformed"))
-
-		return
-	}
-	err = assertion.Check(tool, args)
-	if err != nil {
-		refusal(writer, invalid("args do not match the assertion"))
-
-		return
-	}
-	handle, found := g.humanHandle(assertion.Azp)
-	if !found {
-		refusal(writer, invalid("azp is not a human of this trust domain"))
-
-		return
-	}
-	fresh, err := g.jti.ClaimJti(req.Context(), assertion.Jti, time.Now().Add(spentJtiTTL).Unix())
-	if err != nil {
-		refusal(
-			writer,
-			&notes.ActRefusalError{
-				Status: http.StatusServiceUnavailable,
-				Code:   notes.CodeActUnavailable,
-				Detail: "single use could not be recorded",
-			},
-		)
-
-		return
-	}
-	if !fresh {
-		refusal(
-			writer,
-			&notes.ActRefusalError{Status: http.StatusUnauthorized, Code: notes.CodeActReplayed, Detail: "already used"},
-		)
+	handle, refused := g.claimAssertion(req, assertion)
+	if refused != nil {
+		refusal(writer, refused)
 
 		return
 	}
@@ -252,4 +188,69 @@ func (g actGate) asserted(writer http.ResponseWriter, req *http.Request, client 
 	replay.Body = io.NopCloser(bytes.NewReader(body))
 	replay.ContentLength = int64(len(body))
 	next.ServeHTTP(writer, replay)
+}
+
+func assertionShape(req *http.Request, assertion caller.Assertion) *notes.ActRefusalError {
+	if assertion.Act == "" || assertion.Jti == "" || assertion.ArgsSHA256 == "" || assertion.Azp == "" {
+		return invalid("malformed")
+	}
+	if !isWrite(req) {
+		return &notes.ActRefusalError{
+			Status: http.StatusForbidden,
+			Code:   notes.CodeActForbidden,
+			Detail: "an act assertion rides only the note write verbs",
+		}
+	}
+
+	return nil
+}
+
+func readAsserted(req *http.Request, assertion caller.Assertion) ([]byte, string, *notes.ActRefusalError) {
+	body, err := io.ReadAll(io.LimitReader(req.Body, maxBody+1))
+	if err != nil || len(body) > maxBody {
+		return nil, "", &notes.ActRefusalError{
+			Status: http.StatusRequestEntityTooLarge, Code: notes.CodeActInvalid, Detail: "unreadable body",
+		}
+	}
+	verb := verbOf(req.URL.Path)
+	tool := toolPrefix + verb
+	if assertion.Act != tool {
+		return nil, "", &notes.ActRefusalError{
+			Status: http.StatusForbidden,
+			Code:   notes.CodeActForbidden,
+			Detail: "the assertion names another act",
+		}
+	}
+	args, found := assembled(req.URL.Path, body)
+	if !found {
+		return nil, "", invalid("malformed")
+	}
+	err = assertion.Check(tool, args)
+	if err != nil {
+		return nil, "", invalid("args do not match the assertion")
+	}
+
+	return body, verb, nil
+}
+
+func (g actGate) claimAssertion(req *http.Request, assertion caller.Assertion) (string, *notes.ActRefusalError) {
+	handle, found := g.humanHandle(assertion.Azp)
+	if !found {
+		return "", invalid("azp is not a human of this trust domain")
+	}
+	fresh, err := g.jti.ClaimJti(req.Context(), assertion.Jti, time.Now().Add(spentJtiTTL).Unix())
+	if err != nil {
+		return "", &notes.ActRefusalError{
+			Status: http.StatusServiceUnavailable,
+			Code:   notes.CodeActUnavailable,
+			Detail: "single use could not be recorded",
+		}
+	}
+	if !fresh {
+		return "", &notes.ActRefusalError{
+			Status: http.StatusUnauthorized, Code: notes.CodeActReplayed, Detail: "already used",
+		}
+	}
+
+	return handle, nil
 }

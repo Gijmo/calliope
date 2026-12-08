@@ -384,13 +384,15 @@ func (c *fakeClock) next(t *testing.T) waitReq {
 }
 
 func TestTheConsumerFoldsEveryStreamedRecordLastWriteWinning(t *testing.T) {
-	buf := captureLog(t)
+	t.Parallel()
+	logger, buf := captureLogger()
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(stream)}}
 	register := &FocusRegister{}
 	consumer := StartFocusConsumer(
+		bg(),
 		register,
-		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: newFakeClock(), Now: foldNow},
+		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: newFakeClock(), Now: foldNow},
 	)
 	stream.items <- streamItem{value: selection(t, "first")}
 	stream.items <- streamItem{value: []byte("{not json")}
@@ -416,7 +418,8 @@ func TestTheConsumerFoldsEveryStreamedRecordLastWriteWinning(t *testing.T) {
 }
 
 func TestASubscriptionThatCannotOpenIsRetriedAfterTheDelayWithAFreshOne(t *testing.T) {
-	buf := captureLog(t)
+	t.Parallel()
+	logger, buf := captureLogger()
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){
 		func() (FocusStream, error) { return nil, errCannotConnectToAnyBroker },
@@ -424,8 +427,9 @@ func TestASubscriptionThatCannotOpenIsRetriedAfterTheDelayWithAFreshOne(t *testi
 	}}
 	clock := newFakeClock()
 	consumer := StartFocusConsumer(
+		bg(),
 		&FocusRegister{},
-		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
+		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
 	)
 	w := clock.next(t)
 	if w.d != time.Second || sub.opened.Load() != 1 {
@@ -441,13 +445,15 @@ func TestASubscriptionThatCannotOpenIsRetriedAfterTheDelayWithAFreshOne(t *testi
 }
 
 func TestAStreamThatDiesMidFlightIsReportedAndReconnected(t *testing.T) {
-	buf := captureLog(t)
+	t.Parallel()
+	logger, buf := captureLogger()
 	first, second := newFakeStream(), newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(first), serving(second)}}
 	clock := newFakeClock()
 	consumer := StartFocusConsumer(
+		bg(),
 		&FocusRegister{},
-		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
+		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
 	)
 	first.items <- streamItem{err: errBrokerWentAway}
 	w := clock.next(t)
@@ -463,13 +469,15 @@ func TestAStreamThatDiesMidFlightIsReportedAndReconnected(t *testing.T) {
 }
 
 func TestAStreamThatSimplyEndsIsReconnectedToo(t *testing.T) {
-	buf := captureLog(t)
+	t.Parallel()
+	logger, buf := captureLogger()
 	first, second := newFakeStream(), newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(first), serving(second)}}
 	clock := newFakeClock()
 	consumer := StartFocusConsumer(
+		bg(),
 		&FocusRegister{},
-		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
+		FocusOptions{Log: logger, Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
 	)
 	first.items <- streamItem{err: io.EOF}
 	w := clock.next(t)
@@ -488,6 +496,7 @@ func TestStopDuringTheRetryDelayCancelsTheRetry(t *testing.T) {
 	}}
 	clock := newFakeClock()
 	consumer := StartFocusConsumer(
+		bg(),
 		&FocusRegister{},
 		FocusOptions{Bootstrap: testB9092, Subscribe: sub.subscribe, Clock: clock, RetryDelay: time.Second},
 	)
@@ -499,11 +508,12 @@ func TestStopDuringTheRetryDelayCancelsTheRetry(t *testing.T) {
 }
 
 func TestTheDefaultsResolveTheBootstrapFromTheEnvironmentAndTheDelayFromTheDeclaration(t *testing.T) {
-	buf := captureLog(t)
+	t.Parallel()
+	logger, buf := captureLogger()
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(stream)}}
-	consumer := StartFocusConsumer(&FocusRegister{}, FocusOptions{
-		Subscribe: sub.subscribe, Clock: newFakeClock(), Getenv: env(map[string]string{
+	consumer := StartFocusConsumer(bg(), &FocusRegister{}, FocusOptions{
+		Log: logger, Subscribe: sub.subscribe, Clock: newFakeClock(), Getenv: env(map[string]string{
 			kafkaBootstrap: "broker-from-env:9092",
 		}),
 	})
@@ -516,9 +526,10 @@ func TestTheDefaultsResolveTheBootstrapFromTheEnvironmentAndTheDelayFromTheDecla
 }
 
 func TestTheKafkaSubscribeIsTheDefaultAndRefusesABadBootstrap(t *testing.T) {
-	buf := captureLog(t)
+	t.Parallel()
+	logger, buf := captureLogger()
 	clock := newFakeClock()
-	consumer := StartFocusConsumer(&FocusRegister{}, FocusOptions{Bootstrap: "[bad", Clock: clock})
+	consumer := StartFocusConsumer(bg(), &FocusRegister{}, FocusOptions{Log: logger, Bootstrap: "[bad", Clock: clock})
 	w := clock.next(t)
 	if w.d != FocusRetryDelay {
 		t.Errorf("delay = %v, want %v", w.d, FocusRetryDelay)
@@ -530,7 +541,7 @@ func TestTheKafkaSubscribeIsTheDefaultAndRefusesABadBootstrap(t *testing.T) {
 }
 
 func TestKafkaSubscribeOpensAClientWithoutDialling(t *testing.T) {
-	captureLog(t)
+	t.Parallel()
 	stream, err := KafkaSubscribe("127.0.0.1:1")(bg())
 	if err != nil || stream == nil {
 		t.Fatalf("stream = %v, err = %v", stream, err)

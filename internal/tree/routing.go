@@ -44,17 +44,7 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 		removing: map[string]bool{},
 	}
 	for index, operation := range ops {
-		var err error
-		switch {
-		case operation.Kind == KindAdd && operation.Ref != nil:
-			err = plan.planPlace(ctx, index, operation)
-		case operation.Kind == KindUpdate:
-			err = plan.planUpdate(ctx, index, operation)
-		case operation.Kind == KindRemove:
-			err = plan.planRemove(ctx, index, operation)
-		default:
-			plan.addTenant(tenant)
-		}
+		err := plan.planOp(ctx, index, operation)
 		if err != nil {
 			return nil, err
 		}
@@ -74,6 +64,21 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 	}
 
 	return plan.routing, nil
+}
+
+func (p *routePlan) planOp(ctx context.Context, index int, operation Op) error {
+	switch {
+	case operation.Kind == KindAdd && operation.Ref != nil:
+		return p.planPlace(ctx, index, operation)
+	case operation.Kind == KindUpdate:
+		return p.planUpdate(ctx, index, operation)
+	case operation.Kind == KindRemove:
+		return p.planRemove(ctx, index, operation)
+	default:
+		p.addTenant(p.tenant)
+
+		return nil
+	}
 }
 
 type originRemove struct {

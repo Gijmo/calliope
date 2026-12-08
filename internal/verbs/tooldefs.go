@@ -15,6 +15,7 @@ func defs() map[string]toolDef {
 	maps.Copy(out, verbDefs2())
 	maps.Copy(out, verbDefs3())
 	maps.Copy(out, verbDefs4())
+	maps.Copy(out, verbDefs5())
 
 	return out
 }
@@ -77,6 +78,11 @@ func verbDefs1() map[string]toolDef {
 				"facts answers not_found.",
 			readOnly: false, destructive: true, idempotent: true,
 		},
+	}
+}
+
+func verbDefs5() map[string]toolDef {
+	return map[string]toolDef{
 		"dissolve_note": {
 			title: "Dissolve — promote one container into the constellation",
 			description: "F9: per-note promotion, human-chosen (the inversion that retired C6's bulk " +

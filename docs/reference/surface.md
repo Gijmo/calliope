@@ -183,7 +183,7 @@ No exported identifiers.
 - `const NoteRootKind`
 - `const NoteRootLabel`
 - `const AnchorsRole`
-- `const NodeTokenPattern`
+- `const NodeHexPattern`
 - `const NodeRefPattern`
 - `const DomainNode`
 - `const DomainScalar`

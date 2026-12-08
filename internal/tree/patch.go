@@ -93,21 +93,8 @@ func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPl
 	for i, t := range targets {
 		working[i] = PatchChange{PatchTarget: t, From: t.Text}
 	}
-	counts := make([]PatchCount, 0, len(replacements))
-	for _, replacement := range replacements {
-		found := 0
-		for i := range working {
-			found += CountLiteral(working[i].Text, replacement.Find)
-			working[i].Text = strings.ReplaceAll(working[i].Text, replacement.Find, replacement.Replace)
-		}
-		counts = append(counts, PatchCount{Expected: replacement.ExpectedCount, Found: found})
-	}
-	misses := []string{}
-	for i, c := range counts {
-		if c.Found != c.Expected {
-			misses = append(misses, fmt.Sprintf("replacement %d: expected %d, found %d", i, c.Expected, c.Found))
-		}
-	}
+	counts := applyReplacements(working, replacements)
+	misses := countMisses(counts)
 	if len(misses) > 0 {
 		return PatchPlan{}, &PatchError{Code: PatchCountMismatchCode, Detail: strings.Join(misses, "; "), Counts: counts}
 	}
@@ -119,6 +106,31 @@ func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPl
 	}
 
 	return PatchPlan{Counts: counts, Changed: changed}, nil
+}
+
+func countMisses(counts []PatchCount) []string {
+	misses := []string{}
+	for i, c := range counts {
+		if c.Found != c.Expected {
+			misses = append(misses, fmt.Sprintf("replacement %d: expected %d, found %d", i, c.Expected, c.Found))
+		}
+	}
+
+	return misses
+}
+
+func applyReplacements(working []PatchChange, replacements []Replacement) []PatchCount {
+	counts := make([]PatchCount, 0, len(replacements))
+	for _, replacement := range replacements {
+		found := 0
+		for i := range working {
+			found += CountLiteral(working[i].Text, replacement.Find)
+			working[i].Text = strings.ReplaceAll(working[i].Text, replacement.Find, replacement.Replace)
+		}
+		counts = append(counts, PatchCount{Expected: replacement.ExpectedCount, Found: found})
+	}
+
+	return counts
 }
 
 func patchTargets(blocks []Block, slot string) ([]PatchTarget, *PatchError) {

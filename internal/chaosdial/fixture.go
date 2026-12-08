@@ -1,15 +1,14 @@
 package chaosdial
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"git.notusmi.com/rob/calliope/internal/instant"
 )
@@ -147,12 +146,46 @@ func nameKey(kind, label string) string {
 // JSONText is JSON.stringify of a string: the quoted form a detail line spells a
 // value in, with no markup escaping.
 func JSONText(s string) string {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(s)
+	var out strings.Builder
+	out.WriteByte('"')
+	for i := 0; i < len(s); {
+		char, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+		out.WriteString(escapeJSONRune(char))
+	}
+	out.WriteByte('"')
 
-	return strings.TrimRight(buf.String(), "\n")
+	return out.String()
+}
+
+func escapeJSONRune(char rune) string {
+	switch {
+	case char == '"':
+		return `\"`
+	case char == '\\':
+		return `\\`
+	case char < ' ' || char == '\u2028' || char == '\u2029':
+		return controlEscape(char)
+	}
+
+	return string(char)
+}
+
+func controlEscape(char rune) string {
+	switch char {
+	case '\n':
+		return `\n`
+	case '\r':
+		return `\r`
+	case '\t':
+		return `\t`
+	case '\b':
+		return `\b`
+	case '\f':
+		return `\f`
+	}
+
+	return fmt.Sprintf(`\u%04x`, char)
 }
 
 // storedLiteral is what chaos stores for a typed literal (the fixture's
@@ -525,13 +558,7 @@ func (f *Fixture) expectFailure(idx int, expect Expect) string {
 			have[domainKey(e.Domain, e.Value)] = struct{}{}
 		}
 	}
-	held := len(want) == len(have)
-	for k := range want {
-		if _, ok := have[k]; !ok {
-			held = false
-		}
-	}
-	if held {
+	if sameKeys(want, have) {
 		return ""
 	}
 	rev := 0
@@ -546,6 +573,19 @@ func (f *Fixture) expectFailure(idx int, expect Expect) string {
 	}
 
 	return fmt.Sprintf("expect[%d] s=%s predicate=%s g=%s want=held have=rev:%d", idx, expect.S, expect.Predicate, g, rev)
+}
+
+func sameKeys(want, have map[string]struct{}) bool {
+	if len(want) != len(have) {
+		return false
+	}
+	for k := range want {
+		if _, ok := have[k]; !ok {
+			return false
+		}
+	}
+
+	return true
 }
 
 func domainKey(domain, value string) string { return domain + "\x00" + value }
@@ -619,16 +659,21 @@ func typeEdge(edge *fixtureEdge, literal, dtype string) error {
 	return nil
 }
 
+func removeValue(operation Op, resolveRef func(any) string) string {
+	if toBlob := operation["to_blob"]; toBlob != nil {
+		return asStr(toBlob)
+	}
+	if value := resolveRef(operation[toNode]); value != "" {
+		return value
+	}
+
+	return asStr(operation[toLiteral])
+}
+
 func (f *Fixture) applyRemove(operation Op, graph string, txn int64, resolveRef func(any) string) error {
 	from := resolveRef(operation[fromID2])
-	toBlob := operation["to_blob"]
-	hasBlob := toBlob != nil
-	var value string
-	if hasBlob {
-		value = asStr(toBlob)
-	} else if value = resolveRef(operation[toNode]); value == "" {
-		value = asStr(operation[toLiteral])
-	}
+	hasBlob := operation["to_blob"] != nil
+	value := removeValue(operation, resolveRef)
 	rdtype, _ := operation[dtype].(string)
 	rstored := ""
 	if rdtype != "" && !hasBlob {

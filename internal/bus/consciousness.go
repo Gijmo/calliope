@@ -3,6 +3,7 @@ package bus
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -152,26 +153,6 @@ func NoteKey(node string) (string, error) {
 	return NotesSourceTable + ":" + strconv.FormatInt(RecordSourceID(ref), 10), nil
 }
 
-var published, retracted, failed, wired atomic.Int64
-
-// ConsciousnessMetrics are the heartbeat metrics: always present, so the absence
-// of a writer is a value.
-func ConsciousnessMetrics() map[string]int64 {
-	return map[string]int64{
-		"calliope_consciousness_published_total":      published.Load(),
-		"calliope_consciousness_retracted_total":      retracted.Load(),
-		"calliope_consciousness_publish_failed_total": failed.Load(),
-		"calliope_consciousness_publisher_wired":      wired.Load(),
-	}
-}
-
-// ResetConsciousnessMetrics zeroes the counters (tests).
-func ResetConsciousnessMetrics() {
-	for _, c := range []*atomic.Int64{&published, &retracted, &failed, &wired} {
-		c.Store(0)
-	}
-}
-
 // Escalates is the 1-2-5 series (1, 2, 5, 10, 20, 50, ...): the failure counts
 // worth a warning.
 func Escalates(total int64) bool {
@@ -189,6 +170,9 @@ type ConsciousnessPublisher struct {
 	now       func() time.Time
 	record    func(topic string, v any) (*kgo.Record, error)
 	tombstone func(topic, key string) (*kgo.Record, error)
+
+	log                          *slog.Logger
+	published, retracted, failed atomic.Int64
 }
 
 // NewConsciousnessPublisher is a publisher over producer; now is its clock (nil
@@ -197,13 +181,33 @@ func NewConsciousnessPublisher(producer Producer, now func() time.Time) *Conscio
 	if now == nil {
 		now = time.Now
 	}
-	wired.Store(1)
 
 	return &ConsciousnessPublisher{
 		producer:  producer,
 		now:       now,
+		log:       slog.Default(),
 		record:    kafkatopics.Record,
 		tombstone: kafkatopics.Tombstone,
+	}
+}
+
+// Metrics are the heartbeat metrics: always present, so the absence of a writer
+// (a nil publisher) is a value.
+func (p *ConsciousnessPublisher) Metrics() map[string]int64 {
+	if p == nil {
+		return map[string]int64{
+			"calliope_consciousness_published_total":      0,
+			"calliope_consciousness_retracted_total":      0,
+			"calliope_consciousness_publish_failed_total": 0,
+			"calliope_consciousness_publisher_wired":      0,
+		}
+	}
+
+	return map[string]int64{
+		"calliope_consciousness_published_total":      p.published.Load(),
+		"calliope_consciousness_retracted_total":      p.retracted.Load(),
+		"calliope_consciousness_publish_failed_total": p.failed.Load(),
+		"calliope_consciousness_publisher_wired":      1,
 	}
 }
 
@@ -230,7 +234,7 @@ func (p *ConsciousnessPublisher) Publish(ctx context.Context, projection NotePro
 
 		return false
 	}
-	published.Add(1)
+	p.published.Add(1)
 
 	return true
 }
@@ -253,17 +257,17 @@ func (p *ConsciousnessPublisher) Retract(ctx context.Context, node string) bool 
 
 		return false
 	}
-	retracted.Add(1)
+	p.retracted.Add(1)
 
 	return true
 }
 
 func (p *ConsciousnessPublisher) fail(node string, err error) {
-	n := failed.Add(1)
+	n := p.failed.Add(1)
 	if !Escalates(n) {
 		return
 	}
-	slog.Warn("calliope-consciousness: a note did NOT reach the index; the index is behind",
+	p.log.Warn("calliope-consciousness: a note did NOT reach the index; the index is behind",
 		"node", node[:min(nodeLogWidth, len(node))], "reason", err, "failed_since_start", n)
 }
 
@@ -282,11 +286,16 @@ func Bootstrap(getenv func(string) string) string {
 // a broker, and only an explicit CALLIOPE_CONSCIOUSNESS_EMIT=0 turns it off.
 func EmitEnabled(getenv func(string) string) bool { return Bootstrap(getenv) != "" }
 
+// ErrPublishingOff is what MakeConsciousnessPublisher answers when publishing is
+// switched off: no publisher, and not a fault.
+var ErrPublishingOff = errors.New("calliope-consciousness: publishing is off")
+
 // MakeConsciousnessPublisher is the boot-time factory: a publisher when enabled,
-// else nil, and a log line either way, so the absence of a writer is never quiet.
+// else ErrPublishingOff, and a log line either way, so the absence of a writer is never quiet.
 func MakeConsciousnessPublisher(
 	getenv func(string) string,
 	open func(bootstrap, clientID string) (Producer, error),
+	log *slog.Logger,
 ) (*ConsciousnessPublisher, error) {
 	bootstrap := Bootstrap(getenv)
 	if bootstrap == "" {
@@ -294,21 +303,23 @@ func MakeConsciousnessPublisher(
 		if getenv("CALLIOPE_CONSCIOUSNESS_EMIT") == "0" {
 			reason = "CALLIOPE_CONSCIOUSNESS_EMIT=0"
 		}
-		slog.Warn(
+		log.Warn(
 			"calliope-consciousness: NOT publishing note events; notes written by this process will not reach the index",
 			"reason",
 			reason,
 		)
 
-		return nil, nil
+		return nil, ErrPublishingOff
 	}
 	producer, err := open(bootstrap, ConsciousnessClientID)
 	if err != nil {
 		return nil, err
 	}
-	slog.Info("calliope-consciousness: publishing note events", "topic", ConsciousnessTopic, "bootstrap", bootstrap)
+	log.Info("calliope-consciousness: publishing note events", "topic", ConsciousnessTopic, "bootstrap", bootstrap)
+	publisher := NewConsciousnessPublisher(producer, nil)
+	publisher.log = log
 
-	return NewConsciousnessPublisher(producer, nil), nil
+	return publisher, nil
 }
 
 const (

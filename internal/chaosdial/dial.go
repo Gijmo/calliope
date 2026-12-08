@@ -10,6 +10,14 @@ type Dial interface {
 	// Error of code conflict (returned, nothing written), distinct from a gate
 	// refusal, which answers Admitted false.
 	Admit(ctx context.Context, ops []Op, scope string, expect []Expect) (AdmitResult, error)
+	// RegisterGraph is the idempotent graph ensure (chaos register_graph).
+	RegisterGraph(ctx context.Context, name string) error
+	NodeDictionary
+	QuadReader
+}
+
+// NodeDictionary is the node dictionary half of a Dial: names, refs and edges.
+type NodeDictionary interface {
 	// FindByName is the node tokens of (kind, label).
 	FindByName(ctx context.Context, kind, label string) ([]string, error)
 	// ResolveNodes maps node tokens to their labels; an unknown token is
@@ -26,8 +34,12 @@ type Dial interface {
 	ResolveRefsEcho(ctx context.Context, refs []string) (RefsEcho, error)
 	// Edges is the node's outbound edges, the heal-on-reuse read.
 	Edges(ctx context.Context, token string) ([]NodeEdge, error)
-	// RegisterGraph is the idempotent graph ensure (chaos register_graph).
-	RegisterGraph(ctx context.Context, name string) error
+	// FindByValue is the indexed literal point lookup.
+	FindByValue(ctx context.Context, scope, predicate, value string) ([]string, error)
+}
+
+// QuadReader is the quad read half of a Dial.
+type QuadReader interface {
 	// QuadsFrom answers rows in wire form: s, p and g 64-hex, o 64-hex (node
 	// token or scalar content-hash by the row's predicate) or blob:<id>. A nil
 	// predicateNames asks every predicate; an empty graph asks every graph.
@@ -47,8 +59,6 @@ type Dial interface {
 	// facts log names. An empty list is a report, never silence; the caller
 	// treats an error as an incomplete census.
 	HeldBlobs(ctx context.Context, graph string) ([]string, error)
-	// FindByValue is the indexed literal point lookup.
-	FindByValue(ctx context.Context, scope, predicate, value string) ([]string, error)
 }
 
 // PlacedReader is the optional half of a Dial that delete_note retracts by:
