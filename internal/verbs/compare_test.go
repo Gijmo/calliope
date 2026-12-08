@@ -67,52 +67,60 @@ func diff(want, got any, where string) []string {
 			return mismatch(want, got, where)
 		}
 	case []any:
-		gotList, ok := got.([]any)
-		if !ok || len(gotList) != len(wanted) {
-			return mismatch(want, got, where)
-		}
-		var out []string
-		for i := range wanted {
-			out = append(out, diff(wanted[i], gotList[i], fmt.Sprintf("%s[%d]", where, i))...)
-		}
-
-		return out
+		return diffList(wanted, got, where)
 	case map[string]any:
-		gotList, ok := got.(map[string]any)
-		if !ok {
-			return mismatch(want, got, where)
-		}
-		keys := map[string]bool{}
-		for k := range wanted {
-			keys[k] = true
-		}
-		for k := range gotList {
-			keys[k] = true
-		}
-		names := make([]string, 0, len(keys))
-		for k := range keys {
-			names = append(names, k)
-		}
-		slices.Sort(names)
-		var out []string
-		for _, key := range names {
-			wantValue, inWant := wanted[key]
-			gotValue, inGot := gotList[key]
-			switch {
-			case !inWant:
-				out = append(out, fmt.Sprintf("%s.%s: unexpected %s", where, key, render(gotValue)))
-			case !inGot:
-				out = append(out, fmt.Sprintf("%s.%s: missing, want %s", where, key, render(wantValue)))
-			default:
-				out = append(out, diff(wantValue, gotValue, where+"."+key)...)
-			}
-		}
-
-		return out
+		return diffObject(wanted, got, where)
 	}
 	if reflect.DeepEqual(want, got) {
 		return nil
 	}
 
 	return mismatch(want, got, where)
+}
+
+func diffList(wanted []any, got any, where string) []string {
+	gotList, ok := got.([]any)
+	if !ok || len(gotList) != len(wanted) {
+		return mismatch(wanted, got, where)
+	}
+	var out []string
+	for i := range wanted {
+		out = append(out, diff(wanted[i], gotList[i], fmt.Sprintf("%s[%d]", where, i))...)
+	}
+
+	return out
+}
+
+func diffObject(wanted map[string]any, got any, where string) []string {
+	gotMap, ok := got.(map[string]any)
+	if !ok {
+		return mismatch(wanted, got, where)
+	}
+	keys := map[string]bool{}
+	for k := range wanted {
+		keys[k] = true
+	}
+	for k := range gotMap {
+		keys[k] = true
+	}
+	names := make([]string, 0, len(keys))
+	for k := range keys {
+		names = append(names, k)
+	}
+	slices.Sort(names)
+	var out []string
+	for _, key := range names {
+		wantValue, inWant := wanted[key]
+		gotValue, inGot := gotMap[key]
+		switch {
+		case !inWant:
+			out = append(out, fmt.Sprintf("%s.%s: unexpected %s", where, key, render(gotValue)))
+		case !inGot:
+			out = append(out, fmt.Sprintf("%s.%s: missing, want %s", where, key, render(wantValue)))
+		default:
+			out = append(out, diff(wantValue, gotValue, where+"."+key)...)
+		}
+	}
+
+	return out
 }

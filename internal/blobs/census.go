@@ -75,12 +75,9 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 		return report, nil
 	}
 
-	stored := []string{}
-	if hasSnapshot {
-		stored, err = deps.GC.ListIDsUpTo(ctx, snapshot)
-		if err != nil {
-			return report, fmt.Errorf("blobs.GcStore.ListIDsUpTo: %w", err)
-		}
+	stored, err := storedIDs(ctx, deps, snapshot, hasSnapshot)
+	if err != nil {
+		return report, err
 	}
 	report.Dangling = danglingIDs(heldOrder, stored)
 	unheld := unheldIDs(stored, held)
@@ -105,6 +102,18 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 	}
 
 	return report, nil
+}
+
+func storedIDs(ctx context.Context, deps Deps, snapshot string, hasSnapshot bool) ([]string, error) {
+	if !hasSnapshot {
+		return []string{}, nil
+	}
+	stored, err := deps.GC.ListIDsUpTo(ctx, snapshot)
+	if err != nil {
+		return nil, fmt.Errorf("blobs.GcStore.ListIDsUpTo: %w", err)
+	}
+
+	return stored, nil
 }
 
 func collectHeld(ctx context.Context, deps Deps, roster []string, report *Report) (map[string]struct{}, []string) {

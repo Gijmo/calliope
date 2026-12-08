@@ -3,13 +3,11 @@ package verbs
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -98,6 +96,11 @@ func loadRestCases(t *testing.T) []tapeCase {
 	return out
 }
 
+// tapeFaultError is a failure whose text the tape recorded.
+type tapeFaultError string
+
+func (f tapeFaultError) Error() string { return string(f) }
+
 // sink is a producer that keeps what it is sent.
 type sink struct{ bus.MemoryProducer }
 
@@ -109,7 +112,7 @@ type rig struct {
 	session *mcp.ClientSession
 }
 
-var parsedInputs = sync.OnceValue(func() map[string]*schema {
+func parseInputs() map[string]*schema {
 	out := map[string]*schema{}
 	for name := range defs() {
 		s, err := parseSchema(mustRead(inputSchemas, "inputschema/"+name+".schema.json"))
@@ -120,7 +123,7 @@ var parsedInputs = sync.OnceValue(func() map[string]*schema {
 	}
 
 	return out
-})
+}
 
 func newRig(t *testing.T, client tapeCase) *rig {
 	t.Helper()
@@ -142,7 +145,7 @@ func newRig(t *testing.T, client tapeCase) *rig {
 	asserts.NoErr(t, err)
 	telemetry := &sink{}
 	if client.Setup.Faults.Telemetry != nil {
-		telemetry.Err = errors.New(*client.Setup.Faults.Telemetry)
+		telemetry.Err = tapeFaultError(*client.Setup.Faults.Telemetry)
 	}
 	reader := &rig{b: buf, fixture: fixture, prose: prose, focus: &bus.FocusRegister{}}
 	deps := Deps{
@@ -172,31 +175,19 @@ func newRig(t *testing.T, client tapeCase) *rig {
 
 // toolCall is the verb and arguments a recorded request makes, or false when
 // the request is the door's own business (a refusal, a poll, a replay).
-func toolCall(step tapeStep) (string, map[string]any, bool) {
+func toolCall(inputs map[string]*schema, step tapeStep) (string, map[string]any, bool) {
 	req := step.Request
-	if req == nil || step.Response == nil || step.Response.ContentType != "application/vnd.stellar.result+json" ||
-		req.RawBody != nil {
+	if !replayable(step) {
 		return "", nil, false
-	}
-	for k := range req.Headers {
-		if strings.EqualFold(k, "idempotency-key") {
-			return "", nil, false
-		}
 	}
 	segs := strings.Split(strings.TrimPrefix(req.Path, "/v1/"), "/")
 	verb := segs[0]
-	schema, known := parsedInputs()[verb]
+	schema, known := inputs[verb]
 	if !known {
 		return "", nil, false
 	}
-	args := map[string]any{}
-	switch {
-	case len(segs) == 1:
-	case len(segs) == 2 && segs[1] == "live":
-		args["dry_run"] = false
-	case len(segs) == 3 && segs[1] == "repo":
-		args["repo"] = segs[2]
-	default:
+	args, ok := pathArgs(segs)
+	if !ok {
 		return "", nil, false
 	}
 	if len(req.Body) > 0 {
@@ -206,36 +197,76 @@ func toolCall(step tapeStep) (string, map[string]any, bool) {
 		}
 		maps.Copy(args, body)
 	}
-	if len(req.Query) > 0 {
-		var query map[string]string
-		if json.Unmarshal(req.Query, &query) != nil {
-			return "", nil, false
-		}
-		for key, val := range query {
-			p := schema.prop(key)
-			if p == nil || len(p.types) == 0 {
-				return "", nil, false
-			}
-			switch p.types[0] {
-			case "integer":
-				n, err := strconv.ParseInt(val, 10, 64)
-				if err != nil {
-					return "", nil, false
-				}
-				args[key] = n
-			case "boolean":
-				b, err := strconv.ParseBool(val)
-				if err != nil {
-					return "", nil, false
-				}
-				args[key] = b
-			default:
-				args[key] = val
-			}
-		}
+	if len(req.Query) > 0 && !queryArgs(req.Query, schema, args) {
+		return "", nil, false
 	}
 
 	return verb, args, true
+}
+
+func replayable(step tapeStep) bool {
+	req := step.Request
+	if req == nil || step.Response == nil || step.Response.ContentType != "application/vnd.stellar.result+json" ||
+		req.RawBody != nil {
+		return false
+	}
+	for k := range req.Headers {
+		if strings.EqualFold(k, "idempotency-key") {
+			return false
+		}
+	}
+
+	return true
+}
+
+func pathArgs(segs []string) (map[string]any, bool) {
+	args := map[string]any{}
+	switch {
+	case len(segs) == 1:
+	case len(segs) == 2 && segs[1] == "live":
+		args["dry_run"] = false
+	case len(segs) == 3 && segs[1] == "repo":
+		args["repo"] = segs[2]
+	default:
+		return nil, false
+	}
+
+	return args, true
+}
+
+func queryArgs(raw json.RawMessage, schema *schema, args map[string]any) bool {
+	var query map[string]string
+	if json.Unmarshal(raw, &query) != nil {
+		return false
+	}
+	for key, val := range query {
+		p := schema.prop(key)
+		if p == nil || len(p.types) == 0 {
+			return false
+		}
+		typed, ok := typedQueryValue(p.types[0], val)
+		if !ok {
+			return false
+		}
+		args[key] = typed
+	}
+
+	return true
+}
+
+func typedQueryValue(kind, val string) (any, bool) {
+	switch kind {
+	case "integer":
+		n, err := strconv.ParseInt(val, 10, 64)
+
+		return n, err == nil
+	case "boolean":
+		b, err := strconv.ParseBool(val)
+
+		return b, err == nil
+	}
+
+	return val, true
 }
 
 func (r *rig) call(t *testing.T, verb string, args map[string]any) map[string]any {
@@ -304,12 +335,13 @@ func (r *rig) fault(f map[string]json.RawMessage) {
 
 func TestToolsAnswerTheTape(t *testing.T) {
 	t.Parallel()
+	inputs := parseInputs()
 	for _, c := range loadRestCases(t) {
 		t.Run(c.ID, func(t *testing.T) {
 			t.Parallel()
 			rig := newRig(t, c)
 			for idx, step := range c.Steps {
-				verb, args, ok := toolCall(step)
+				verb, args, ok := toolCall(inputs, step)
 				if !ok {
 					rig.apply(t, step)
 
@@ -329,18 +361,19 @@ func TestToolsAnswerTheTape(t *testing.T) {
 // panic, and every path a fault can take is walked.
 func TestEveryFacetCallMayFail(t *testing.T) {
 	t.Parallel()
+	inputs := parseInputs()
 	for _, tapeCase := range loadRestCases(t) {
 		t.Run(tapeCase.ID, func(t *testing.T) {
 			t.Parallel()
 			for key, step := range tapeCase.Steps {
-				verb, args, ok := toolCall(step)
+				verb, args, ok := toolCall(inputs, step)
 				if !ok {
 					continue
 				}
 				for count := 1; count <= maxSweep; count++ {
 					rig := newRig(t, tapeCase)
 					for _, prior := range tapeCase.Steps[:key] {
-						if pv, pa, ok := toolCall(prior); ok {
+						if pv, pa, ok := toolCall(inputs, prior); ok {
 							rig.call(t, pv, pa)
 						} else {
 							rig.apply(t, prior)

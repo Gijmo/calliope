@@ -30,6 +30,10 @@ func TestAsDateTime(t *testing.T) {
 	if IsDateTime("2026-08-01 09:15:00+00") {
 		t.Error("IsDateTime accepted a text that needed normalising")
 	}
+}
+
+func TestAsDateTimeRefusesTextThatNamesNoInstant(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{
 		"", "never", "-", "1760000000", test20261017, "2026-10-17T12:00:00",
 		"2026-02-30T12:00:00Z", "2026-13-01T12:00:00Z", "2026-10-17T24:00:00Z", "2026-10-17T12:00:00+25:00",
@@ -38,6 +42,10 @@ func TestAsDateTime(t *testing.T) {
 			t.Errorf("AsDateTime(%q) = %q, want refusal", bad, got)
 		}
 	}
+}
+
+func TestAsDateTimeTakesALeapSecondAndNotAFollowingOne(t *testing.T) {
+	t.Parallel()
 	if got, valid := AsDateTime("2016-12-31T23:59:60Z"); !valid || got != "2016-12-31T23:59:60Z" {
 		t.Errorf("a leap second is a time: %q, %v", got, valid)
 	}
@@ -160,27 +168,32 @@ func TestTimeDtype(t *testing.T) {
 		}
 	}
 	for _, pool := range preds {
-		for _, v := range []string{test20261017t18113, test20261017t2211, "2026-10-17T22:11:45.188+00:00"} {
-			if got := TimeDtype(pool, v); got != DtypeInstant {
-				t.Errorf("TimeDtype(%s, %q) = %q, want instant", pool, v, got)
-			}
-		}
-		for _, v := range []string{test20261017t18112, "2026-10-17 18:11:45.25"} {
-			if got := TimeDtype(pool, v); got != DtypeWallclock {
-				t.Errorf("TimeDtype(%s, %q) = %q, want wallclock", pool, v, got)
-			}
-		}
-		for _, v := range []string{test20261017, "yesterday", "", "1792260705", "2026-13-45T00:00:00Z"} {
-			if got := TimeDtype(pool, v); got != "" {
-				t.Errorf("TimeDtype(%s, %q) = %q, want untyped", pool, v, got)
-			}
-		}
+		checkTimeDtypeFor(t, pool)
 	}
 	for _, p := range []string{"status", "title", "source_path", "raw_hash", "hasTag", "date"} {
 		for _, v := range []string{test20261017t18113, test20261017t18112} {
 			if got := TimeDtype(p, v); got != "" {
 				t.Errorf("TimeDtype(%s, %q) = %q, want untyped", p, v, got)
 			}
+		}
+	}
+}
+
+func checkTimeDtypeFor(t *testing.T, pool string) {
+	t.Helper()
+	for _, v := range []string{test20261017t18113, test20261017t2211, "2026-10-17T22:11:45.188+00:00"} {
+		if got := TimeDtype(pool, v); got != DtypeInstant {
+			t.Errorf("TimeDtype(%s, %q) = %q, want instant", pool, v, got)
+		}
+	}
+	for _, v := range []string{test20261017t18112, "2026-10-17 18:11:45.25"} {
+		if got := TimeDtype(pool, v); got != DtypeWallclock {
+			t.Errorf("TimeDtype(%s, %q) = %q, want wallclock", pool, v, got)
+		}
+	}
+	for _, v := range []string{test20261017, "yesterday", "", "1792260705", "2026-13-45T00:00:00Z"} {
+		if got := TimeDtype(pool, v); got != "" {
+			t.Errorf("TimeDtype(%s, %q) = %q, want untyped", pool, v, got)
 		}
 	}
 }
@@ -205,6 +218,10 @@ func TestSameAndCompare(t *testing.T) {
 	if !SameValue("mtime", a, b) || SameValue("note", a, b) || !SameValue("note", a, a) {
 		t.Error("SameValue compares instants only under a time predicate")
 	}
+}
+
+func TestCompareTimes(t *testing.T) {
+	t.Parallel()
 	early, late := "2026-10-17T23:00:00+05:00", "2026-10-17T15:00:00-04:00"
 	if CompareTimes(early, late) != -1 || CompareTimes(late, early) != 1 {
 		t.Error("CompareTimes orders by instant, not by string")
@@ -216,6 +233,10 @@ func TestSameAndCompare(t *testing.T) {
 	if CompareTimes("2026-11-01T01:30:00-04:00", "2026-11-01T01:15:00-05:00") != -1 {
 		t.Error("CompareTimes across the fall-back hour")
 	}
+}
+
+func TestCompareTimesSortsUnparseableTextFirstAndTotally(t *testing.T) {
+	t.Parallel()
 	if CompareTimes("", "2026-10-17T18:00:00Z") != -1 || CompareTimes("2026-10-17T18:00:00Z", "") != 1 ||
 		CompareTimes(test20261017, "2026-10-18") != -1 || CompareTimes("x", "x") != 0 {
 		t.Error("unparseable text sorts before any instant, totally")
@@ -256,16 +277,16 @@ func TestRenderEastern(t *testing.T) {
 	}
 }
 
-func TestTextShapes(t *testing.T) {
-	t.Parallel()
-	type shape struct {
-		text      string
-		micros    string
-		wallclock string
-		instant   string
-		dtype     string
-	}
-	shapes := []shape{
+type textShape struct {
+	text      string
+	micros    string
+	wallclock string
+	instant   string
+	dtype     string
+}
+
+func textShapes() []textShape {
+	return []textShape{
 		{"0001-12-31T23:59:59.9999999+0059", "-62104064340000001", "", "-62104064340000001", testInstant},
 		{"1234567890123456", "", "", "1234567890123456", ""},
 		{"2026-10-17t18:11:45", "", test20261017t18112, "", "wallclock"},
@@ -308,20 +329,25 @@ func TestTextShapes(t *testing.T) {
 		{"2026-10-17T18:11:45+x4:00", "", "", "", ""},
 		{"2026-10-17T18:11:45+04:x0", "", "", "", ""},
 	}
-	for _, shape := range shapes {
+}
+
+func TestTextShapes(t *testing.T) {
+	t.Parallel()
+	shapes := textShapes()
+	for _, entry := range shapes {
 		micros := ""
-		if us, ok := ParseMicros(shape.text); ok {
+		if us, ok := ParseMicros(entry.text); ok {
 			micros = strconv.FormatInt(us, 10)
 		}
-		wall, _ := CanonicalWallclock(shape.text)
-		inst, _ := CanonicalInstant(shape.text)
-		if micros != shape.micros || wall != shape.wallclock || inst != shape.instant ||
-			TimeDtype("mtime", shape.text) != shape.dtype {
+		wall, _ := CanonicalWallclock(entry.text)
+		inst, _ := CanonicalInstant(entry.text)
+		if micros != entry.micros || wall != entry.wallclock || inst != entry.instant ||
+			TimeDtype("mtime", entry.text) != entry.dtype {
 			t.Errorf("%q: micros=%q wall=%q instant=%q dtype=%q; want %q %q %q %q",
-				shape.text, micros, wall, inst, TimeDtype(
+				entry.text, micros, wall, inst, TimeDtype(
 					"mtime",
-					shape.text,
-				), shape.micros, shape.wallclock, shape.instant, shape.dtype)
+					entry.text,
+				), entry.micros, entry.wallclock, entry.instant, entry.dtype)
 		}
 	}
 }
@@ -341,6 +367,10 @@ func TestCalendar(t *testing.T) {
 			t.Errorf("%s is not an instant", d)
 		}
 	}
+}
+
+func TestMonthLengths(t *testing.T) {
+	t.Parallel()
 	holds := map[string]bool{
 		"2026-01-31": true, "2026-03-31": true, "2026-04-30": true, "2026-04-31": false, "2026-05-31": true,
 		"2026-06-30": true, "2026-06-31": false, "2026-07-31": true, "2026-08-31": true, "2026-09-30": true,
@@ -352,6 +382,10 @@ func TestCalendar(t *testing.T) {
 			t.Errorf("%s holds = %v, want %v", d, ok, want)
 		}
 	}
+}
+
+func TestCalendarNamesNoNonsenseDate(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{
 		"2026-00-10T00:00:00",
 		"2026-10-00T00:00:00",
