@@ -14,12 +14,12 @@ Package instant reads and compares the time spellings calliope meets on the chao
 - [func AsDateTime\(text string\) \(string, bool\)](<#AsDateTime>)
 - [func CanonicalInstant\(text string\) \(string, bool\)](<#CanonicalInstant>)
 - [func CanonicalWallclock\(text string\) \(string, bool\)](<#CanonicalWallclock>)
-- [func CompareTimes\(a, b string\) int](<#CompareTimes>)
+- [func CompareTimes\(arg, buf string\) int](<#CompareTimes>)
 - [func IsDateTime\(text string\) bool](<#IsDateTime>)
 - [func IsTimePredicate\(predicate string\) bool](<#IsTimePredicate>)
 - [func ParseMicros\(text string\) \(int64, bool\)](<#ParseMicros>)
 - [func RenderEastern\(micros int64\) \(string, error\)](<#RenderEastern>)
-- [func SameTime\(a, b string\) bool](<#SameTime>)
+- [func SameTime\(arg, buf string\) bool](<#SameTime>)
 - [func SameValue\(predicate, a, b string\) bool](<#SameValue>)
 - [func TimeDtype\(predicate, value string\) string](<#TimeDtype>)
 - [func TimePredicates\(\) \[\]string](<#TimePredicates>)
@@ -67,7 +67,7 @@ CanonicalWallclock is the canonical wall clock YYYY\-MM\-DDTHH:MM:SS\[.ffffff\] 
 ## func CompareTimes
 
 ```go
-func CompareTimes(a, b string) int
+func CompareTimes(arg, buf string) int
 ```
 
 CompareTimes orders two time texts by their instant, ascending. Unparseable or naive text sorts before any instant; ties fall back to the text so the order is total and stable.
@@ -112,7 +112,7 @@ RenderEastern is how chaos answers a stored instant: America/New\_York RFC 3339 
 ## func SameTime
 
 ```go
-func SameTime(a, b string) bool
+func SameTime(arg, buf string) bool
 ```
 
 SameTime reports whether a held value and a wanted value say the same thing: instants compare as instants when both parse offset\-bearing, everything else as text.

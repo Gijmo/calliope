@@ -11,7 +11,7 @@ Package blobs is calliope's prose store: content\-deduplicated immutable text ad
 ## Index
 
 - [Constants](<#constants>)
-- [func CompareIDs\(a, b string\) int](<#CompareIDs>)
+- [func CompareIDs\(arg, buf string\) int](<#CompareIDs>)
 - [type Deps](<#Deps>)
 - [type FixtureGc](<#FixtureGc>)
   - [func NewFixtureGc\(store \*FixtureStore\) \*FixtureGc](<#NewFixtureGc>)
@@ -80,7 +80,7 @@ CREATE OR REPLACE FUNCTION blob_content_hash(t text) RETURNS bytea
   RETURN sha256(convert_to(t, 'UTF8'));
 CREATE TABLE IF NOT EXISTS blobs (
   id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  text text   NOT NULL
+  text NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS blobs_content_key
   ON blobs (blob_content_hash(text));
@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS blob_gc_marks (
 ## func CompareIDs
 
 ```go
-func CompareIDs(a, b string) int
+func CompareIDs(arg, buf string) int
 ```
 
 CompareIDs orders two decimal blob ids numerically.
