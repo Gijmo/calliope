@@ -334,8 +334,8 @@ type BodyPointer struct {
     OffsetTo   int `json:"offsetTo"`
     // Text is the excerpt as resolved at capture: the drift witness.
     Text string `json:"text"`
-    // Ts is the ISO-8601 UTC capture moment, as the editor spelled it.
-    Ts  string `json:"ts"`
+    // TS is the ISO-8601 UTC capture moment, as the editor spelled it.
+    TS  string `json:"ts"`
 }
 ```
 

@@ -30,6 +30,12 @@ The exported identifiers of every package of `git.notusmi.com/rob/calliope`, ren
 
 No exported identifiers.
 
+## internal/asserts
+
+[Reference](internal/asserts.md) — Package asserts holds the test-side checked type assertion.
+
+- `func As[T any](t testing.TB, v any) T`
+
 ## internal/blobs
 
 [Reference](internal/blobs.md) — Package blobs is calliope's prose store: content-deduplicated immutable text addressed by a bigint id, on Postgres for the fleet and in memory for the fixture backend, and the census that reaps the blobs no graph names.
