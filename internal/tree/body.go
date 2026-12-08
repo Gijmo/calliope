@@ -56,22 +56,8 @@ func SectionsOf(blocks []Block) []Section {
 // keeps a block address stable across a save. A dangling surplus slot has no
 // blob to name in a remove op and is left for the census.
 func BodyDiffOps(blocks []Block, sections []SectionInput) []Op {
-	ops := []Op{}
 	shared := min(len(blocks), len(sections))
-	for i := range shared {
-		cur, want := blocks[i], sections[i]
-		curText := ""
-		if cur.Text != nil {
-			curText = *cur.Text
-		}
-		if curText != want.Text {
-			oldBlob := ""
-			if cur.BlobID != nil {
-				oldBlob = *cur.BlobID
-			}
-			ops = append(ops, Op{Kind: KindUpdate, Slot: cur.Slot, OldBlobID: oldBlob, Text: want.Text})
-		}
-	}
+	ops := bodyUpdateOps(blocks[:shared], sections[:shared])
 	extras := sections[shared:]
 	var tail *string
 	if shared > 0 {
@@ -82,13 +68,13 @@ func BodyDiffOps(blocks []Block, sections []SectionInput) []Op {
 		addKeys = minted
 	} else {
 		keys := ordkey.Sequence(shared + len(extras))
-		for idx := range shared {
-			if blocks[idx].Position == keys[idx] {
+		for idx, held := range blocks[:shared] {
+			if held.Position == keys[idx] {
 				continue
 			}
 			ops = append(
 				ops,
-				Op{Kind: KindReorder, Slot: blocks[idx].Slot, OldPosition: blocks[idx].Position, Position: keys[idx], Guard: true},
+				Op{Kind: KindReorder, Slot: held.Slot, OldPosition: held.Position, Position: keys[idx], Guard: true},
 			)
 		}
 		addKeys = keys[shared:]
@@ -101,6 +87,26 @@ func BodyDiffOps(blocks []Block, sections []SectionInput) []Op {
 			continue
 		}
 		ops = append(ops, Op{Kind: KindRemove, Slot: gone.Slot, Position: gone.Position, BlobID: *gone.BlobID})
+	}
+
+	return ops
+}
+
+func bodyUpdateOps(blocks []Block, sections []SectionInput) []Op {
+	ops := []Op{}
+	for pos, cur := range blocks {
+		curText := ""
+		if cur.Text != nil {
+			curText = *cur.Text
+		}
+		if curText == sections[pos].Text {
+			continue
+		}
+		oldBlob := ""
+		if cur.BlobID != nil {
+			oldBlob = *cur.BlobID
+		}
+		ops = append(ops, Op{Kind: KindUpdate, Slot: cur.Slot, OldBlobID: oldBlob, Text: sections[pos].Text})
 	}
 
 	return ops

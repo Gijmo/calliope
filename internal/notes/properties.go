@@ -185,12 +185,6 @@ func (m *keyed[V]) put(k string, v V) {
 	m.vals[k] = v
 }
 
-func (m *keyed[V]) get(k string) (V, bool) {
-	v, ok := m.vals[k]
-
-	return v, ok
-}
-
 func edgeOps(
 	nodeID string,
 	current []chaosdial.NodeEdge,
@@ -210,43 +204,70 @@ func edgeOps(
 			want.put(edgeKey(desire.predicate, v.Node != nil, valueOf(v)), v)
 		}
 		if retract {
-			for _, key := range want.keys {
-				held, ok := have.get(key)
-				if !ok {
-					continue
-				}
-				for _, target := range heldTargets(desire.predicate, held) {
-					ops = append(ops, chaosdial.OpRemove(nodeID, desire.predicate, target, ""))
-				}
-				removed = append(removed, spell(desire.predicate, valueOf(want.vals[key])))
-			}
+			o, r := retractEdgeOps(nodeID, desire.predicate, have, want)
+			ops = append(ops, o...)
+			removed = append(removed, r...)
 
 			continue
 		}
-		for _, k := range have.keys {
-			if _, wanted := want.get(k); wanted {
-				continue
-			}
-			e := have.vals[k]
-			for _, target := range heldTargets(desire.predicate, e) {
-				ops = append(ops, chaosdial.OpRemove(nodeID, desire.predicate, target, ""))
-			}
-			removed = append(removed, spell(desire.predicate, e.Value))
+		o, a, r := replaceEdgeOps(nodeID, desire.predicate, have, want)
+		ops = append(ops, o...)
+		added = append(added, a...)
+		removed = append(removed, r...)
+	}
+
+	return ops, added, removed
+}
+
+func retractEdgeOps(
+	nodeID, predicate string,
+	have *keyed[chaosdial.NodeEdge],
+	want *keyed[PropertyValue],
+) ([]chaosdial.Op, []string) {
+	ops, removed := []chaosdial.Op{}, []string{}
+	for _, key := range want.keys {
+		held, ok := have.vals[key]
+		if !ok {
+			continue
 		}
-		for _, k := range want.keys {
-			if _, held := have.get(k); held {
-				continue
-			}
-			propertyValue := want.vals[k]
-			var target chaosdial.Target
-			if propertyValue.Node != nil {
-				target = chaosdial.Node(*propertyValue.Node)
-			} else {
-				target = chaosdial.LiteralTarget(desire.predicate, *propertyValue.Literal)
-			}
-			ops = append(ops, chaosdial.OpAdd(nodeID, desire.predicate, target))
-			added = append(added, spell(desire.predicate, valueOf(propertyValue)))
+		for _, target := range heldTargets(predicate, held) {
+			ops = append(ops, chaosdial.OpRemove(nodeID, predicate, target, ""))
 		}
+		removed = append(removed, spell(predicate, valueOf(want.vals[key])))
+	}
+
+	return ops, removed
+}
+
+func replaceEdgeOps(
+	nodeID, predicate string,
+	have *keyed[chaosdial.NodeEdge],
+	want *keyed[PropertyValue],
+) ([]chaosdial.Op, []string, []string) {
+	ops, added, removed := []chaosdial.Op{}, []string{}, []string{}
+	for _, k := range have.keys {
+		if _, wanted := want.vals[k]; wanted {
+			continue
+		}
+		e := have.vals[k]
+		for _, target := range heldTargets(predicate, e) {
+			ops = append(ops, chaosdial.OpRemove(nodeID, predicate, target, ""))
+		}
+		removed = append(removed, spell(predicate, e.Value))
+	}
+	for _, k := range want.keys {
+		if _, held := have.vals[k]; held {
+			continue
+		}
+		propertyValue := want.vals[k]
+		var target chaosdial.Target
+		if propertyValue.Node != nil {
+			target = chaosdial.Node(*propertyValue.Node)
+		} else {
+			target = chaosdial.LiteralTarget(predicate, *propertyValue.Literal)
+		}
+		ops = append(ops, chaosdial.OpAdd(nodeID, predicate, target))
+		added = append(added, spell(predicate, valueOf(propertyValue)))
 	}
 
 	return ops, added, removed
@@ -325,46 +346,17 @@ func SetProperties(
 	if err != nil {
 		return SetPropertiesResult{}, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
-	refs, err := dial.ResolveNodeRefs(ctx, []string{nodeID})
+	err = requireNoteNode(ctx, dial, nodeID)
 	if err != nil {
-		return SetPropertiesResult{}, fmt.Errorf("chaosdial.Dial.ResolveNodeRefs: %w", err)
-	}
-	row, found := refs[nodeID]
-	for _, r := range refs {
-		if r.Ref == nodeID {
-			row, found = r, true
-
-			break
-		}
-	}
-	if !found || row.Kind != NoteKind {
-		return SetPropertiesResult{}, &SetPropertiesError{Code: notANote, Detail: fmt.Sprintf(
-			"%s is not a node of kind %s",
-			nodeID,
-			NoteKind,
-		)}
+		return SetPropertiesResult{}, err
 	}
 	isNoteType := slices.ContainsFunc(current, func(e chaosdial.NodeEdge) bool {
 		return e.Predicate == hastype && e.Value == NoteKind
 	})
-
-	targets := []string{}
-	for _, p := range input.Properties {
-		for _, v := range p.Values {
-			if v.Node != nil && !slices.Contains(targets, *v.Node) {
-				targets = append(targets, *v.Node)
-			}
-		}
-	}
-	if len(targets) > 0 && !input.Retract {
-		known, resolveErr := dial.ResolveNodes(ctx, targets)
-		if resolveErr != nil {
-			return SetPropertiesResult{}, fmt.Errorf("chaosdial.Dial.ResolveNodes: %w", resolveErr)
-		}
-		for _, t := range targets {
-			if _, ok := known[t]; !ok {
-				return SetPropertiesResult{}, &SetPropertiesError{Code: badArgs, Detail: t + " is not on the node dictionary"}
-			}
+	if !input.Retract {
+		err = requireKnownTargets(ctx, dial, input)
+		if err != nil {
+			return SetPropertiesResult{}, err
 		}
 	}
 
@@ -399,17 +391,9 @@ func SetProperties(
 	}
 	tagsAdded, tagsRemoved := []string{}, []string{}
 	if isNoteType && tags != nil && len(normalized) > 0 {
-		if input.Retract {
-			tagsRemoved, err = retractTags(ctx, dial, scope, tags, nodeID, normalized)
-			if err != nil {
-				return SetPropertiesResult{}, err
-			}
-		} else {
-			r, err := ReconcileNoteTags(ctx, dial, scope, tags, nodeID, TagNext{Explicit: normalized})
-			if err != nil {
-				return SetPropertiesResult{}, err
-			}
-			tagsAdded = r.Added
+		tagsAdded, tagsRemoved, err = settleTags(ctx, dial, scope, tags, nodeID, normalized, input.Retract)
+		if err != nil {
+			return SetPropertiesResult{}, err
 		}
 	}
 	slices.Sort(skipped)
@@ -423,6 +407,77 @@ func SetProperties(
 		TagsSkipped: slices.Compact(skipped),
 		Tx:          txn,
 	}, nil
+}
+
+func requireNoteNode(ctx context.Context, dial chaosdial.Dial, nodeID string) error {
+	refs, err := dial.ResolveNodeRefs(ctx, []string{nodeID})
+	if err != nil {
+		return fmt.Errorf("chaosdial.Dial.ResolveNodeRefs: %w", err)
+	}
+	row, found := refs[nodeID]
+	for _, r := range refs {
+		if r.Ref == nodeID {
+			row, found = r, true
+
+			break
+		}
+	}
+	if !found || row.Kind != NoteKind {
+		return &SetPropertiesError{Code: notANote, Detail: fmt.Sprintf(
+			"%s is not a node of kind %s",
+			nodeID,
+			NoteKind,
+		)}
+	}
+
+	return nil
+}
+
+func requireKnownTargets(ctx context.Context, dial chaosdial.Dial, input SetPropertiesInput) error {
+	targets := []string{}
+	for _, p := range input.Properties {
+		for _, v := range p.Values {
+			if v.Node != nil && !slices.Contains(targets, *v.Node) {
+				targets = append(targets, *v.Node)
+			}
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	known, err := dial.ResolveNodes(ctx, targets)
+	if err != nil {
+		return fmt.Errorf("chaosdial.Dial.ResolveNodes: %w", err)
+	}
+	for _, t := range targets {
+		if _, ok := known[t]; !ok {
+			return &SetPropertiesError{Code: badArgs, Detail: t + " is not on the node dictionary"}
+		}
+	}
+
+	return nil
+}
+
+func settleTags(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope string,
+	tags TagStore,
+	nodeID string,
+	normalized []string,
+	retract bool,
+) ([]string, []string, error) {
+	if retract {
+		removed, err := retractTags(ctx, dial, scope, tags, nodeID, normalized)
+
+		return []string{}, removed, err
+	}
+	r, err := ReconcileNoteTags(ctx, dial, scope, tags, nodeID, TagNext{Explicit: normalized})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return r.Added, []string{}, nil
 }
 
 // FrontmatterOf is the frontmatter literal on a note's edges, or false.

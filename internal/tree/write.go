@@ -41,62 +41,13 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 	scope := facet.scopeOf(routing.Tenant)
 	blobIDs := map[int]string{}
 
-	checked := map[int][]SlotFact{}
-	for index, operation := range ops {
-		if !slices.Contains(opKinds(), operation.Kind) {
-			return WriteResult{}, placementErr(
-				CodeBadArgs,
-				"write_container: ops[%d]: unknown op %s",
-				index,
-				jsString(operation.Kind),
-			)
-		}
-		if operation.Kind == KindAdd && operation.Ref != nil {
-			continue
-		}
-		if (operation.Kind == KindAdd || operation.Kind == KindUpdate) && operation.Facts != nil {
-			facts, factsErr := ValidateSlotFacts(operation.Facts, operation.Text, operation.Kind)
-			if factsErr != nil {
-				return WriteResult{}, factsErr
-			}
-			checked[index] = facts
-		}
+	checked, err := checkWriteOps(ops)
+	if err != nil {
+		return WriteResult{}, err
 	}
-
-	surviving := []survivor{}
-	for index, operation := range ops {
-		if place, ok := routing.Places[index]; ok {
-			blobIDs[index] = place.BlobID
-			surviving = append(surviving, survivor{index: index, op: operation, blobID: place.BlobID})
-
-			continue
-		}
-		switch operation.Kind {
-		case KindAdd:
-			blobID, mintErr := facet.Blobs.Mint(ctx, operation.Text)
-			if mintErr != nil {
-				return WriteResult{}, fmt.Errorf("blobs.ProseStore.Mint: %w", mintErr)
-			}
-			blobIDs[index] = blobID
-			surviving = append(surviving, survivor{index: index, op: operation, blobID: blobID, facts: checked[index]})
-		case KindUpdate:
-			blobID, mintErr := facet.Blobs.Mint(ctx, operation.Text)
-			if mintErr != nil {
-				return WriteResult{}, fmt.Errorf("blobs.ProseStore.Mint: %w", mintErr)
-			}
-			blobIDs[index] = blobID
-			facts := checked[index]
-			if blobID == operation.OldBlobID {
-				if len(facts) > 0 {
-					surviving = append(surviving, survivor{index: index, op: operation, blobID: blobID, factsOnly: true, facts: facts})
-				}
-
-				continue
-			}
-			surviving = append(surviving, survivor{index: index, op: operation, blobID: blobID, facts: facts})
-		default:
-			surviving = append(surviving, survivor{index: index, op: operation})
-		}
+	surviving, err := surviveWriteOps(ctx, facet, ops, routing, checked, blobIDs)
+	if err != nil {
+		return WriteResult{}, err
 	}
 	if len(surviving) == 0 {
 		return noopResult(blobIDs), nil
@@ -135,6 +86,93 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 			Violations: res.Violations,
 		}
 	}
+
+	return writeOutcome(ctx, facet, ops, routing, surviving, addSlots, blobIDs, res)
+}
+
+func checkWriteOps(ops []Op) (map[int][]SlotFact, error) {
+	checked := map[int][]SlotFact{}
+	for index, operation := range ops {
+		if !slices.Contains(opKinds(), operation.Kind) {
+			return nil, placementErr(
+				CodeBadArgs,
+				"write_container: ops[%d]: unknown op %s",
+				index,
+				jsString(operation.Kind),
+			)
+		}
+		if operation.Kind == KindAdd && operation.Ref != nil {
+			continue
+		}
+		if (operation.Kind == KindAdd || operation.Kind == KindUpdate) && operation.Facts != nil {
+			facts, factsErr := ValidateSlotFacts(operation.Facts, operation.Text, operation.Kind)
+			if factsErr != nil {
+				return nil, factsErr
+			}
+			checked[index] = facts
+		}
+	}
+
+	return checked, nil
+}
+
+func surviveWriteOps(
+	ctx context.Context,
+	facet *Facet,
+	ops []Op,
+	routing *Routing,
+	checked map[int][]SlotFact,
+	blobIDs map[int]string,
+) ([]survivor, error) {
+	surviving := []survivor{}
+	for index, operation := range ops {
+		if place, ok := routing.Places[index]; ok {
+			blobIDs[index] = place.BlobID
+			surviving = append(surviving, survivor{index: index, op: operation, blobID: place.BlobID})
+
+			continue
+		}
+		switch operation.Kind {
+		case KindAdd:
+			blobID, mintErr := facet.Blobs.Mint(ctx, operation.Text)
+			if mintErr != nil {
+				return nil, fmt.Errorf("blobs.ProseStore.Mint: %w", mintErr)
+			}
+			blobIDs[index] = blobID
+			surviving = append(surviving, survivor{index: index, op: operation, blobID: blobID, facts: checked[index]})
+		case KindUpdate:
+			blobID, mintErr := facet.Blobs.Mint(ctx, operation.Text)
+			if mintErr != nil {
+				return nil, fmt.Errorf("blobs.ProseStore.Mint: %w", mintErr)
+			}
+			blobIDs[index] = blobID
+			facts := checked[index]
+			if blobID == operation.OldBlobID {
+				if len(facts) > 0 {
+					surviving = append(surviving, survivor{index: index, op: operation, blobID: blobID, factsOnly: true, facts: facts})
+				}
+
+				continue
+			}
+			surviving = append(surviving, survivor{index: index, op: operation, blobID: blobID, facts: facts})
+		default:
+			surviving = append(surviving, survivor{index: index, op: operation})
+		}
+	}
+
+	return surviving, nil
+}
+
+func writeOutcome(
+	ctx context.Context,
+	facet *Facet,
+	ops []Op,
+	routing *Routing,
+	surviving []survivor,
+	addSlots []int,
+	blobIDs map[int]string,
+	res chaosdial.AdmitResult,
+) (WriteResult, error) {
 	minted := map[int]string{}
 	for ord, index := range addSlots {
 		if ord < len(res.Minted) {
@@ -282,23 +320,11 @@ func composeUpdate(
 		}
 		ops = append(ops, RepointOps(target, operation.OldBlobID, text.blobID, heldIn)...)
 	}
-	sent := slices.ContainsFunc(text.facts, func(f SlotFact) bool { return f.Predicate == contenthash })
-	carried := slices.Clone(text.facts)
-	heldHash := false
-	if sent || !text.factsOnly {
-		edges, err := placedOrPlain(ctx, dial, target)
-		if err != nil {
-			return nil, nil, err
-		}
-		old := RetractContentHashOps(target, edges)
-		heldHash = len(old) > 0
-		if sent || heldHash {
-			ops = append(ops, old...)
-		}
+	factOps, carried, err := carryContentHash(ctx, dial, target, text)
+	if err != nil {
+		return nil, nil, err
 	}
-	if !sent && heldHash {
-		carried = append(carried, LiteralFact(contenthash, TextHash(operation.Text)))
-	}
+	ops = append(ops, factOps...)
 	if slices.ContainsFunc(carried, func(f SlotFact) bool { return f.Predicate == spanfrom || f.Predicate == spanto }) {
 		edges, err := dial.Edges(ctx, target)
 		if err != nil {
@@ -315,6 +341,34 @@ func composeUpdate(
 	}
 
 	return append(ops, SlotFactOps(target, carried)...), expects, nil
+}
+
+func carryContentHash(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	target string,
+	text survivor,
+) ([]chaosdial.Op, []SlotFact, error) {
+	ops := []chaosdial.Op{}
+	sent := slices.ContainsFunc(text.facts, func(f SlotFact) bool { return f.Predicate == contenthash })
+	carried := slices.Clone(text.facts)
+	heldHash := false
+	if sent || !text.factsOnly {
+		edges, err := placedOrPlain(ctx, dial, target)
+		if err != nil {
+			return nil, nil, err
+		}
+		old := RetractContentHashOps(target, edges)
+		heldHash = len(old) > 0
+		if sent || heldHash {
+			ops = append(ops, old...)
+		}
+	}
+	if !sent && heldHash {
+		carried = append(carried, LiteralFact(contenthash, TextHash(text.op.Text)))
+	}
+
+	return ops, carried, nil
 }
 
 var expectIndexRe = regexp.MustCompile(`expect\[(\d+)\]`)

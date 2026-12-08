@@ -336,9 +336,9 @@ func TestAMemoryTypedNodeIsNotANote(t *testing.T) {
 		ident := memory(d, "memory:m:t")
 		bodies := newMemBodies()
 		_ = bodies.SaveBody(bg(), ident, []tree.SectionInput{{Text: "has #inline tags"}})
-		got, err := MaybeReconcileInlineTags(bg(), bodies, d, scope, store, ident)
-		if err != nil || got != nil {
-			t.Fatalf("got %+v, err %v", got, err)
+		got, ran, err := MaybeReconcileInlineTags(bg(), bodies, d, scope, store, ident)
+		if err != nil || ran {
+			t.Fatalf("got %+v, ran %v, err %v", got, ran, err)
 		}
 		rows, _ := store.ByNode(bg(), ident)
 		same(t, rows, []TagRow{})
@@ -443,16 +443,16 @@ func TestTheTagPath(t *testing.T) {
 		bodies := newMemBodies()
 		ident := mintNote(t, fixture, "N", store)
 		_ = bodies.SaveBody(bg(), ident, []tree.SectionInput{{Text: "hello #tagme"}})
-		got, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, store, ident)
+		got, _, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, store, ident)
 		asserts.NoErr(t, err)
 		same(t, got.Added, []string{"#tagme"})
 		same(t, valuesOf(t, fixture, ident, HasTag), []string{"#tagme"})
 		work := hex64("a")
 		_ = bodies.SaveBody(bg(), work, []tree.SectionInput{{Text: "work prose #never"}})
-		got, err = MaybeReconcileInlineTags(bg(), bodies, fixture, scope, store, work)
+		got, ran, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, store, work)
 		edges, _ := fixture.Edges(bg(), work)
-		if got != nil || err != nil || len(edges) != 0 {
-			t.Fatalf("got %+v, err %v, edges %v", got, err, edges)
+		if ran || err != nil || len(edges) != 0 {
+			t.Fatalf("got %+v, ran %v, err %v, edges %v", got, ran, err, edges)
 		}
 	})
 	t.Run("list_by_tag and list_tags serve the read half", func(t *testing.T) {
@@ -522,7 +522,7 @@ func TestAnArchivedNoteGetsNoInlineTags(t *testing.T) {
 	_ = bodies.SaveBody(bg(), archived, []tree.SectionInput{{Text: "#include <stdio.h>\n#ifdef X\n#endif"}})
 	_ = bodies.SaveBody(bg(), live, []tree.SectionInput{{Text: "prose #brain-soup"}})
 	for _, id := range []string{archived, live} {
-		_, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, store, id)
+		_, _, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, store, id)
 		asserts.NoErr(t, err)
 	}
 	rows, _ := store.ByNode(bg(), archived)
@@ -565,19 +565,19 @@ func TestMaybeReconcileInlineTagsFailures(t *testing.T) {
 		return f
 	}
 	sweepFaults(t, build, func(d *faultDial) error {
-		_, err := MaybeReconcileInlineTags(bg(), bodies, d, scope, NewFixtureTagStore(), ident)
+		_, _, err := MaybeReconcileInlineTags(bg(), bodies, d, scope, NewFixtureTagStore(), ident)
 
 		return err
 	})
 	fixture := build()
 	bodies.failRead = true
-	_, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, NewFixtureTagStore(), ident)
+	_, _, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, NewFixtureTagStore(), ident)
 	if !errors.Is(err, errFault) {
 		t.Fatalf("a body read failure is returned: %v", err)
 	}
 	fixture = build()
 	sweepTagFaults(t, func() TagStore { return NewFixtureTagStore() }, func(ts TagStore) error {
-		_, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, ts, ident)
+		_, _, err := MaybeReconcileInlineTags(bg(), bodies, fixture, scope, ts, ident)
 
 		return err
 	})

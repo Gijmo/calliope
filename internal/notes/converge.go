@@ -207,6 +207,22 @@ func differing(legacy, core []FactOp) []FactOp {
 	return append(legacyOnly, coreOnly...)
 }
 
+func coreFactOps(receipt *converge.Receipt) []FactOp {
+	core := []FactOp{}
+	for _, opn := range receipt.Ops {
+		kind := fmt.Sprint(opn.Kind)
+		if kind == "relabel" {
+			continue
+		}
+		if kind != "add" {
+			kind = "retract"
+		}
+		core = append(core, FactOp{Kind: kind, P: opn.P, O: opn.O, Node: opn.Node})
+	}
+
+	return core
+}
+
 // Disagreement names how legacy and core differ.
 type Disagreement struct {
 	Case string
@@ -222,17 +238,7 @@ func Classify(observation Observation, receipt *converge.Receipt, refusal *conve
 	if verdict := fmt.Sprint(receipt.Verdict); verdict != "holds" {
 		return &Disagreement{Case: converge.CaseOutcome, Why: fmt.Sprintf("core's verdict is %s, legacy wrote", verdict)}
 	}
-	core := []FactOp{}
-	for _, opn := range receipt.Ops {
-		kind := fmt.Sprint(opn.Kind)
-		if kind == "relabel" {
-			continue
-		}
-		if kind != "add" {
-			kind = "retract"
-		}
-		core = append(core, FactOp{Kind: kind, P: opn.P, O: opn.O, Node: opn.Node})
-	}
+	core := coreFactOps(receipt)
 	differ := differing(observation.LegacyOps, core)
 	coreOutcome := fmt.Sprint(receipt.Outcome)
 	sameOutcome := observation.LegacyOutcome == coreOutcome

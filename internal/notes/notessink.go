@@ -133,6 +133,17 @@ func readHeld(ctx context.Context, dial chaosdial.Dial, nodeID string) ([]heldAt
 	return out, nil
 }
 
+func supersededTargets(held heldAttr, predicate string, keptTwin bool) []chaosdial.Target {
+	switch {
+	case held.isNode:
+		return []chaosdial.Target{chaosdial.Node(held.value)}
+	case keptTwin:
+		return []chaosdial.Target{chaosdial.Literal(held.value)}
+	}
+
+	return chaosdial.RetractTargets(predicate, held.value)
+}
+
 // reconcileOps are the ops that bring the note's provenance attribute edges to
 // next: assert missing values, retract superseded ones.
 func reconcileOps(nodeID string, current []heldAttr, next *Attrs) []chaosdial.Op {
@@ -149,16 +160,7 @@ func reconcileOps(nodeID string, current []heldAttr, next *Attrs) []chaosdial.Op
 
 				continue
 			}
-			var targets []chaosdial.Target
-			switch {
-			case held.isNode:
-				targets = []chaosdial.Target{chaosdial.Node(held.value)}
-			case kept && same:
-				targets = []chaosdial.Target{chaosdial.Literal(held.value)}
-			default:
-				targets = chaosdial.RetractTargets(want.Predicate, held.value)
-			}
-			for _, target := range targets {
+			for _, target := range supersededTargets(held, want.Predicate, kept && same) {
 				ops = append(ops, chaosdial.OpRemove(nodeID, want.Predicate, target, held.graph))
 			}
 		}
@@ -310,28 +312,9 @@ func landContainer(
 		return SinkResult{}, err
 	}
 
-	active, err := bodies.ReadBody(ctx, minted.NodeID)
+	generation, err := landBody(ctx, bodies, minted.NodeID, blocks)
 	if err != nil {
-		return SinkResult{}, fmt.Errorf("%w", err)
-	}
-	same := len(active) == len(blocks)
-	for i := 0; same && i < len(active); i++ {
-		same = active[i].Text == blocks[i]
-	}
-	generation := GenerationNooped
-	if !same || len(active) == 0 {
-		sections := make([]tree.SectionInput, 0, len(blocks))
-		for _, text := range blocks {
-			sections = append(sections, tree.SectionInput{Text: text})
-		}
-		err = bodies.SaveBody(ctx, minted.NodeID, sections)
-		if err != nil {
-			return SinkResult{}, fmt.Errorf("%w", err)
-		}
-		generation = GenerationSuperseded
-		if len(active) == 0 {
-			generation = GenerationMinted
-		}
+		return SinkResult{}, err
 	}
 
 	err = landAttrs(ctx, dial, scope, sourcePath, minted, attrs, additive)
@@ -340,13 +323,40 @@ func landContainer(
 	}
 
 	if tags != nil {
-		_, err := MaybeReconcileInlineTags(ctx, bodies, dial, scope, tags, minted.NodeID)
+		_, _, err := MaybeReconcileInlineTags(ctx, bodies, dial, scope, tags, minted.NodeID)
 		if err != nil {
 			slog.Error("notes-sink: inline-tag reconcile failed", "node", minted.NodeID, "err", err)
 		}
 	}
 
 	return SinkResult{NodeID: minted.NodeID, Created: minted.Created, Generation: generation}, nil
+}
+
+func landBody(ctx context.Context, bodies tree.NoteBodies, nodeID string, blocks []string) (string, error) {
+	active, err := bodies.ReadBody(ctx, nodeID)
+	if err != nil {
+		return "", fmt.Errorf("%w", err)
+	}
+	same := len(active) == len(blocks)
+	for i := 0; same && i < len(active); i++ {
+		same = active[i].Text == blocks[i]
+	}
+	if same && len(active) > 0 {
+		return GenerationNooped, nil
+	}
+	sections := make([]tree.SectionInput, 0, len(blocks))
+	for _, text := range blocks {
+		sections = append(sections, tree.SectionInput{Text: text})
+	}
+	err = bodies.SaveBody(ctx, nodeID, sections)
+	if err != nil {
+		return "", fmt.Errorf("%w", err)
+	}
+	if len(active) == 0 {
+		return GenerationMinted, nil
+	}
+
+	return GenerationSuperseded, nil
 }
 
 // SinkOptions are the per-call sink options (the F7-prelude archive seam).

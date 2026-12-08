@@ -204,16 +204,9 @@ func Collate(a, b string) int {
 
 // ComputeTagDelta is the reconcile against the standing rows.
 func ComputeTagDelta(standing []TagRow, next TagNext) TagDelta {
-	have := map[string]string{}
-	order := []string{}
-	hold := func(tag, source string) {
-		if _, ok := have[tag]; !ok {
-			order = append(order, tag)
-		}
-		have[tag] = source
-	}
+	ledger := &tagLedger{have: map[string]string{}}
 	for _, r := range standing {
-		hold(r.Tag, r.Source)
+		ledger.hold(r.Tag, r.Source)
 	}
 	toAdd := []TagRow{}
 	toRemove := []string{}
@@ -224,43 +217,65 @@ func ComputeTagDelta(standing []TagRow, next TagNext) TagDelta {
 			if IsJunkTag(tag) {
 				continue
 			}
-			if _, ok := have[tag]; !ok {
+			if _, ok := ledger.have[tag]; !ok {
 				toAdd = append(toAdd, TagRow{Tag: tag, Source: SourceExplicit})
-				hold(tag, SourceExplicit)
+				ledger.hold(tag, SourceExplicit)
 			}
 		}
 	}
 
 	if next.Inline != nil {
-		inline := map[string]struct{}{}
-		wanted := []string{}
-		for _, raw := range next.Inline {
-			tag := NormalizeTag(raw)
-			if IsJunkTag(tag) {
-				continue
-			}
-			if _, dup := inline[tag]; !dup {
-				inline[tag] = struct{}{}
-				wanted = append(wanted, tag)
-			}
-		}
-		for _, tag := range wanted {
-			if _, ok := have[tag]; !ok {
-				toAdd = append(toAdd, TagRow{Tag: tag, Source: SourceInline})
-				hold(tag, SourceInline)
-			}
-		}
-		for _, tag := range order {
-			if _, kept := inline[tag]; have[tag] == SourceInline && !kept {
-				toRemove = append(toRemove, tag)
-			}
-		}
+		var added []TagRow
+		added, toRemove = ledger.reconcileInline(next.Inline)
+		toAdd = append(toAdd, added...)
 	}
 
 	slices.SortStableFunc(toAdd, func(a, b TagRow) int { return Collate(a.Tag, b.Tag) })
 	slices.Sort(toRemove)
 
 	return TagDelta{ToAdd: toAdd, ToRemove: toRemove}
+}
+
+type tagLedger struct {
+	have  map[string]string
+	order []string
+}
+
+func (l *tagLedger) hold(tag, source string) {
+	if _, ok := l.have[tag]; !ok {
+		l.order = append(l.order, tag)
+	}
+	l.have[tag] = source
+}
+
+func (l *tagLedger) reconcileInline(rawTags []string) ([]TagRow, []string) {
+	inline := map[string]struct{}{}
+	wanted := []string{}
+	for _, raw := range rawTags {
+		tag := NormalizeTag(raw)
+		if IsJunkTag(tag) {
+			continue
+		}
+		if _, dup := inline[tag]; !dup {
+			inline[tag] = struct{}{}
+			wanted = append(wanted, tag)
+		}
+	}
+	toAdd := []TagRow{}
+	toRemove := []string{}
+	for _, tag := range wanted {
+		if _, ok := l.have[tag]; !ok {
+			toAdd = append(toAdd, TagRow{Tag: tag, Source: SourceInline})
+			l.hold(tag, SourceInline)
+		}
+	}
+	for _, tag := range l.order {
+		if _, kept := inline[tag]; l.have[tag] == SourceInline && !kept {
+			toRemove = append(toRemove, tag)
+		}
+	}
+
+	return toAdd, toRemove
 }
 
 const (
