@@ -9,6 +9,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
+## [0.21.8] - 2026-12-08
+
+### Changed
+
+- **lint** — Calliope tree and notes `4688daa5`
+
+### Fixed
+
+- **lint** — Keep Str calls the code witness's parser can read `42ade5d3`
+
 ## [0.21.7] - 2026-12-08
 
 ### Changed

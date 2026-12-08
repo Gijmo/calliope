@@ -429,7 +429,7 @@ No exported identifiers.
 - `var WriteVerbPaths`
 - `func ArchivedEdges(edges []chaosdial.NodeEdge) bool`
 - `func AssertAdditiveAttrs(ctx context.Context, dial chaosdial.Dial, scope, nodeID string, pairs []Attr) error`
-- `func BuildQuery(o Observation) converge.FactsQuery`
+- `func BuildQuery(observation Observation) converge.FactsQuery`
 - `func Collate(a, b string) int`
 - `func ConvergeMetrics() map[string]int64`
 - `func ConvergeMode(getenv func(string) string) string`
@@ -438,7 +438,7 @@ No exported identifiers.
 - `func IsJunkTag(normalized string) bool`
 - `func MaskCode(text string) string`
 - `func NormalizeTag(raw string) string`
-- `func Observe(ctx context.Context, o Observation, getenv func(string) string)`
+- `func Observe(ctx context.Context, observation Observation, getenv func(string) string)`
 - `func ReconcileAttrs(ctx context.Context, dial chaosdial.Dial, scope, nodeID string, next *Attrs) error`
 - `func ResetConvergeMetrics()`
 - `func Visible[T any](items []T, hidden IDSet, idOf func(T) string) []T`
@@ -456,29 +456,29 @@ No exported identifiers.
     - `func (e *CreateNoteError) Error() string`
 - `type CreateNoteInput`
 - `type CreateNoteResult`
-    - `func CreateNote(ctx context.Context, dial chaosdial.Dial, scope string, input CreateNoteInput, tags TagStore, blobs Minter) (CreateNoteResult, error)`
+    - `func CreateNote( ctx context.Context, dial chaosdial.Dial, scope string, input CreateNoteInput, tags TagStore, blobs Minter, ) (CreateNoteResult, error)`
 - `type DeleteNotesError`
     - `func (e *DeleteNotesError) Error() string`
 - `type DeleteNotesInput`
 - `type DeleteNotesResult`
-    - `func DeleteNotes(ctx context.Context, dial chaosdial.Dial, scope string, tags TagStore, input DeleteNotesInput) (DeleteNotesResult, error)`
+    - `func DeleteNotes( ctx context.Context, dial chaosdial.Dial, scope string, tags TagStore, input DeleteNotesInput, ) (DeleteNotesResult, error)`
 - `type DeleteRefusal`
 - `type DeleteTotals`
 - `type Disagreement`
-    - `func Classify(o Observation, r *converge.Receipt, refusal *converge.Refusal) *Disagreement`
+    - `func Classify(observation Observation, receipt *converge.Receipt, refusal *converge.Refusal) *Disagreement`
 - `type DissolveContainerInput`
 - `type FactOp`
     - `func FactOps(ops []chaosdial.Op) []FactOp`
 - `type FixtureRevisionStore`
     - `func NewFixtureRevisionStore() *FixtureRevisionStore`
-    - `func (s *FixtureRevisionStore) AuthorshipFor(_ context.Context, scope string, txs []int64) ([]chaosdial.Authorship, error)`
+    - `func (s *FixtureRevisionStore) AuthorshipFor( _ context.Context, scope string, txs []int64, ) ([]chaosdial.Authorship, error)`
     - `func (s *FixtureRevisionStore) ClaimJti(ctx context.Context, jti string, expUnix int64) (bool, error)`
     - `func (s *FixtureRevisionStore) Counts(_ context.Context) (RevisionCounts, error)`
     - `func (s *FixtureRevisionStore) DeltasFor(_ context.Context, revisionID int64) ([]RevisionDeltaRow, error)`
     - `func (s *FixtureRevisionStore) ImportDelta(_ context.Context, r RevisionDeltaRow) error`
     - `func (s *FixtureRevisionStore) ImportRevision(_ context.Context, r RevisionRow) error`
     - `func (s *FixtureRevisionStore) RecordAuthorship(_ context.Context, r chaosdial.Authorship) error`
-    - `func (s *FixtureRevisionStore) Revisions(_ context.Context, q RevisionQuery) ([]RevisionRow, error)`
+    - `func (s *FixtureRevisionStore) Revisions(_ context.Context, revisionQuery RevisionQuery) ([]RevisionRow, error)`
 - `type FixtureTagStore`
     - `func NewFixtureTagStore() *FixtureTagStore`
     - `func (s *FixtureTagStore) ByNode(_ context.Context, nodeID string) ([]TagRow, error)`
@@ -505,15 +505,15 @@ No exported identifiers.
 - `type Observation`
 - `type PgRevisionStore`
     - `func NewPgRevisionStore(db pgdb.DB, now func() time.Time) *PgRevisionStore`
-    - `func (s *PgRevisionStore) AuthorshipFor(ctx context.Context, scope string, txs []int64) ([]chaosdial.Authorship, error)`
+    - `func (s *PgRevisionStore) AuthorshipFor( ctx context.Context, scope string, txs []int64, ) ([]chaosdial.Authorship, error)`
     - `func (s *PgRevisionStore) ClaimJti(ctx context.Context, jti string, expUnix int64) (bool, error)`
     - `func (s *PgRevisionStore) Counts(ctx context.Context) (RevisionCounts, error)`
     - `func (s *PgRevisionStore) DeltasFor(ctx context.Context, revisionID int64) ([]RevisionDeltaRow, error)`
     - `func (s *PgRevisionStore) EnsureSchema(ctx context.Context) error`
     - `func (s *PgRevisionStore) ImportDelta(ctx context.Context, r RevisionDeltaRow) error`
     - `func (s *PgRevisionStore) ImportRevision(ctx context.Context, r RevisionRow) error`
-    - `func (s *PgRevisionStore) RecordAuthorship(ctx context.Context, r chaosdial.Authorship) error`
-    - `func (s *PgRevisionStore) Revisions(ctx context.Context, q RevisionQuery) ([]RevisionRow, error)`
+    - `func (s *PgRevisionStore) RecordAuthorship(ctx context.Context, authorship chaosdial.Authorship) error`
+    - `func (s *PgRevisionStore) Revisions(ctx context.Context, revisionQuery RevisionQuery) ([]RevisionRow, error)`
 - `type PgTagStore`
     - `func NewPgTagStore(db pgdb.DB) *PgTagStore`
     - `func (s *PgTagStore) ByNode(ctx context.Context, nodeID string) ([]TagRow, error)`
@@ -525,7 +525,7 @@ No exported identifiers.
 - `type Property`
 - `type PropertyValue`
 - `type RestoreNotesResult`
-    - `func RestoreNotes(ctx context.Context, dial chaosdial.Dial, scope string, ids []string, types NoteTypeSet) (RestoreNotesResult, error)`
+    - `func RestoreNotes( ctx context.Context, dial chaosdial.Dial, scope string, ids []string, types NoteTypeSet, ) (RestoreNotesResult, error)`
 - `type RestoreTotals`
 - `type RevisionCounts`
 - `type RevisionDeltaRow`
@@ -536,14 +536,14 @@ No exported identifiers.
     - `func (e *SetPropertiesError) Error() string`
 - `type SetPropertiesInput`
 - `type SetPropertiesResult`
-    - `func SetProperties(ctx context.Context, dial chaosdial.Dial, scope string, tags TagStore, input SetPropertiesInput) (SetPropertiesResult, error)`
+    - `func SetProperties( ctx context.Context, dial chaosdial.Dial, scope string, tags TagStore, input SetPropertiesInput, ) (SetPropertiesResult, error)`
 - `type SinkOptions`
 - `type SinkResult`
-    - `func DissolveContainer(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, tags TagStore, input DissolveContainerInput) (SinkResult, error)`
-    - `func SinkNoteVersion(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, tags TagStore, input WriteDocumentInput, dissolvedAt *string, opts SinkOptions) (SinkResult, error)`
+    - `func DissolveContainer( ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, tags TagStore, input DissolveContainerInput, ) (SinkResult, error)`
+    - `func SinkNoteVersion( ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, tags TagStore, input WriteDocumentInput, dissolvedAt *string, opts SinkOptions, ) (SinkResult, error)`
 - `type SuppressInput`
 - `type SuppressNotesResult`
-    - `func SuppressNotes(ctx context.Context, dial chaosdial.Dial, scope string, input SuppressInput, types NoteTypeSet) (SuppressNotesResult, error)`
+    - `func SuppressNotes( ctx context.Context, dial chaosdial.Dial, scope string, input SuppressInput, types NoteTypeSet, ) (SuppressNotesResult, error)`
 - `type SuppressTotals`
 - `type TagCount`
 - `type TagDelta`
@@ -552,12 +552,12 @@ No exported identifiers.
     - `func ListTags(ctx context.Context, store TagStore, hidden IDSet) (TagList, error)`
 - `type TagNext`
 - `type TagReconcile`
-    - `func MaybeReconcileInlineTags(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, store TagStore, nodeID string) (*TagReconcile, error)`
-    - `func ReconcileNoteTags(ctx context.Context, dial chaosdial.Dial, scope string, store TagStore, nodeID string, next TagNext) (TagReconcile, error)`
+    - `func MaybeReconcileInlineTags( ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, store TagStore, nodeID string, ) (*TagReconcile, error)`
+    - `func ReconcileNoteTags( ctx context.Context, dial chaosdial.Dial, scope string, store TagStore, nodeID string, next TagNext, ) (TagReconcile, error)`
 - `type TagRow`
 - `type TagStore`
 - `type TaggedNotes`
-    - `func ListByTag(ctx context.Context, dial chaosdial.Dial, scope, tag string, includeSuppressed bool) (TaggedNotes, error)`
+    - `func ListByTag( ctx context.Context, dial chaosdial.Dial, scope, tag string, includeSuppressed bool, ) (TaggedNotes, error)`
 - `type WriteDocumentInput`
 
 ## internal/ordkey
@@ -641,10 +641,10 @@ No exported identifiers.
 - `func RepositionOps(slot, oldPosition, newPosition string) []chaosdial.Op`
 - `func RetractContentHashOps(slot string, edges []chaosdial.PlacedEdge) []chaosdial.Op`
 - `func RetractSpanOps(slot string, edges []chaosdial.NodeEdge, facts []SlotFact) []chaosdial.Op`
-- `func SaveContainerBody(ctx context.Context, facet *Facet, container string, sections []SectionInput, tenant string) error`
+- `func SaveContainerBody( ctx context.Context, facet *Facet, container string, sections []SectionInput, tenant string, ) error`
 - `func SlotFactOps(subject string, facts []SlotFact) []chaosdial.Op`
 - `func Str(s string) *string`
-- `func TenantOfSlot(ctx context.Context, dial chaosdial.Dial, slot, fallback string, scope func(string) string) (string, error)`
+- `func TenantOfSlot( ctx context.Context, dial chaosdial.Dial, slot, fallback string, scope func(string) string, ) (string, error)`
 - `func TextHash(text string) string`
 - `type BatchContainer`
 - `type BatchOpts`
@@ -692,7 +692,7 @@ No exported identifiers.
 - `type PlacementPolicy`
 - `type PlacementRequest`
 - `type ReadContainersResult`
-    - `func ReadContainers(ctx context.Context, facet *Facet, containers []string, opts BatchOpts) (ReadContainersResult, error)`
+    - `func ReadContainers( ctx context.Context, facet *Facet, containers []string, opts BatchOpts, ) (ReadContainersResult, error)`
 - `type ReadOpts`
 - `type ReadResult`
     - `func ReadContainer(ctx context.Context, facet *Facet, container string, opts ReadOpts) (ReadResult, error)`
@@ -714,7 +714,7 @@ No exported identifiers.
     - `func (e *SlotFactError) Code() string`
     - `func (e *SlotFactError) Error() string`
 - `type SlotHeld`
-    - `func HeldGraphs(ctx context.Context, dial chaosdial.Dial, slot, container, position string, fourth Fourth) (SlotHeld, error)`
+    - `func HeldGraphs( ctx context.Context, dial chaosdial.Dial, slot, container, position string, fourth Fourth, ) (SlotHeld, error)`
 - `type SlotState`
     - `func StateOf(ctx context.Context, dial chaosdial.Dial, slot string) (SlotState, error)`
 - `type WireOp`
