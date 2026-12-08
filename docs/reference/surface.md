@@ -36,7 +36,7 @@ No exported identifiers.
 
 - `const DefaultSearchLimit`
 - `const SchemaSQL`
-- `func CompareIDs(a, b string) int`
+- `func CompareIDs(arg, buf string) int`
 - `type Deps`
 - `type FixtureGc`
     - `func NewFixtureGc(store *FixtureStore) *FixtureGc`
@@ -108,7 +108,7 @@ No exported identifiers.
 - `func Escalates(total int64) bool`
 - `func HandleTelemetryMessage(register *FocusRegister, raw []byte, now func() time.Time)`
 - `func IngestBatch(ctx context.Context, producer Producer, events json.RawMessage) (IngestAnswer, *AglaiaRefusal)`
-- `func NoteEvent(p NoteProjection, now time.Time) (kafkatopics.ConsciousnessEvent, error)`
+- `func NoteEvent(noteProjection NoteProjection, now time.Time) (kafkatopics.ConsciousnessEvent, error)`
 - `func NoteKey(node string) (string, error)`
 - `func ReadTagSeed(getenv func(string) string) (TagSeed, *AglaiaRefusal)`
 - `func RecordSourceID(ref string) int64`
@@ -121,14 +121,14 @@ No exported identifiers.
 - `type BodyPointer`
 - `type Caller`
 - `type ConsciousnessPublisher`
-    - `func MakeConsciousnessPublisher(getenv func(string) string, open func(bootstrap, clientID string) (Producer, error)) (*ConsciousnessPublisher, error)`
+    - `func MakeConsciousnessPublisher( getenv func(string) string, open func(bootstrap, clientID string) (Producer, error), ) (*ConsciousnessPublisher, error)`
     - `func NewConsciousnessPublisher(producer Producer, now func() time.Time) *ConsciousnessPublisher`
     - `func (p *ConsciousnessPublisher) Publish(ctx context.Context, projection NoteProjection) bool`
     - `func (p *ConsciousnessPublisher) Retract(ctx context.Context, node string) bool`
 - `type ErosSearchProvider`
     - `func MakeErosProvider(getenv func(string) string) *ErosSearchProvider`
     - `func NewErosSearchProvider(caller Caller) *ErosSearchProvider`
-    - `func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, k int) (search.SearchResponse, error)`
+    - `func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, key int) (search.SearchResponse, error)`
 - `type FocusConsumer`
     - `func StartFocusConsumer(register *FocusRegister, opts FocusOptions) *FocusConsumer`
     - `func (c *FocusConsumer) Stop()`
@@ -383,12 +383,12 @@ No exported identifiers.
 - `func AsDateTime(text string) (string, bool)`
 - `func CanonicalInstant(text string) (string, bool)`
 - `func CanonicalWallclock(text string) (string, bool)`
-- `func CompareTimes(a, b string) int`
+- `func CompareTimes(arg, buf string) int`
 - `func IsDateTime(text string) bool`
 - `func IsTimePredicate(predicate string) bool`
 - `func ParseMicros(text string) (int64, bool)`
 - `func RenderEastern(micros int64) (string, error)`
-- `func SameTime(a, b string) bool`
+- `func SameTime(arg, buf string) bool`
 - `func SameValue(predicate, a, b string) bool`
 - `func TimeDtype(predicate, value string) string`
 - `func TimePredicates() []string`
@@ -567,11 +567,11 @@ No exported identifiers.
 - `const MaxKeyLen`
 - `var ErrFloor`
 - `var ErrOutOfOrder`
-- `func Between(a, b *string) (string, error)`
+- `func Between(lower, upper *string) (string, error)`
 - `func Compare(a, b string) int`
 - `func Key(key string) *string`
 - `func MintRun(lo, hi *string, n int) ([]string, bool)`
-- `func Sequence(n int) []string`
+- `func Sequence(count int) []string`
 
 ## internal/pgdb
 

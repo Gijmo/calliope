@@ -19,7 +19,7 @@ Package bus is calliope's edge to the rest of the fleet: the Kafka producers \(t
 - [func Escalates\(total int64\) bool](<#Escalates>)
 - [func HandleTelemetryMessage\(register \*FocusRegister, raw \[\]byte, now func\(\) time.Time\)](<#HandleTelemetryMessage>)
 - [func IngestBatch\(ctx context.Context, producer Producer, events json.RawMessage\) \(IngestAnswer, \*AglaiaRefusal\)](<#IngestBatch>)
-- [func NoteEvent\(p NoteProjection, now time.Time\) \(kafkatopics.ConsciousnessEvent, error\)](<#NoteEvent>)
+- [func NoteEvent\(noteProjection NoteProjection, now time.Time\) \(kafkatopics.ConsciousnessEvent, error\)](<#NoteEvent>)
 - [func NoteKey\(node string\) \(string, error\)](<#NoteKey>)
 - [func ReadTagSeed\(getenv func\(string\) string\) \(TagSeed, \*AglaiaRefusal\)](<#ReadTagSeed>)
 - [func RecordSourceID\(ref string\) int64](<#RecordSourceID>)
@@ -39,7 +39,7 @@ Package bus is calliope's edge to the rest of the fleet: the Kafka producers \(t
 - [type ErosSearchProvider](<#ErosSearchProvider>)
   - [func MakeErosProvider\(getenv func\(string\) string\) \*ErosSearchProvider](<#MakeErosProvider>)
   - [func NewErosSearchProvider\(caller Caller\) \*ErosSearchProvider](<#NewErosSearchProvider>)
-  - [func \(p \*ErosSearchProvider\) Search\(ctx context.Context, query, \_ string, k int\) \(search.SearchResponse, error\)](<#ErosSearchProvider.Search>)
+  - [func \(p \*ErosSearchProvider\) Search\(ctx context.Context, query, \_ string, key int\) \(search.SearchResponse, error\)](<#ErosSearchProvider.Search>)
 - [type FocusConsumer](<#FocusConsumer>)
   - [func StartFocusConsumer\(register \*FocusRegister, opts FocusOptions\) \*FocusConsumer](<#StartFocusConsumer>)
   - [func \(c \*FocusConsumer\) Stop\(\)](<#FocusConsumer.Stop>)
@@ -154,7 +154,7 @@ const (
 
 ```go
 var MetadataKeys = []string{
-    "title", "date_sent", "source_path", "tags", "container", "revision",
+    title, "date_sent", "source_path", "tags", "container", "revision",
     "author_kind", "created_at", "updated_at", "lifecycle", "schema_type",
 }
 ```
@@ -226,7 +226,7 @@ IngestBatch validates and produces one batch. The records are built before the s
 ## func NoteEvent
 
 ```go
-func NoteEvent(p NoteProjection, now time.Time) (kafkatopics.ConsciousnessEvent, error)
+func NoteEvent(noteProjection NoteProjection, now time.Time) (kafkatopics.ConsciousnessEvent, error)
 ```
 
 NoteEvent is the event for one note. A key the note has nothing for is absent.
@@ -430,7 +430,7 @@ NewErosSearchProvider is a provider on caller.
 ### func \(\*ErosSearchProvider\) Search
 
 ```go
-func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, k int) (search.SearchResponse, error)
+func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, key int) (search.SearchResponse, error)
 ```
 
 Search implements search.SearchProvider. scope is unused: the eros source is fixed. Any failure answers the arm dark.
@@ -713,6 +713,7 @@ PinEntry is one deliberate pin: a FocusEntry with its editor\-minted id.
 ```go
 type PinEntry struct {
     FocusEntry
+
     PinID string `json:"pin_id"`
 }
 ```

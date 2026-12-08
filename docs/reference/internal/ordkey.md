@@ -12,11 +12,11 @@ Package ordkey mints the fractional sort keys that order a container's blocks: s
 
 - [Constants](<#constants>)
 - [Variables](<#variables>)
-- [func Between\(a, b \*string\) \(string, error\)](<#Between>)
+- [func Between\(lower, upper \*string\) \(string, error\)](<#Between>)
 - [func Compare\(a, b string\) int](<#Compare>)
 - [func Key\(key string\) \*string](<#Key>)
 - [func MintRun\(lo, hi \*string, n int\) \(\[\]string, bool\)](<#MintRun>)
-- [func Sequence\(n int\) \[\]string](<#Sequence>)
+- [func Sequence\(count int\) \[\]string](<#Sequence>)
 
 
 ## Constants
@@ -45,10 +45,10 @@ var ErrOutOfOrder = errors.New("ordkey: keys not strictly ordered")
 ## func Between
 
 ```go
-func Between(a, b *string) (string, error)
+func Between(lower, upper *string) (string, error)
 ```
 
-Between is a key strictly between a and b in byte order. A nil bound is unbounded: Between\(nil, b\) is a key below b, Between\(a, nil\) a key above a, Between\(nil, nil\) the canonical first key. It fails with ErrOutOfOrder when both bounds are set and a \>= b, and with ErrFloor when nothing sorts below b.
+Between is a key strictly between lower and upper in byte order. A nil bound is unbounded: Between\(nil, upper\) is a key below upper, Between\(lower, nil\) a key above lower, Between\(nil, nil\) the canonical first key. It fails with ErrOutOfOrder when both bounds are set and lower \>= upper, and with ErrFloor when nothing sorts below upper.
 
 <a name="Compare"></a>
 ## func Compare
@@ -81,7 +81,7 @@ MintRun is n ascending keys strictly inside \(lo, hi\), or false when they do no
 ## func Sequence
 
 ```go
-func Sequence(n int) []string
+func Sequence(count int) []string
 ```
 
 Sequence is n evenly spaced ascending keys, zero\-padded to a fixed width so they stay byte\-sortable as the count grows. A coarse save, which rewrites the whole body, lays its keys with it.

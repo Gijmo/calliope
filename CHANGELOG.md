@@ -9,6 +9,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
+## [0.21.5] - 2026-12-08
+
+### Changed
+
+- **lint** — Calliope small internal packages (bus, blobs, instant, ordkey, pgdb) `495e4e36`
+
+### Fixed
+
+- **lint** — Lowercase sentinel message for staticcheck ST1005 `73b8de30`
+- **lint** — Name ordkey bounds, cover Key for diff-coverage `862a4a04`
+
 ## [0.21.4] - 2026-12-07
 
 ### Fixed
