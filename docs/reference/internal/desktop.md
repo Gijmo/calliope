@@ -184,7 +184,7 @@ AppliedOp is one op's result, aligned to the ops: the section's placement id and
 ```go
 type AppliedOp struct {
     ID       string `json:"id"`
-    OrderKey string `json:"orderKey"`
+    OrderKey string `json:"order_key"`
 }
 ```
 
@@ -591,8 +591,8 @@ RevisionMeta is one write\-event in a body's history.
 type RevisionMeta struct {
     Revision    string `json:"revision"`
     Kind        string `json:"kind"`
-    AuthoredBy  string `json:"authoredBy"`
-    KafkaOffset *int64 `json:"kafkaOffset"`
+    AuthoredBy  string `json:"authored_by"`
+    KafkaOffset *int64 `json:"kafka_offset"`
     Sections    int    `json:"sections"`
 }
 ```
