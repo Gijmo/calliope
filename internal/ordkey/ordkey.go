@@ -35,70 +35,70 @@ func Compare(a, b string) int { return strings.Compare(a, b) }
 //go:fix inline
 func Key(key string) *string { return new(key) }
 
-// Between is a key strictly between a and b in byte order. A nil bound is
-// unbounded: Between(nil, b) is a key below b, Between(a, nil) a key above a,
+// Between is a key strictly between lower and upper in byte order. A nil bound is
+// unbounded: Between(nil, upper) is a key below upper, Between(lower, nil) a key above lower,
 // Between(nil, nil) the canonical first key. It fails with ErrOutOfOrder when
-// both bounds are set and a >= b, and with ErrFloor when nothing sorts below
-// b.
-func Between(arg, buf *string) (string, error) {
+// both bounds are set and lower >= upper, and with ErrFloor when nothing sorts
+// below upper.
+func Between(lower, upper *string) (string, error) {
 	switch {
-	case arg == nil && buf == nil:
+	case lower == nil && upper == nil:
 		return mid, nil
-	case arg == nil:
-		return keyBelow(*buf)
-	case buf == nil:
-		return keyAbove(*arg), nil
+	case lower == nil:
+		return keyBelow(*upper)
+	case upper == nil:
+		return keyAbove(*lower), nil
 	}
-	if Compare(*arg, *buf) >= 0 {
-		return "", fmt.Errorf("%w: %s >= %s", ErrOutOfOrder, *arg, *buf)
+	if Compare(*lower, *upper) >= 0 {
+		return "", fmt.Errorf("%w: %s >= %s", ErrOutOfOrder, *lower, *upper)
 	}
 
-	return midpoint(*arg, *buf), nil
+	return midpoint(*lower, *upper), nil
 }
 
-func keyBelow(buf string) (string, error) {
+func keyBelow(bound string) (string, error) {
 	head := byte(last)
-	if buf != "" {
-		head = buf[0]
+	if bound != "" {
+		head = bound[0]
 	}
 	if head > '0' {
 		return string(head - 1), nil
 	}
-	tail := buf[1:]
+	tail := bound[1:]
 	if tail == "" || strings.Trim(tail, "0") == "" {
-		if len(buf) <= 1 {
-			return "", fmt.Errorf("%w %q", ErrFloor, buf)
+		if len(bound) <= 1 {
+			return "", fmt.Errorf("%w %q", ErrFloor, bound)
 		}
 
-		return buf[:len(buf)-1], nil
+		return bound[:len(bound)-1], nil
 	}
 	below, _ := keyBelow(tail)
 
 	return "0" + below, nil
 }
 
-func keyAbove(arg string) string {
-	if arg == "" {
+func keyAbove(lower string) string {
+	if lower == "" {
 		return mid
 	}
-	head := arg[0]
+	head := lower[0]
 	if head < last {
 		return string(head + 1)
 	}
 
-	return string(rune(last)) + keyAbove(arg[1:])
+	return string(rune(last)) + keyAbove(lower[1:])
 }
 
 // midpoint is a key strictly between two ordered keys, by digit-wise descent.
-func midpoint(a, buf string) string {
+func midpoint(lower, upper string) string {
 	var prefix strings.Builder
 	for idx := 0; ; idx++ {
 		lo, hi := int(first)-1, int(last)+1
-		if idx < len(a) {
-			lo = int(a[idx])
+		if idx < len(lower) {
+			lo = int(lower[idx])
 		}
-		if idx < len(buf) {
-			hi = int(buf[idx])
+		if idx < len(upper) {
+			hi = int(upper[idx])
 		}
 		if hi-lo > 1 {
 			prefix.WriteByte(byte((lo + hi) / 2))
