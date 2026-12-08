@@ -12,6 +12,7 @@ Package pgdb is calliope's Postgres seam: the narrow query surface the stores co
 
 - [func Open\(ctx context.Context, dsn string, src dbauth.SVIDSource\) \(\*pgxpool.Pool, error\)](<#Open>)
 - [type Conn](<#Conn>)
+  - [func FromFuncs\(exec func\(ctx context.Context, sql string, args ...any\) \(pgconn.CommandTag, error\), query func\(ctx context.Context, sql string, args ...any\) \(pgx.Rows, error\), queryRow func\(ctx context.Context, sql string, args ...any\) pgx.Row\) Conn](<#FromFuncs>)
   - [func FromPgx\(q Querier\) Conn](<#FromPgx>)
 - [type DB](<#DB>)
 - [type Querier](<#Querier>)
@@ -36,6 +37,15 @@ Conn is a DB handle a seam hands out. Its zero value holds no database.
 ```go
 type Conn struct{ DB }
 ```
+
+<a name="FromFuncs"></a>
+### func FromFuncs
+
+```go
+func FromFuncs(exec func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error), query func(ctx context.Context, sql string, args ...any) (pgx.Rows, error), queryRow func(ctx context.Context, sql string, args ...any) pgx.Row) Conn
+```
+
+FromFuncs adapts three pgx\-shaped calls to a Conn.
 
 <a name="FromPgx"></a>
 ### func FromPgx

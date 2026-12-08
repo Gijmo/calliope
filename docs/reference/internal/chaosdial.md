@@ -447,7 +447,7 @@ Attributing wraps dial so that an admitted batch written under a verified author
 func (a *Attributed) Admit(ctx context.Context, ops []Op, scope string, expect []Expect) (AdmitResult, error)
 ```
 
-
+Admit admits through the wrapped dial and records the verified author of an admitted batch.
 
 <a name="Author"></a>
 ## type Author
@@ -1054,7 +1054,7 @@ NodeEdge is one outbound edge as materialize\_edges answers it. Domain is the ob
 type NodeEdge struct {
     Predicate string `json:"predicate"`
     Value     string `json:"value"`
-    IsNode    bool   `json:"isNode"`
+    IsNode    bool   `json:"is_node"`
     Domain    string `json:"domain"`
 }
 ```
@@ -1174,7 +1174,7 @@ type PlacedEdge struct {
     Subject   string `json:"subject"`
     Predicate string `json:"predicate"`
     Value     string `json:"value"`
-    IsNode    bool   `json:"isNode"`
+    IsNode    bool   `json:"is_node"`
     Domain    string `json:"domain"`
     Graph     string `json:"graph"`
 }
