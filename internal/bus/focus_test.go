@@ -420,7 +420,7 @@ func TestASubscriptionThatCannotOpenIsRetriedAfterTheDelayWithAFreshOne(t *testi
 	eventually(t, "the second subscription", func() bool { return sub.opened.Load() == 2 })
 	consumer.Stop()
 	log := buf.String()
-	if !strings.Contains(log, "consumer unavailable") || !strings.Contains(log, "Cannot connect to any broker") {
+	if !strings.Contains(log, "consumer unavailable") || !strings.Contains(log, "cannot connect to any broker") {
 		t.Errorf("log = %s", log)
 	}
 }
@@ -601,7 +601,7 @@ const testPinid = "pinId"
 
 const testB9092 = "b:9092"
 
-var errCannotConnectToAnyBroker = errors.New("Cannot connect to any broker")
+var errCannotConnectToAnyBroker = errors.New("cannot connect to any broker")
 
 var errBrokerWentAway = errors.New("broker went away")
 
