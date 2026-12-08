@@ -17,6 +17,8 @@ const (
 	pgVersion = "17.5.0"
 	mavenBase = "https://repo1.maven.org/maven2/io/zonky/test/postgres"
 	userAgent = "forge-research/1.0 (https://git.notusmi.com/rob/stellar-core)"
+
+	maxEntryBytes = 1 << 30
 )
 
 // Platform is a payload target.
@@ -157,7 +159,7 @@ func download(ctx context.Context, client *http.Client, url, dest string) error 
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("%w %d", errPgFetchHTTP, res.StatusCode)
 	}
-	file, err := os.Create(dest)
+	file, err := os.Create(filepath.Clean(dest))
 	if err != nil {
 		return fmt.Errorf("os.Create: %w", err)
 	}
@@ -191,11 +193,11 @@ func copyEntry(f *zip.File, dest string) error {
 	if err != nil {
 		return fmt.Errorf("zip.File.Open: %w", err)
 	}
-	out, err := os.Create(dest)
+	out, err := os.Create(filepath.Clean(dest))
 	if err != nil {
 		return errors.Join(err, readCloser.Close())
 	}
-	_, err = io.Copy(out, readCloser)
+	_, err = io.Copy(out, io.LimitReader(readCloser, maxEntryBytes))
 
 	return errors.Join(err, readCloser.Close(), out.Close())
 }

@@ -1,5 +1,7 @@
 package verbs
 
+import "maps"
+
 // toolDef is a verb's advertised identity: its title, description and MCP annotations.
 type toolDef struct {
 	title, description                string
@@ -8,6 +10,16 @@ type toolDef struct {
 
 // defs is every verb calliope can register, by name.
 func defs() map[string]toolDef {
+	out := map[string]toolDef{}
+	maps.Copy(out, verbDefs1())
+	maps.Copy(out, verbDefs2())
+	maps.Copy(out, verbDefs3())
+	maps.Copy(out, verbDefs4())
+
+	return out
+}
+
+func verbDefs1() map[string]toolDef {
 	return map[string]toolDef{
 		"blob_census": {
 			title: "The blob census (mark-and-sweep GC)",
@@ -76,6 +88,11 @@ func defs() map[string]toolDef {
 				"generation }.",
 			readOnly: false, destructive: false, idempotent: true,
 		},
+	}
+}
+
+func verbDefs2() map[string]toolDef {
+	return map[string]toolDef{
 		"export_note": {
 			title: "Export a container to markdown (one-way)",
 			description: "F14 (the A5 fork closes): project a container's blocks to clean markdown for " +
@@ -123,6 +140,11 @@ func defs() map[string]toolDef {
 				"miss is a not_found refusal.",
 			readOnly: true, destructive: false, idempotent: true,
 		},
+	}
+}
+
+func verbDefs3() map[string]toolDef {
+	return map[string]toolDef{
 		"move_blocks": {
 			title: "Move blocks between containers (one graph transaction)",
 			description: "Move block slots from one container to another of the SAME tenant in ONE graph " +
@@ -181,6 +203,11 @@ func defs() map[string]toolDef {
 				"backend has no search provider (or no index yet), distinct from zero matches.",
 			readOnly: true, destructive: false, idempotent: true,
 		},
+	}
+}
+
+func verbDefs4() map[string]toolDef {
+	return map[string]toolDef{
 		"set_properties": {
 			title: "Set a note's properties (frontmatter as edges)",
 			description: "Land a note's frontmatter on the graph: each named predicate's values become " +

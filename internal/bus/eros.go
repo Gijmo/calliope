@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -107,6 +108,8 @@ func (p *ErosSearchProvider) Search(ctx context.Context, query, _ string, key in
 	}
 	hits, err := p.call(ctx, query, key)
 	if err != nil {
+		slog.WarnContext(ctx, "calliope-search: eros arm dark", "err", err)
+
 		return dark, nil
 	}
 	out := make([]search.SearchHit, 0, len(hits))

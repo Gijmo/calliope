@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"git.notusmi.com/rob/calliope/internal/asserts"
 
@@ -152,7 +151,7 @@ func TestTheWireWritesTheIDAsAnIntegerLiteral(t *testing.T) {
 func TestPublishKeysByTheRow(t *testing.T) {
 	ResetConsciousnessMetrics()
 	producer := &MemoryProducer{}
-	publisher := NewConsciousnessPublisher(producer, func() time.Time { return fixedAt() })
+	publisher := NewConsciousnessPublisher(producer, fixedAt)
 	if !publisher.Publish(bg(), fullNote()) || !publisher.Publish(bg(), NoteProjection{Node: nodeAB(), Body: "changed"}) {
 		t.Fatal("Publish answered false")
 	}
@@ -210,7 +209,7 @@ func TestFailuresAreCountedNeverThrown(t *testing.T) {
 	ResetConsciousnessMetrics()
 	buf := captureLog(t)
 	producer := &MemoryProducer{Err: errBoom}
-	publisher := NewConsciousnessPublisher(producer, func() time.Time { return fixedAt() })
+	publisher := NewConsciousnessPublisher(producer, fixedAt)
 
 	if publisher.Publish(bg(), fullNote()) {
 		t.Fatal("Publish through a broken broker answered true")

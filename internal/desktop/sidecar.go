@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -184,55 +183,23 @@ func (b *bootState) fail(err error) {
 func Run(ctx context.Context, cfg Config) int {
 	logf := func(format string, a ...any) { _, _ = fmt.Fprintf(cfg.Stderr, "calliope-sidecar: "+format+"\n", a...) }
 	args := ParseArgs(cfg.Args)
-	if args.Root == "" {
-		logf("--root <directory> is required")
-
+	root, payload, ok := cfg.preflight(args, logf)
+	if !ok {
 		return 1
 	}
-	info, err := os.Stat(args.Root)
-	if err != nil || !info.IsDir() {
-		logf("bad root: %s", args.Root)
-
-		return 1
-	}
-	payload := ResolvePayload(cfg.Env, cfg.ExeDir)
-	if payload == nil {
-		logf("no engine payload (babychaos/ beside the binary or %s) — nothing to serve", EnvPayloadDir)
-
-		return 1
-	}
-	root, _ := filepath.Abs(args.Root)
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	exit := make(chan int, exitBuffer)
 	state := &bootState{root: root, state: EngineBooting, ready: make(chan struct{})}
-	var engine *Engine
-	bootDone := make(chan struct{})
-	go func() {
-		defer close(bootDone)
-		started, store, bootErr := cfg.bring(ctx, *payload, root, state, func(what string) {
-			logf("engine child died (%s) — crash-only exit", what)
-			exit <- 1
-		})
-		engine = started
-		if bootErr != nil {
-			logf("engine boot failed: %v", bootErr)
-			state.fail(bootErr)
-
-			return
-		}
-		state.succeed(store)
-		logf("engine ready (pg 127.0.0.1:%d, chaos 127.0.0.1:%d)", started.PGPort, started.ChaosPort)
-		store.Scan(ctx)
-	}()
+	boot := cfg.startBoot(ctx, *payload, root, state, logf, exit)
 
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(args.Port)))
 	if err != nil {
 		logf("%v", err)
 		cancel()
-		<-bootDone
-		stopEngine(engine)
+		<-boot.done
+		stopEngine(boot.engine)
 
 		return 1
 	}
@@ -242,8 +209,7 @@ func Run(ctx context.Context, cfg Config) int {
 		_ = server.Serve(listener)
 		exit <- 1
 	}()
-	line, _ := json.Marshal(map[string]any{"event": "listening", "port": port})
-	_, _ = fmt.Fprintf(cfg.Stdout, "%s\n", line)
+	_, _ = fmt.Fprintf(cfg.Stdout, "{\"event\":\"listening\",\"port\":%d}\n", port)
 	logf("serving %s on http://127.0.0.1:%d", root, port)
 
 	if args.ParentGuard && cfg.Stdin != nil {
@@ -265,14 +231,75 @@ func Run(ctx context.Context, cfg Config) int {
 	if store != nil {
 		store.Close()
 	}
-	shutdown, stop := context.WithTimeout(context.Background(), shutdownTimeout)
+	shutdown, stop := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer stop()
 	_ = server.Shutdown(shutdown)
-	<-bootDone
+	<-boot.done
 	state.closeDB()
-	stopEngine(engine)
+	stopEngine(boot.engine)
 
 	return code
+}
+
+// preflight is the root and engine payload Run serves; ok is false once it has
+// said why it cannot.
+func (cfg Config) preflight(args Args, logf func(string, ...any)) (string, *Payload, bool) {
+	if args.Root == "" {
+		logf("--root <directory> is required")
+
+		return "", nil, false
+	}
+	info, err := os.Stat(args.Root)
+	if err != nil || !info.IsDir() {
+		logf("bad root: %s", args.Root)
+
+		return "", nil, false
+	}
+	payload := ResolvePayload(cfg.Env, cfg.ExeDir)
+	if payload == nil {
+		logf("no engine payload (babychaos/ beside the binary or %s) — nothing to serve", EnvPayloadDir)
+
+		return "", nil, false
+	}
+	root, _ := filepath.Abs(args.Root)
+
+	return root, payload, true
+}
+
+// bootRun is the engine boot Run started: the engine once the goroutine is done.
+type bootRun struct {
+	engine *Engine
+	done   chan struct{}
+}
+
+func (cfg Config) startBoot(
+	ctx context.Context,
+	payload Payload,
+	root string,
+	state *bootState,
+	logf func(string, ...any),
+	exit chan<- int,
+) *bootRun {
+	run := &bootRun{done: make(chan struct{})}
+	go func() {
+		defer close(run.done)
+		started, store, bootErr := cfg.bring(ctx, payload, root, state, func(what string) {
+			logf("engine child died (%s) — crash-only exit", what)
+			exit <- 1
+		})
+		run.engine = started
+		if bootErr != nil {
+			logf("engine boot failed: %v", bootErr)
+			state.fail(bootErr)
+
+			return
+		}
+		state.succeed(store)
+		logf("engine ready (pg 127.0.0.1:%d, chaos 127.0.0.1:%d)", started.PGPort, started.ChaosPort)
+		store.Scan(ctx)
+	}()
+
+	return run
 }
 
 // stopEngine stops the engine if the boot got as far as starting one.

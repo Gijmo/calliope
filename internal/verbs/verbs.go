@@ -66,43 +66,56 @@ func NewServer(version string, deps Deps) *mcp.Server {
 	if deps.Revisions != nil {
 		reader.revisions()
 	}
-	if deps.Focus != nil && deps.Containers != nil {
-		reader.look()
-	}
-	if deps.Focus != nil {
-		reader.unpin()
-	}
-	chaos, containers := deps.Chaos != nil, deps.Containers != nil
-	if chaos && containers {
-		reader.dissolve()
-		reader.exportNote()
-		reader.materialize()
-	}
-	if chaos {
-		reader.createNote()
-		reader.copyReference()
-		reader.deleteVerbs()
-	}
-	if chaos && deps.Tags != nil {
-		reader.tagVerbs()
-		reader.setProperties()
-	}
-	if containers {
-		reader.writeContainer()
-		reader.moveBlocks()
-		reader.readContainer()
-		reader.readContainers()
-		reader.containerHistory()
-	}
-	if containers && deps.Containers.GC != nil {
-		reader.blobCensus()
-	}
+	reader.addFocusVerbs()
+	reader.addNoteVerbs()
+	reader.addContainerVerbs()
 	reader.tagSeed()
 	if deps.Telemetry != nil {
 		reader.writingDeltas()
 	}
 
 	return reader.server
+}
+
+func (r *registry) addFocusVerbs() {
+	if r.deps.Focus != nil && r.deps.Containers != nil {
+		r.look()
+	}
+	if r.deps.Focus != nil {
+		r.unpin()
+	}
+}
+
+func (r *registry) addNoteVerbs() {
+	chaos, containers := r.deps.Chaos != nil, r.deps.Containers != nil
+	if chaos && containers {
+		r.dissolve()
+		r.exportNote()
+		r.materialize()
+	}
+	if chaos {
+		r.createNote()
+		r.copyReference()
+		r.deleteVerbs()
+	}
+	if chaos && r.deps.Tags != nil {
+		r.tagVerbs()
+		r.setProperties()
+	}
+}
+
+func (r *registry) addContainerVerbs() {
+	if r.deps.Containers == nil {
+		return
+	}
+	r.writeContainer()
+	r.moveBlocks()
+	r.readContainer()
+	r.readContainers()
+	r.containerHistory()
+	if r.deps.Containers.GC != nil {
+		r.blobCensus()
+	}
 }
 
 // add registers one verb: its advertised identity, its schemas and a handler

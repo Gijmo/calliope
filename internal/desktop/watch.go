@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,6 +62,8 @@ func isDir(path string) bool {
 func addTree(watcher *fsnotify.Watcher, root, dir string, onChange func(rel string)) {
 	_ = filepath.WalkDir(dir, func(path string, dirEntry fs.DirEntry, err error) error {
 		if err != nil {
+			slog.Debug("calliope-watch: skipping an unreadable path", "path", path, "err", err)
+
 			return nil
 		}
 		if path != dir && strings.HasPrefix(dirEntry.Name(), ".") {
@@ -119,7 +122,7 @@ func (s *Store) ingestChanged(nodeID string) {
 		return
 	}
 	abs := filepath.Join(s.root, filepath.FromSlash(nodeID))
-	raw, err := os.ReadFile(abs)
+	raw, err := os.ReadFile(filepath.Clean(abs))
 	if err == nil && s.unchanged(nodeID, string(raw)) {
 		return
 	}

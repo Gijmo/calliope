@@ -131,57 +131,74 @@ func provenanceKeys() []string {
 }
 
 func (r *registry) materialize() {
-	chaos := r.deps.Chaos
 	bodies := tree.NewBodies(r.deps.Containers, "")
 	r.add("materialize_note", typed(func(ctx context.Context, a handleArgs) *mcp.CallToolResult {
-		ident, path, bad := noteHandle("materialize_note", a.ContainerID, a.SourcePath)
-		if bad != nil {
-			return bad
-		}
-		node, err := r.resolveNote(ctx, ident, path)
-		if err != nil {
-			return failure(err)
-		}
-		var edges []chaosdial.NodeEdge
-		if node != "" {
-			found, findErr := chaos.Dial.Edges(ctx, node)
-			if findErr != nil {
-				return failure(findErr)
-			}
-			edges = found
-		}
-		if node == "" || len(edges) == 0 {
-			missing := ident
-			if missing == "" {
-				missing = path
-			}
-
-			return refuse("not_found", missing)
-		}
-		body, err := bodies.ReadBody(ctx, node)
-		if err != nil {
-			return failure(err)
-		}
-		tags := []string{}
-		provenance := map[string]string{}
-		for _, e := range edges {
-			if e.Predicate == "hasTag" && !e.IsNode {
-				tags = append(tags, e.Value)
-			}
-			if !e.IsNode && slices.Contains(provenanceKeys(), e.Predicate) {
-				provenance[e.Predicate] = e.Value
-			}
-		}
-		out := map[string]any{"container_id": node}
-		if fm, ok := notes.FrontmatterOf(edges); ok {
-			out["frontmatter"] = fm
-		}
-		blocks := make([]tree.Section, 0, len(body))
-		blocks = append(blocks, body...)
-		out["blocks"], out["tags"], out["provenance"] = blocks, tags, provenance
-
-		return answer(fmt.Sprintf("%d block(s), %d tag(s).", len(blocks), len(tags)), out)
+		return r.materializeCall(ctx, bodies, a)
 	}))
+}
+
+func (r *registry) nodeEdges(ctx context.Context, node string) ([]chaosdial.NodeEdge, error) {
+	if node == "" {
+		return nil, nil
+	}
+	found, err := r.deps.Chaos.Dial.Edges(ctx, node)
+	if err != nil {
+		return nil, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
+	}
+
+	return found, nil
+}
+
+func tagsAndProvenance(edges []chaosdial.NodeEdge) ([]string, map[string]string) {
+	tags := []string{}
+	provenance := map[string]string{}
+	for _, e := range edges {
+		if e.Predicate == "hasTag" && !e.IsNode {
+			tags = append(tags, e.Value)
+		}
+		if !e.IsNode && slices.Contains(provenanceKeys(), e.Predicate) {
+			provenance[e.Predicate] = e.Value
+		}
+	}
+
+	return tags, provenance
+}
+
+func (r *registry) materializeCall(ctx context.Context, bodies tree.NoteBodies, a handleArgs) *mcp.CallToolResult {
+	ident, path, bad := noteHandle("materialize_note", a.ContainerID, a.SourcePath)
+	if bad != nil {
+		return bad
+	}
+	node, err := r.resolveNote(ctx, ident, path)
+	if err != nil {
+		return failure(err)
+	}
+	edges, err := r.nodeEdges(ctx, node)
+	if err != nil {
+		return failure(err)
+	}
+	if node == "" || len(edges) == 0 {
+		missing := ident
+		if missing == "" {
+			missing = path
+		}
+
+		return refuse("not_found", missing)
+	}
+	body, err := bodies.ReadBody(ctx, node)
+	if err != nil {
+		return failure(err)
+	}
+	tags, provenance := tagsAndProvenance(edges)
+	out := map[string]any{"container_id": node}
+	if fm, ok := notes.FrontmatterOf(edges); ok {
+		out["frontmatter"] = fm
+	}
+	blocks := make([]tree.Section, 0, len(body))
+	blocks = append(blocks, body...)
+	out["blocks"], out["tags"], out["provenance"] = blocks, tags, provenance
+
+	return answer(fmt.Sprintf("%d block(s), %d tag(s).", len(blocks), len(tags)), out)
 }
 
 func (r *registry) dissolve() {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"git.notusmi.com/rob/calliope/internal/bus"
+	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
 	"git.notusmi.com/rob/calliope/internal/tree"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -56,9 +57,10 @@ func (r *registry) publishNote(ctx context.Context, node, authorKind string) {
 
 		return
 	}
-	var projection *bus.NoteProjection
+	var projection bus.NoteProjection
+	projected := false
 	if err == nil {
-		projection, err = projectNote(ctx, r.deps.Containers, node, authorKind)
+		projection, projected, err = projectNote(ctx, r.deps.Containers, node, authorKind)
 	}
 	if err != nil {
 		slog.Warn(
@@ -71,8 +73,8 @@ func (r *registry) publishNote(ctx context.Context, node, authorKind string) {
 
 		return
 	}
-	if projection != nil {
-		pub.Publish(ctx, *projection)
+	if projected {
+		pub.Publish(ctx, projection)
 	}
 }
 
@@ -87,12 +89,16 @@ func attributeKeys() []string {
 	return []string{title2, "source_path", "mtime", "ctime", "schema_type", "isArchived"}
 }
 
-// projectNote assembles the projection of node, or nil when its container holds
-// no prose.
-func projectNote(ctx context.Context, facet *tree.Facet, node, authorKind string) (*bus.NoteProjection, error) {
+// projectNote assembles the projection of node; the bool is false when its
+// container holds no prose.
+func projectNote(
+	ctx context.Context,
+	facet *tree.Facet,
+	node, authorKind string,
+) (bus.NoteProjection, bool, error) {
 	read, err := tree.ReadContainer(ctx, facet, node, tree.ReadOpts{})
 	if err != nil {
-		return nil, fmt.Errorf("tree.ReadContainer: %w", err)
+		return bus.NoteProjection{}, false, fmt.Errorf("tree.ReadContainer: %w", err)
 	}
 	var texts []string
 	for _, b := range read.Blocks {
@@ -102,33 +108,18 @@ func projectNote(ctx context.Context, facet *tree.Facet, node, authorKind string
 	}
 	body := joinBlocks(texts)
 	if trimmed(body) == "" {
-		return nil, nil
+		return bus.NoteProjection{}, false, nil
 	}
 	edges, err := facet.Dial.Edges(ctx, node)
 	if err != nil {
-		return nil, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
+		return bus.NoteProjection{}, false, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
-	attrs := map[string]string{}
-	tags := map[string]struct{}{}
-	name := ""
-	for _, nodeEdge := range edges {
-		if nodeEdge.IsNode {
-			continue
-		}
-		switch {
-		case nodeEdge.Predicate == "hasTag":
-			tags[nodeEdge.Value] = struct{}{}
-		case nodeEdge.Predicate == "hasName":
-			name = nodeEdge.Value
-		case slices.Contains(attributeKeys(), nodeEdge.Predicate):
-			attrs[nodeEdge.Predicate] = nodeEdge.Value
-		}
-	}
+	attrs, tags, name := noteFacts(edges)
 	history, err := tree.ContainerHistory(ctx, facet, node)
 	if err != nil {
-		return nil, fmt.Errorf("tree.ContainerHistory: %w", err)
+		return bus.NoteProjection{}, false, fmt.Errorf("tree.ContainerHistory: %w", err)
 	}
-	noteProjection := &bus.NoteProjection{Node: node, Body: body, Lifecycle: "active", AuthorKind: authorKind}
+	noteProjection := bus.NoteProjection{Node: node, Body: body, Lifecycle: "active", AuthorKind: authorKind}
 	if attrs["isArchived"] == true2 {
 		noteProjection.Lifecycle = "archived"
 	}
@@ -146,16 +137,43 @@ func projectNote(ctx context.Context, facet *tree.Facet, node, authorKind string
 		n := len(history)
 		noteProjection.Revision = &n
 	}
-	noteProjection.CreatedAt = attrs["ctime"]
-	if noteProjection.CreatedAt == "" && len(history) > 0 && history[0].At != nil {
-		noteProjection.CreatedAt = *history[0].At
-	}
-	noteProjection.UpdatedAt = attrs["mtime"]
-	if noteProjection.UpdatedAt == "" && len(history) > 0 && history[len(history)-1].At != nil {
-		noteProjection.UpdatedAt = *history[len(history)-1].At
+	noteProjection.CreatedAt, noteProjection.UpdatedAt = noteTimes(attrs, history)
+
+	return noteProjection, true, nil
+}
+
+func noteFacts(edges []chaosdial.NodeEdge) (map[string]string, map[string]struct{}, string) {
+	attrs := map[string]string{}
+	tags := map[string]struct{}{}
+	name := ""
+	for _, nodeEdge := range edges {
+		if nodeEdge.IsNode {
+			continue
+		}
+		switch {
+		case nodeEdge.Predicate == "hasTag":
+			tags[nodeEdge.Value] = struct{}{}
+		case nodeEdge.Predicate == "hasName":
+			name = nodeEdge.Value
+		case slices.Contains(attributeKeys(), nodeEdge.Predicate):
+			attrs[nodeEdge.Predicate] = nodeEdge.Value
+		}
 	}
 
-	return noteProjection, nil
+	return attrs, tags, name
+}
+
+func noteTimes(attrs map[string]string, history []chaosdial.HistoryEntry) (string, string) {
+	created := attrs["ctime"]
+	if created == "" && len(history) > 0 && history[0].At != nil {
+		created = *history[0].At
+	}
+	updated := attrs["mtime"]
+	if updated == "" && len(history) > 0 && history[len(history)-1].At != nil {
+		updated = *history[len(history)-1].At
+	}
+
+	return created, updated
 }
 
 func joinBlocks(texts []string) string {
