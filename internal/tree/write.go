@@ -437,7 +437,7 @@ func conflictError(err error, expects []chaosdial.Expect) error {
 		Code: chaosdial.CodeConflict,
 		Msg: fmt.Sprintf("write_container: conflict — slot %s no longer holds "+
 			"the content the update was based on (another writer changed it "+
-			"after oldBlobId was read); re-read the container and retry. "+
+			"after old_blob_id was read); re-read the container and retry. "+
 			"Nothing was written (blobs minted for this save remain as orphans "+
 			"for the census). [%s]", strings.Join(slots, ", "), err.Error()),
 		Violations: []any{},

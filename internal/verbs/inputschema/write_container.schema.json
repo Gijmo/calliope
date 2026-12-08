@@ -96,10 +96,15 @@
                 "pattern": "^[0-9a-f]{64}$",
                 "description": "The block slot's 64-hex token."
               },
-              "oldBlobId": {
+              "old_blob_id": {
                 "type": "string",
                 "minLength": 1,
                 "description": "The blob the slot holds now (compare-before-write)."
+              },
+              "oldBlobId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The blob the slot holds now (compare-before-write). Legacy spelling of old_blob_id; send one of the two."
               },
               "text": {
                 "type": "string",
@@ -142,10 +147,17 @@
             "required": [
               "op",
               "slot",
-              "oldBlobId",
               "text"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "x-requiredOneOf": [
+              [
+                "old_blob_id"
+              ],
+              [
+                "oldBlobId"
+              ]
+            ]
           },
           {
             "type": "object",
@@ -160,10 +172,15 @@
                 "pattern": "^[0-9a-f]{64}$",
                 "description": "The block slot's 64-hex token."
               },
-              "oldPosition": {
+              "old_position": {
                 "type": "string",
                 "minLength": 1,
                 "description": "The slot's position now (compare-before-write)."
+              },
+              "oldPosition": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The slot's position now (compare-before-write). Legacy spelling of old_position; send one of the two."
               },
               "position": {
                 "type": "string",
@@ -174,10 +191,17 @@
             "required": [
               "op",
               "slot",
-              "oldPosition",
               "position"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "x-requiredOneOf": [
+              [
+                "old_position"
+              ],
+              [
+                "oldPosition"
+              ]
+            ]
           },
           {
             "type": "object",
@@ -197,9 +221,13 @@
                 "minLength": 1,
                 "description": "The slot's position now."
               },
-              "blobId": {
+              "blob_id": {
                 "type": "string",
                 "description": "The blob the slot holds now (a placement: its origin's, as read; \"\" for a dangling placement)."
+              },
+              "blobId": {
+                "type": "string",
+                "description": "The blob the slot holds now (a placement: its origin's, as read; \"\" for a dangling placement). Legacy spelling of blob_id; send one of the two."
               },
               "placements": {
                 "description": "Removing an origin with placements: leave them dangling (each keeps its ref and reads dangling).",
@@ -210,10 +238,17 @@
             "required": [
               "op",
               "slot",
-              "position",
-              "blobId"
+              "position"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "x-requiredOneOf": [
+              [
+                "blob_id"
+              ],
+              [
+                "blobId"
+              ]
+            ]
           }
         ],
         "type": "object",

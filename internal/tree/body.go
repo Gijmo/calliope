@@ -16,7 +16,7 @@ type Section struct {
 	Text string `json:"text"`
 	// OrderKey is the fractional sort key. Sections render in ascending order,
 	// compared as raw bytes, never numerically.
-	OrderKey string `json:"orderKey"`
+	OrderKey string `json:"order_key"`
 }
 
 // SectionInput is an incoming section on a coarse save. Position is conveyed by

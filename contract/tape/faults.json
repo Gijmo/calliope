@@ -190,7 +190,7 @@
                 "minted": {
                   "0": "0000000000000000000000000000000000000000000000000000000000000004"
                 },
-                "blobIds": {
+                "blob_ids": {
                   "0": "2"
                 },
                 "tx": 4,
@@ -247,7 +247,7 @@
                 {
                   "op": "update",
                   "slot": "0000000000000000000000000000000000000000000000000000000000000004",
-                  "oldBlobId": "2",
+                  "old_blob_id": "2",
                   "text": "bar"
                 }
               ]
@@ -322,14 +322,14 @@
                   {
                     "slot": "0000000000000000000000000000000000000000000000000000000000000003",
                     "position": "a0",
-                    "blobId": "1",
+                    "blob_id": "1",
                     "text": "",
                     "dangling": false
                   },
                   {
                     "slot": "0000000000000000000000000000000000000000000000000000000000000004",
                     "position": "a1",
-                    "blobId": "2",
+                    "blob_id": "2",
                     "text": "foo",
                     "dangling": false
                   }
@@ -423,7 +423,7 @@
                 "minted": {
                   "0": "0000000000000000000000000000000000000000000000000000000000000006"
                 },
-                "blobIds": {
+                "blob_ids": {
                   "0": "2"
                 },
                 "tx": 5,
@@ -520,14 +520,14 @@
                   {
                     "slot": "0000000000000000000000000000000000000000000000000000000000000003",
                     "position": "a0",
-                    "blobId": "1",
+                    "blob_id": "1",
                     "text": "",
                     "dangling": false
                   },
                   {
                     "slot": "0000000000000000000000000000000000000000000000000000000000000006",
                     "position": "a1",
-                    "blobId": "2",
+                    "blob_id": "2",
                     "text": "moving",
                     "dangling": false
                   }
@@ -879,7 +879,7 @@
                 {
                   "op": "update",
                   "slot": "0000000000000000000000000000000000000000000000000000000000000003",
-                  "oldBlobId": "99",
+                  "old_blob_id": "99",
                   "text": "orphan"
                 }
               ]
@@ -889,10 +889,10 @@
             "status": 422,
             "content_type": "application/vnd.stellar.result+json",
             "body": {
-              "text": "conflict: write_container: conflict — slot 0000000000000000000000000000000000000000000000000000000000000003 no longer holds the content the update was based on (another writer changed it after oldBlobId was read); re-read the container and retry. Nothing was written (blobs minted for this save remain as orphans for the census). [admit: conflict: expect[0] s=0000000000000000000000000000000000000000000000000000000000000003 predicate=tree_content g=* want=held have=rev:1]",
+              "text": "conflict: write_container: conflict — slot 0000000000000000000000000000000000000000000000000000000000000003 no longer holds the content the update was based on (another writer changed it after old_blob_id was read); re-read the container and retry. Nothing was written (blobs minted for this save remain as orphans for the census). [admit: conflict: expect[0] s=0000000000000000000000000000000000000000000000000000000000000003 predicate=tree_content g=* want=held have=rev:1]",
               "structuredContent": {
                 "code": "conflict",
-                "detail": "write_container: conflict — slot 0000000000000000000000000000000000000000000000000000000000000003 no longer holds the content the update was based on (another writer changed it after oldBlobId was read); re-read the container and retry. Nothing was written (blobs minted for this save remain as orphans for the census). [admit: conflict: expect[0] s=0000000000000000000000000000000000000000000000000000000000000003 predicate=tree_content g=* want=held have=rev:1]"
+                "detail": "write_container: conflict — slot 0000000000000000000000000000000000000000000000000000000000000003 no longer holds the content the update was based on (another writer changed it after old_blob_id was read); re-read the container and retry. Nothing was written (blobs minted for this save remain as orphans for the census). [admit: conflict: expect[0] s=0000000000000000000000000000000000000000000000000000000000000003 predicate=tree_content g=* want=held have=rev:1]"
               },
               "isError": true
             }
@@ -1440,7 +1440,7 @@
                 "minted": {
                   "0": "0000000000000000000000000000000000000000000000000000000000000004"
                 },
-                "blobIds": {
+                "blob_ids": {
                   "0": "2"
                 },
                 "tx": 4,
@@ -1499,14 +1499,14 @@
                   {
                     "slot": "0000000000000000000000000000000000000000000000000000000000000003",
                     "position": "a0",
-                    "blobId": "1",
+                    "blob_id": "1",
                     "text": "",
                     "dangling": false
                   },
                   {
                     "slot": "0000000000000000000000000000000000000000000000000000000000000004",
                     "position": "a1",
-                    "blobId": "2",
+                    "blob_id": "2",
                     "text": null,
                     "dangling": true
                   }

@@ -168,7 +168,7 @@ func verbDefs3() map[string]toolDef {
 				"as it stood at that transaction (members since removed included). A tree fact " +
 				"naming an absent blob surfaces as dangling (text null) — reported, never " +
 				"fabricated. A placement block (one that references another slot) carries ref " +
-				"{slot, container} and reads its origin's blobId and text, as of the same " +
+				"{slot, container} and reads its origin's blob_id and text, as of the same " +
 				"transaction; an orphaned placement is dangling with ref kept.",
 			readOnly: true, destructive: false, idempotent: true,
 		},
@@ -204,7 +204,7 @@ func verbDefs3() map[string]toolDef {
 			title: "Search bodies",
 			description: "Findability F2: search(query, scope) — ranked hits with snippets over the " +
 				"backend's corpus, RRF-fused across the available arms (full-text, semantic, " +
-				"remote). Returns { hits: [{ id, snippet, score, arms }], armsQueried, armsDark " +
+				"remote). Returns { hits: [{ id, snippet, score, arms }], arms_queried, arms_dark " +
 				"} — a dark arm is NAMED, never hidden; no arms queried + arms dark means the " +
 				"backend has no search provider (or no index yet), distinct from zero matches.",
 			readOnly: true, destructive: false, idempotent: true,

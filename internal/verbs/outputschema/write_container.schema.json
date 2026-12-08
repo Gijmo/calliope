@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_write_container/v1",
   "title": "calliope_write_container \u2014 the answer",
-  "description": "One container save. noop says nothing was written. An ops save also answers applied, minted and blobIds; a replacements save answers container, counts and slots_changed; an ops save may add routed (edits sent to the origin of a placement) and orphaned (placements left dangling by removing their origin); a notes-tenant save adds the inline-tag outcome (tags, or tags_error when the reconcile failed). A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+  "description": "One container save. noop says nothing was written. An ops save also answers applied, minted and blob_ids; a replacements save answers container, counts and slots_changed; an ops save may add routed (edits sent to the origin of a placement) and orphaned (placements left dangling by removing their origin); a notes-tenant save adds the inline-tag outcome (tags, or tags_error when the reconcile failed). A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
   "type": "object",
   "properties": {
     "noop": {
@@ -24,7 +24,7 @@
         "type": "string"
       }
     },
-    "blobIds": {
+    "blob_ids": {
       "type": "object",
       "additionalProperties": {
         "type": "string"

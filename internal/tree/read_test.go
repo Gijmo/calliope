@@ -86,7 +86,7 @@ func TestReadsThePastRemovedMembersReappearAsOf(t *testing.T) {
 	rig.write(doc, []Op{remove(doomed.Slot, "a1", blobOf(t, doomed))})
 	eq(t, texts(rig.read(doc, ReadOpts{}).Blocks), []string{"keeper"}, "head")
 	past := rig.read(doc, ReadOpts{AsOfTx: &before})
-	eq(t, *past.AsOfTx, before, "asOfTx")
+	eq(t, *past.AsOfTx, before, "as_of_tx")
 	eq(t, texts(past.Blocks), []string{"keeper", "doomed"}, "as-of")
 }
 
@@ -748,18 +748,18 @@ func TestABlockMarshalsToTheWireShape(t *testing.T) {
 	}{
 		{
 			Block{Slot: "s", Position: "p", BlobID: new("7"), Text: &text},
-			`{"slot":"s","position":"p","blobId":"7","text":"hi","dangling":false}`,
+			`{"slot":"s","position":"p","blob_id":"7","text":"hi","dangling":false}`,
 		},
 		{
 			Block{Slot: "s", Position: "p", Dangling: true},
-			`{"slot":"s","position":"p","blobId":null,"text":null,"dangling":true}`,
+			`{"slot":"s","position":"p","blob_id":null,"text":null,"dangling":true}`,
 		},
 		{
 			Block{Slot: "s", Position: "p", Facts: []BlockFact{}},
-			`{"slot":"s","position":"p","blobId":null,"text":null,"dangling":false,"facts":[]}`,
+			`{"slot":"s","position":"p","blob_id":null,"text":null,"dangling":false,"facts":[]}`,
 		},
 		{Block{Slot: "s", Position: "p", Placements: []Placement{}, Ref: &BlockRef{Slot: "o", Container: "c"}},
-			`{"slot":"s","position":"p","blobId":null,"text":null,"dangling":false,` +
+			`{"slot":"s","position":"p","blob_id":null,"text":null,"dangling":false,` +
 				`"ref":{"slot":"o","container":"c"},"placements":[]}`},
 		{Block{
 			Slot:       "s",
@@ -767,7 +767,7 @@ func TestABlockMarshalsToTheWireShape(t *testing.T) {
 			Facts:      []BlockFact{{Predicate: links, Form: literal2, Value: "x"}},
 			Placements: []Placement{{Slot: "q"}},
 		},
-			`{"slot":"s","position":"p","blobId":null,"text":null,"dangling":false,` +
+			`{"slot":"s","position":"p","blob_id":null,"text":null,"dangling":false,` +
 				`"facts":[{"predicate":"links","form":"literal","value":"x"}],"placements":[{"slot":"q"}]}`},
 	}
 	for _, c := range cases {

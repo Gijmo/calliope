@@ -21,8 +21,8 @@
               "text": "0 hit(s) (dark: fts, semantic).",
               "structuredContent": {
                 "hits": [],
-                "armsQueried": [],
-                "armsDark": ["fts", "semantic"]
+                "arms_queried": [],
+                "arms_dark": ["fts", "semantic"]
               },
               "isError": false
             }
@@ -47,8 +47,8 @@
               "text": "0 hit(s) (dark: fts, semantic).",
               "structuredContent": {
                 "hits": [],
-                "armsQueried": [],
-                "armsDark": ["fts", "semantic"]
+                "arms_queried": [],
+                "arms_dark": ["fts", "semantic"]
               },
               "isError": false
             }

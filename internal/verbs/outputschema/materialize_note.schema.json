@@ -22,14 +22,14 @@
           "text": {
             "type": "string"
           },
-          "orderKey": {
+          "order_key": {
             "type": "string"
           }
         },
         "required": [
           "id",
           "text",
-          "orderKey"
+          "order_key"
         ]
       }
     },

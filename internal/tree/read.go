@@ -40,13 +40,13 @@ type Block struct {
 	Placements []Placement
 }
 
-// MarshalJSON is the wire shape: blobId and text are null when dangling, and
+// MarshalJSON is the wire shape: blob_id and text are null when dangling, and
 // facts and placements are present, even empty, exactly when the read asked.
 func (b Block) MarshalJSON() ([]byte, error) {
 	type wire struct {
 		Slot       string       `json:"slot"`
 		Position   string       `json:"position"`
-		BlobID     *string      `json:"blobId"`
+		BlobID     *string      `json:"blob_id"`
 		Text       *string      `json:"text"`
 		Dangling   bool         `json:"dangling"`
 		Facts      *[]BlockFact `json:"facts,omitempty"`
@@ -87,7 +87,7 @@ type ReadOpts struct {
 type ReadResult struct {
 	Blocks []Block `json:"blocks"`
 	// AsOfTx is echoed when this was an as-of read.
-	AsOfTx *int64 `json:"asOfTx,omitempty"`
+	AsOfTx *int64 `json:"as_of_tx,omitempty"`
 }
 
 func refBlock(ref string, homes map[string]string) *BlockRef {
