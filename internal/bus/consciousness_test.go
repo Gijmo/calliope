@@ -150,7 +150,6 @@ func TestTheWireWritesTheIDAsAnIntegerLiteral(t *testing.T) {
 }
 
 func TestPublishKeysByTheRow(t *testing.T) {
-	t.Parallel()
 	ResetConsciousnessMetrics()
 	producer := &MemoryProducer{}
 	publisher := NewConsciousnessPublisher(producer, func() time.Time { return fixedAt() })
@@ -179,7 +178,6 @@ func TestPublishKeysByTheRow(t *testing.T) {
 }
 
 func TestRetractTombstonesTheRowsKey(t *testing.T) {
-	t.Parallel()
 	ResetConsciousnessMetrics()
 	producer := &MemoryProducer{}
 	publisher := NewConsciousnessPublisher(producer, nil)
@@ -198,7 +196,6 @@ func TestRetractTombstonesTheRowsKey(t *testing.T) {
 }
 
 func TestPublishWithTheWallClockDefault(t *testing.T) {
-	t.Parallel()
 	ResetConsciousnessMetrics()
 	producer := &MemoryProducer{}
 	if !NewConsciousnessPublisher(producer, nil).Publish(bg(), NoteProjection{Node: nodeAB(), Body: testProse}) {
@@ -210,7 +207,6 @@ func TestPublishWithTheWallClockDefault(t *testing.T) {
 }
 
 func TestFailuresAreCountedNeverThrown(t *testing.T) {
-	t.Parallel()
 	ResetConsciousnessMetrics()
 	buf := captureLog(t)
 	producer := &MemoryProducer{Err: errBoom}
@@ -241,7 +237,6 @@ func TestFailuresAreCountedNeverThrown(t *testing.T) {
 }
 
 func TestABadTokenIsACompileFailureWithItsOwnReason(t *testing.T) {
-	t.Parallel()
 	ResetConsciousnessMetrics()
 	buf := captureLog(t)
 	producer := &MemoryProducer{}
@@ -261,7 +256,6 @@ func TestABadTokenIsACompileFailureWithItsOwnReason(t *testing.T) {
 }
 
 func TestAContractRefusalIsHandledLikeABrokerFault(t *testing.T) {
-	t.Parallel()
 	ResetConsciousnessMetrics()
 	captureLog(t)
 	producer := &MemoryProducer{}
@@ -312,7 +306,6 @@ func TestEmitIsOnWhenTheFleetHandsABroker(t *testing.T) {
 }
 
 func TestNoPublisherNoWiredMetric(t *testing.T) {
-	t.Parallel()
 	ResetConsciousnessMetrics()
 	if got := ConsciousnessMetrics()["calliope_consciousness_publisher_wired"]; got != 0 {
 		t.Errorf("wired = %d, want 0", got)
@@ -320,7 +313,6 @@ func TestNoPublisherNoWiredMetric(t *testing.T) {
 }
 
 func TestMakeConsciousnessPublisher(t *testing.T) {
-	t.Parallel()
 	var opened []string
 	open := func(bootstrap, clientID string) (Producer, error) {
 		opened = append(opened, bootstrap+"|"+clientID)

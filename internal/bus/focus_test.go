@@ -384,7 +384,6 @@ func (c *fakeClock) next(t *testing.T) waitReq {
 }
 
 func TestTheConsumerFoldsEveryStreamedRecordLastWriteWinning(t *testing.T) {
-	t.Parallel()
 	buf := captureLog(t)
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(stream)}}
@@ -417,7 +416,6 @@ func TestTheConsumerFoldsEveryStreamedRecordLastWriteWinning(t *testing.T) {
 }
 
 func TestASubscriptionThatCannotOpenIsRetriedAfterTheDelayWithAFreshOne(t *testing.T) {
-	t.Parallel()
 	buf := captureLog(t)
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){
@@ -443,7 +441,6 @@ func TestASubscriptionThatCannotOpenIsRetriedAfterTheDelayWithAFreshOne(t *testi
 }
 
 func TestAStreamThatDiesMidFlightIsReportedAndReconnected(t *testing.T) {
-	t.Parallel()
 	buf := captureLog(t)
 	first, second := newFakeStream(), newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(first), serving(second)}}
@@ -466,7 +463,6 @@ func TestAStreamThatDiesMidFlightIsReportedAndReconnected(t *testing.T) {
 }
 
 func TestAStreamThatSimplyEndsIsReconnectedToo(t *testing.T) {
-	t.Parallel()
 	buf := captureLog(t)
 	first, second := newFakeStream(), newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(first), serving(second)}}
@@ -503,7 +499,6 @@ func TestStopDuringTheRetryDelayCancelsTheRetry(t *testing.T) {
 }
 
 func TestTheDefaultsResolveTheBootstrapFromTheEnvironmentAndTheDelayFromTheDeclaration(t *testing.T) {
-	t.Parallel()
 	buf := captureLog(t)
 	stream := newFakeStream()
 	sub := &subscriber{behaviors: []func() (FocusStream, error){serving(stream)}}
@@ -521,7 +516,6 @@ func TestTheDefaultsResolveTheBootstrapFromTheEnvironmentAndTheDelayFromTheDecla
 }
 
 func TestTheKafkaSubscribeIsTheDefaultAndRefusesABadBootstrap(t *testing.T) {
-	t.Parallel()
 	buf := captureLog(t)
 	clock := newFakeClock()
 	consumer := StartFocusConsumer(&FocusRegister{}, FocusOptions{Bootstrap: "[bad", Clock: clock})
@@ -536,7 +530,6 @@ func TestTheKafkaSubscribeIsTheDefaultAndRefusesABadBootstrap(t *testing.T) {
 }
 
 func TestKafkaSubscribeOpensAClientWithoutDialling(t *testing.T) {
-	t.Parallel()
 	captureLog(t)
 	stream, err := KafkaSubscribe("127.0.0.1:1")(bg())
 	if err != nil || stream == nil {
