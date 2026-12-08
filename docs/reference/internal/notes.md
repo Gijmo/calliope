@@ -16,6 +16,7 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
 - [func AssertAdditiveAttrs\(ctx context.Context, dial chaosdial.Dial, scope, nodeID string, pairs \[\]Attr\) error](<#AssertAdditiveAttrs>)
 - [func BuildQuery\(observation Observation\) converge.FactsQuery](<#BuildQuery>)
 - [func Collate\(a, b string\) int](<#Collate>)
+- [func ConvergeCases\(\) \[\]string](<#ConvergeCases>)
 - [func ConvergeMetrics\(\) map\[string\]int64](<#ConvergeMetrics>)
 - [func ConvergeMode\(getenv func\(string\) string\) string](<#ConvergeMode>)
 - [func ExtractInlineTags\(text string\) \[\]string](<#ExtractInlineTags>)
@@ -25,13 +26,14 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
 - [func NormalizeTag\(raw string\) string](<#NormalizeTag>)
 - [func Observe\(ctx context.Context, observation Observation, getenv func\(string\) string\)](<#Observe>)
 - [func ReconcileAttrs\(ctx context.Context, dial chaosdial.Dial, scope, nodeID string, next \*Attrs\) error](<#ReconcileAttrs>)
+- [func ReservedPredicates\(\) map\[string\]struct\{\}](<#ReservedPredicates>)
 - [func ResetConvergeMetrics\(\)](<#ResetConvergeMetrics>)
 - [func Visible\[T any\]\(items \[\]T, hidden IDSet, idOf func\(T\) string\) \[\]T](<#Visible>)
 - [func WithFrontmatter\(markdown string, yaml \*string\) string](<#WithFrontmatter>)
 - [type ActConfig](<#ActConfig>)
   - [func ActConfigFromEnv\(getenv func\(string\) string\) ActConfig](<#ActConfigFromEnv>)
-- [type ActRefusal](<#ActRefusal>)
-  - [func \(e \*ActRefusal\) Error\(\) string](<#ActRefusal.Error>)
+- [type ActRefusalError](<#ActRefusalError>)
+  - [func \(e \*ActRefusalError\) Error\(\) string](<#ActRefusalError.Error>)
 - [type Attr](<#Attr>)
 - [type Attrs](<#Attrs>)
   - [func \(a \*Attrs\) Get\(predicate string\) \(string, bool\)](<#Attrs.Get>)
@@ -73,7 +75,10 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
   - [func \(s \*FixtureTagStore\) Upsert\(\_ context.Context, nodeID, tag, source string\) error](<#FixtureTagStore.Upsert>)
 - [type HeldEdge](<#HeldEdge>)
 - [type IDSet](<#IDSet>)
+  - [func DeletableOwners\(\) IDSet](<#DeletableOwners>)
   - [func SuppressedNotes\(ctx context.Context, dial chaosdial.Dial, scope string\) \(IDSet, error\)](<#SuppressedNotes>)
+  - [func SystemPredicates\(\) IDSet](<#SystemPredicates>)
+  - [func WriteVerbPaths\(\) IDSet](<#WriteVerbPaths>)
   - [func \(s IDSet\) Has\(id string\) bool](<#IDSet.Has>)
 - [type JtiStore](<#JtiStore>)
 - [type MemoryJtiStore](<#MemoryJtiStore>)
@@ -84,6 +89,7 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
 - [type NoteRestore](<#NoteRestore>)
 - [type NoteSuppression](<#NoteSuppression>)
 - [type NoteTypeSet](<#NoteTypeSet>)
+  - [func NoteTypes\(\) NoteTypeSet](<#NoteTypes>)
   - [func \(t NoteTypeSet\) OrDefault\(\) NoteTypeSet](<#NoteTypeSet.OrDefault>)
 - [type NotesSinkError](<#NotesSinkError>)
   - [func \(e \*NotesSinkError\) Error\(\) string](<#NotesSinkError.Error>)
@@ -148,7 +154,7 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
 
 ## Constants
 
-<a name="CodeActInvalid"></a>The stable codes of an ActRefusal.
+<a name="CodeActInvalid"></a>The stable codes of an ActRefusalError.
 
 ```go
 const (
@@ -311,62 +317,10 @@ const TagSchemaSQL = `CREATE TABLE IF NOT EXISTS note_tags (
 
 ## Variables
 
-<a name="ConvergeCases"></a>ConvergeCases are the disagreement cases; all three gate the enforce flip.
-
-```go
-var ConvergeCases = []string{converge.CaseOutcome, converge.CaseOps, converge.CaseRefusal}
-```
-
-<a name="DeletableOwners"></a>DeletableOwners are the owner anchors whose notes this verb may delete: calliope's own mints carry no owner claim \(chaos derives unclaimed\). Any other owner is a star that claimed the note, and the note is that star's to delete.
-
-```go
-var DeletableOwners = IDSet{"unclaimed": {}, "calliope": {}}
-```
-
 <a name="HandleRE"></a>HandleRE is the shape of a human handle.
 
 ```go
 var HandleRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
-```
-
-<a name="NoteTypes"></a>NoteTypes is the types every caller may delete: a Note, and nothing else.
-
-```go
-var NoteTypes = NoteTypeSet{NoteKind}
-```
-
-<a name="ReservedPredicates"></a>ReservedPredicates are the predicates another writer owns: identity and structure \(create\_note, the tree\), the tag path, the dissolve sink's provenance attributes and the migration plumbing.
-
-```go
-var ReservedPredicates = map[string]struct{}{
-    "kind": {}, HasTag: {}, Frontmatter: {},
-    "tree_position": {}, "tree_content": {}, "anchorsRole": {},
-
-    "file_path": {}, "dissolved_at": {},
-    "sections_migrated": {}, "migration_provenance": {}, "migrated_from_section": {},
-    "migrated_container_id": {}, "comments_on": {}, IsArchived: {}, SuppressedPredicate: {},
-    // contains filtered or unexported fields
-}
-```
-
-<a name="SystemPredicates"></a>SystemPredicates are the edges chaos writes itself: never retracted, never evidence of a note.
-
-```go
-var SystemPredicates = IDSet{"hasKind": {}, /* contains filtered or unexported fields */}
-```
-
-<a name="WriteVerbPaths"></a>WriteVerbPaths are the REST paths an assertion may ride: the six body\-write verbs, plus delete\_note's live face. The adapter spells dry\_run:false as the /live path suffix; calliope's other verbs have no dry\_run, force or confirm, so they have no suffixed path.
-
-```go
-var WriteVerbPaths = IDSet{
-    "/v1/write_container":  {},
-    "/v1/create_note":      {},
-    "/v1/set_properties":   {},
-    "/v1/delete_note":      {},
-    "/v1/delete_note/live": {},
-    "/v1/restore_note":     {},
-    "/v1/move_blocks":      {},
-}
 ```
 
 <a name="ArchivedEdges"></a>
@@ -404,6 +358,15 @@ func Collate(a, b string) int
 ```
 
 Collate is localeCompare for tags: the order a tag listing is returned in.
+
+<a name="ConvergeCases"></a>
+## func ConvergeCases
+
+```go
+func ConvergeCases() []string
+```
+
+ConvergeCases are the disagreement cases; all three gate the enforce flip.
 
 <a name="ConvergeMetrics"></a>
 ## func ConvergeMetrics
@@ -486,6 +449,15 @@ func ReconcileAttrs(ctx context.Context, dial chaosdial.Dial, scope, nodeID stri
 
 ReconcileAttrs reconciles the note's provenance attribute edges to next: assert missing values, retract superseded ones. One admit batch; zero ops is zero calls.
 
+<a name="ReservedPredicates"></a>
+## func ReservedPredicates
+
+```go
+func ReservedPredicates() map[string]struct{}
+```
+
+ReservedPredicates are the predicates another writer owns: identity and structure \(create\_note, the tree\), the tag path, the dissolve sink's provenance attributes and the migration plumbing.
+
 <a name="ResetConvergeMetrics"></a>
 ## func ResetConvergeMetrics
 
@@ -533,24 +505,24 @@ func ActConfigFromEnv(getenv func(string) string) ActConfig
 
 ActConfigFromEnv is the config from the environment: CALLIOPE\_ACT\_TRUST\_DOMAIN, else the default.
 
-<a name="ActRefusal"></a>
-## type ActRefusal
+<a name="ActRefusalError"></a>
+## type ActRefusalError
 
-ActRefusal is why an assertion was not honoured: the HTTP status \(401, 403, 413 or 503\) and a stable code.
+ActRefusalError is why an assertion was not honoured: the HTTP status \(401, 403, 413 or 503\) and a stable code.
 
 ```go
-type ActRefusal struct {
+type ActRefusalError struct {
     Status int
     Code   string
     Detail string
 }
 ```
 
-<a name="ActRefusal.Error"></a>
-### func \(\*ActRefusal\) Error
+<a name="ActRefusalError.Error"></a>
+### func \(\*ActRefusalError\) Error
 
 ```go
-func (e *ActRefusal) Error() string
+func (e *ActRefusalError) Error() string
 ```
 
 
@@ -1022,6 +994,15 @@ IDSet is a set of node tokens.
 type IDSet map[string]struct{}
 ```
 
+<a name="DeletableOwners"></a>
+### func DeletableOwners
+
+```go
+func DeletableOwners() IDSet
+```
+
+DeletableOwners are the owner anchors whose notes this verb may delete: calliope's own mints carry no owner claim \(chaos derives unclaimed\). Any other owner is a star that claimed the note, and the note is that star's to delete.
+
 <a name="SuppressedNotes"></a>
 ### func SuppressedNotes
 
@@ -1030,6 +1011,24 @@ func SuppressedNotes(ctx context.Context, dial chaosdial.Dial, scope string) (ID
 ```
 
 SuppressedNotes is the notes the marker hides on scope: one indexed point lookup.
+
+<a name="SystemPredicates"></a>
+### func SystemPredicates
+
+```go
+func SystemPredicates() IDSet
+```
+
+SystemPredicates are the edges chaos writes itself: never retracted, never evidence of a note.
+
+<a name="WriteVerbPaths"></a>
+### func WriteVerbPaths
+
+```go
+func WriteVerbPaths() IDSet
+```
+
+WriteVerbPaths are the REST paths an assertion may ride: the six body\-write verbs, plus delete\_note's live face. The adapter spells dry\_run:false as the /live path suffix; calliope's other verbs have no dry\_run, force or confirm, so they have no suffixed path.
 
 <a name="IDSet.Has"></a>
 ### func \(IDSet\) Has
@@ -1157,6 +1156,15 @@ NoteTypeSet is the hasType values that count as a note, in the order a refusal n
 ```go
 type NoteTypeSet []string
 ```
+
+<a name="NoteTypes"></a>
+### func NoteTypes
+
+```go
+func NoteTypes() NoteTypeSet
+```
+
+NoteTypes is the types every caller may delete: a Note, and nothing else.
 
 <a name="NoteTypeSet.OrDefault"></a>
 ### func \(NoteTypeSet\) OrDefault

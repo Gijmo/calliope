@@ -11,7 +11,6 @@ Package tree is calliope's container tree over the chaos graph: a container hold
 ## Index
 
 - [Constants](<#constants>)
-- [Variables](<#variables>)
 - [func AllowAllPlacements\(PlacementRequest\) error](<#AllowAllPlacements>)
 - [func BirthOps\(container, slotLabel, position string, fourth Fourth, factOps ...chaosdial.Op\) \[\]chaosdial.Op](<#BirthOps>)
 - [func ContainerHistory\(ctx context.Context, facet \*Facet, container string\) \(\[\]chaosdial.HistoryEntry, error\)](<#ContainerHistory>)
@@ -31,6 +30,7 @@ Package tree is calliope's container tree over the chaos graph: a container hold
 - [func RetractSpanOps\(slot string, edges \[\]chaosdial.NodeEdge, facts \[\]SlotFact\) \[\]chaosdial.Op](<#RetractSpanOps>)
 - [func SaveContainerBody\(ctx context.Context, facet \*Facet, container string, sections \[\]SectionInput, tenant string\) error](<#SaveContainerBody>)
 - [func SlotFactOps\(subject string, facts \[\]SlotFact\) \[\]chaosdial.Op](<#SlotFactOps>)
+- [func SlotFactPredicates\(\) \[\]string](<#SlotFactPredicates>)
 - [func Str\(s string\) \*string](<#Str>)
 - [func TenantOfSlot\(ctx context.Context, dial chaosdial.Dial, slot, fallback string, scope func\(string\) string\) \(string, error\)](<#TenantOfSlot>)
 - [func TextHash\(text string\) string](<#TextHash>)
@@ -205,30 +205,6 @@ const PlacementsOrphan = "orphan"
 const ReadContainersMax = 500
 ```
 
-## Variables
-
-<a name="SlotFactPredicates"></a>SlotFactPredicates is the closed predicate allow\-list of a slot's metadata, in the order a read answers them.
-
-```go
-var SlotFactPredicates = []string{
-    authoredby,
-    "writtenIn",
-    "fromCheckpoint",
-    quotes,
-    links,
-    writtenat,
-    authorkind,
-    contenthash,
-    "signedAs",
-    "inSeat",
-    authored,
-    "legacyId",
-    spanfrom,
-    spanto,
-    turnsdigest,
-}
-```
-
 <a name="AllowAllPlacements"></a>
 ## func AllowAllPlacements
 
@@ -399,6 +375,15 @@ func SlotFactOps(subject string, facts []SlotFact) []chaosdial.Op
 ```
 
 SlotFactOps is the addEdge ops for validated facts on subject, a token or a batch\-local label.
+
+<a name="SlotFactPredicates"></a>
+## func SlotFactPredicates
+
+```go
+func SlotFactPredicates() []string
+```
+
+SlotFactPredicates is the closed predicate allow\-list of a slot's metadata, in the order a read answers them.
 
 <a name="Str"></a>
 ## func Str

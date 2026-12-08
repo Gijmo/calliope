@@ -13,6 +13,7 @@ Command calliope is the notes star: sovereign owner of Rob's notes, served over 
 - [Constants](<#constants>)
 - [type Config](<#Config>)
   - [func LoadConfig\(getenv func\(string\) string\) \(Config, error\)](<#LoadConfig>)
+- [type Seams](<#Seams>)
 
 
 ## Constants
@@ -46,6 +47,8 @@ type Config struct {
     OTLPEndpoint string
     // Getenv reads the environment the verbs, the gate and the door read.
     Getenv func(string) string
+    // Seams are the process's reach to the database, the broker and telemetry.
+    Seams Seams
 }
 ```
 
@@ -57,6 +60,19 @@ func LoadConfig(getenv func(string) string) (Config, error)
 ```
 
 LoadConfig reads the environment. The pg backend refuses to start without a DATABASE\_URL: a pool built without one would fall back to libpq defaults, a third wrong store.
+
+<a name="Seams"></a>
+## type Seams
+
+Seams are the process's reach to the database, the broker and the telemetry exporter. A nil member is the production one; a test sets its own on the Config it boots.
+
+```go
+type Seams struct {
+    Connect        func(context.Context, string, dbauth.SVIDSource) (pgdb.DB, func(), error)
+    NewProducer    func(bootstrap, clientID string) (producer, error)
+    StartTelemetry func(context.Context, telemetry.Config, time.Duration) telemetry.Shutdown
+}
+```
 
 # calliope\-payload
 

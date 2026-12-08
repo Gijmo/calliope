@@ -12,6 +12,7 @@ The exported identifiers of every package of `git.notusmi.com/rob/calliope`, ren
 - `const Version`
 - `type Config`
     - `func LoadConfig(getenv func(string) string) (Config, error)`
+- `type Seams`
 
 ## cmd/calliope-payload
 
@@ -34,7 +35,8 @@ No exported identifiers.
 
 [Reference](internal/asserts.md) — Package asserts holds the test-side checked type assertion.
 
-- `func As[T any](t testing.TB, v any) T`
+- `func As[T any](tb testing.TB, v any) T`
+- `func NoErr(tb testing.TB, err error)`
 
 ## internal/blobs
 
@@ -106,24 +108,24 @@ No exported identifiers.
 - `const FocusRebalanceTimeout`
 - `const FocusRetryDelay`
 - `const DefaultBootstrap`
-- `var MetadataKeys`
 - `func Bootstrap(getenv func(string) string) string`
 - `func ConsciousnessMetrics() map[string]int64`
 - `func EmitEnabled(getenv func(string) string) bool`
 - `func ErosURL(getenv func(string) string) string`
 - `func Escalates(total int64) bool`
 - `func HandleTelemetryMessage(register *FocusRegister, raw []byte, now func() time.Time)`
-- `func IngestBatch(ctx context.Context, producer Producer, events json.RawMessage) (IngestAnswer, *AglaiaRefusal)`
+- `func IngestBatch(ctx context.Context, producer Producer, events json.RawMessage) (IngestAnswer, *AglaiaRefusalError)`
+- `func MetadataKeys() []string`
 - `func NoteEvent(noteProjection NoteProjection, now time.Time) (kafkatopics.ConsciousnessEvent, error)`
 - `func NoteKey(node string) (string, error)`
-- `func ReadTagSeed(getenv func(string) string) (TagSeed, *AglaiaRefusal)`
+- `func ReadTagSeed(getenv func(string) string) (TagSeed, *AglaiaRefusalError)`
 - `func RecordSourceID(ref string) int64`
 - `func ResetConsciousnessMetrics()`
 - `func ResolveBootstrap(getenv func(string) string) string`
 - `func StyxRef(node string) (string, error)`
 - `func TelemetryRecords(events []json.RawMessage) ([]*kgo.Record, error)`
-- `type AglaiaRefusal`
-    - `func (r *AglaiaRefusal) Error() string`
+- `type AglaiaRefusalError`
+    - `func (r *AglaiaRefusalError) Error() string`
 - `type BodyPointer`
 - `type Caller`
 - `type ConsciousnessPublisher`
@@ -181,13 +183,12 @@ No exported identifiers.
 - `const NoteRootKind`
 - `const NoteRootLabel`
 - `const AnchorsRole`
+- `const NodeTokenPattern`
+- `const NodeRefPattern`
 - `const DomainNode`
 - `const DomainScalar`
 - `const DomainBlob`
 - `const FixtureAuthor`
-- `var NodeTokenPattern`
-- `var NodeRefPattern`
-- `var Tenants`
 - `func CanonicalOps(ops []Op) []map[string]any`
 - `func ChaosRows(raw any) ([]any, bool)`
 - `func CodeOf(err error) string`
@@ -206,6 +207,7 @@ No exported identifiers.
 - `func ScopeHash(name string) string`
 - `func ShapeFromTexts(texts []string) (any, error)`
 - `func TenantScope(tenant string, lookup func(string) (string, bool)) string`
+- `func Tenants() []string`
 - `func WithAuthor(ctx context.Context, a Author) context.Context`
 - `func WithCallerSubject(ctx context.Context, subject string) context.Context`
 - `type AdmitCall`
@@ -337,6 +339,7 @@ No exported identifiers.
     - `const EngineBooting`
     - `const EngineReady`
     - `const EngineFailed`
+- `type Files`
 - `type LocalDial`
     - `func NewLocalDial(chaosURL string) *LocalDial`
     - `func NewLocalDialOver(chaos chaosdial.Caller, author string) *LocalDial`
@@ -346,8 +349,8 @@ No exported identifiers.
 - `type Options`
 - `type Payload`
     - `func ResolvePayload(lookup func(string) (string, bool), exeDir string) *Payload`
-- `type Refusal`
-    - `func (r *Refusal) Error() string`
+- `type RefusalError`
+    - `func (r *RefusalError) Error() string`
 - `type RevisionBodyResult`
     - `func ReadBodyAt(ctx context.Context, client BodyClient, nodeID, revision string) (RevisionBodyResult, error)`
 - `type RevisionMeta`
@@ -426,17 +429,12 @@ No exported identifiers.
 - `const LeewayS`
 - `const RevisionSchemaSQL`
 - `const TagSchemaSQL`
-- `var ConvergeCases`
-- `var DeletableOwners`
 - `var HandleRE`
-- `var NoteTypes`
-- `var ReservedPredicates`
-- `var SystemPredicates`
-- `var WriteVerbPaths`
 - `func ArchivedEdges(edges []chaosdial.NodeEdge) bool`
 - `func AssertAdditiveAttrs(ctx context.Context, dial chaosdial.Dial, scope, nodeID string, pairs []Attr) error`
 - `func BuildQuery(observation Observation) converge.FactsQuery`
 - `func Collate(a, b string) int`
+- `func ConvergeCases() []string`
 - `func ConvergeMetrics() map[string]int64`
 - `func ConvergeMode(getenv func(string) string) string`
 - `func ExtractInlineTags(text string) []string`
@@ -446,13 +444,14 @@ No exported identifiers.
 - `func NormalizeTag(raw string) string`
 - `func Observe(ctx context.Context, observation Observation, getenv func(string) string)`
 - `func ReconcileAttrs(ctx context.Context, dial chaosdial.Dial, scope, nodeID string, next *Attrs) error`
+- `func ReservedPredicates() map[string]struct{}`
 - `func ResetConvergeMetrics()`
 - `func Visible[T any](items []T, hidden IDSet, idOf func(T) string) []T`
 - `func WithFrontmatter(markdown string, yaml *string) string`
 - `type ActConfig`
     - `func ActConfigFromEnv(getenv func(string) string) ActConfig`
-- `type ActRefusal`
-    - `func (e *ActRefusal) Error() string`
+- `type ActRefusalError`
+    - `func (e *ActRefusalError) Error() string`
 - `type Attr`
 - `type Attrs`
     - `func (a *Attrs) Get(predicate string) (string, bool)`
@@ -494,7 +493,10 @@ No exported identifiers.
     - `func (s *FixtureTagStore) Upsert(_ context.Context, nodeID, tag, source string) error`
 - `type HeldEdge`
 - `type IDSet`
+    - `func DeletableOwners() IDSet`
     - `func SuppressedNotes(ctx context.Context, dial chaosdial.Dial, scope string) (IDSet, error)`
+    - `func SystemPredicates() IDSet`
+    - `func WriteVerbPaths() IDSet`
     - `func (s IDSet) Has(id string) bool`
 - `type JtiStore`
 - `type MemoryJtiStore`
@@ -505,6 +507,7 @@ No exported identifiers.
 - `type NoteRestore`
 - `type NoteSuppression`
 - `type NoteTypeSet`
+    - `func NoteTypes() NoteTypeSet`
     - `func (t NoteTypeSet) OrDefault() NoteTypeSet`
 - `type NotesSinkError`
     - `func (e *NotesSinkError) Error() string`
@@ -629,7 +632,6 @@ No exported identifiers.
 - `const DefaultTenant`
 - `const PlacementsOrphan`
 - `const ReadContainersMax`
-- `var SlotFactPredicates`
 - `func AllowAllPlacements(PlacementRequest) error`
 - `func BirthOps(container, slotLabel, position string, fourth Fourth, factOps ...chaosdial.Op) []chaosdial.Op`
 - `func ContainerHistory(ctx context.Context, facet *Facet, container string) ([]chaosdial.HistoryEntry, error)`
@@ -649,6 +651,7 @@ No exported identifiers.
 - `func RetractSpanOps(slot string, edges []chaosdial.NodeEdge, facts []SlotFact) []chaosdial.Op`
 - `func SaveContainerBody( ctx context.Context, facet *Facet, container string, sections []SectionInput, tenant string, ) error`
 - `func SlotFactOps(subject string, facts []SlotFact) []chaosdial.Op`
+- `func SlotFactPredicates() []string`
 - `func Str(s string) *string`
 - `func TenantOfSlot( ctx context.Context, dial chaosdial.Dial, slot, fallback string, scope func(string) string, ) (string, error)`
 - `func TextHash(text string) string`
