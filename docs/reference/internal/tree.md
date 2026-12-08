@@ -211,21 +211,21 @@ const ReadContainersMax = 500
 
 ```go
 var SlotFactPredicates = []string{
-    "authoredBy",
+    authoredby,
     "writtenIn",
     "fromCheckpoint",
-    "quotes",
-    "links",
-    "writtenAt",
-    "authorKind",
-    "contentHash",
+    quotes,
+    links,
+    writtenat,
+    authorkind,
+    contenthash,
     "signedAs",
     "inSeat",
-    "authored",
+    authored,
     "legacyId",
-    "spanFrom",
-    "spanTo",
-    "turnsDigest",
+    spanfrom,
+    spanto,
+    turnsdigest,
 }
 ```
 
@@ -787,6 +787,7 @@ OrphanedPlacement is a placement whose origin holds no blob now.
 ```go
 type OrphanedPlacement struct {
     Placement
+
     Origin string `json:"origin"`
 }
 ```
@@ -808,6 +809,7 @@ PatchChange is a target the batch changed, with the text it read.
 ```go
 type PatchChange struct {
     PatchTarget
+
     From string
 }
 ```
