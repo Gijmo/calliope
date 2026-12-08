@@ -25,6 +25,22 @@ type tagIndex struct {
 	byTag map[string][]string
 }
 
+// ListTags is every tag of the working tree.
+func (s *Store) ListTags(context.Context) (TagList, error) {
+	return TagList{Tags: s.readTags().tags}, nil
+}
+
+// ListByTag is the nodes carrying tag, normalised.
+func (s *Store) ListByTag(_ context.Context, tag string) (TaggedNodes, error) {
+	norm := notes.NormalizeTag(tag)
+	ids := s.readTags().byTag[norm]
+	if ids == nil {
+		ids = []string{}
+	}
+
+	return TaggedNodes{Tag: norm, NodeIDs: ids}, nil
+}
+
 // readTags walks the working tree and reads the inline tags of every body: the
 // tags are computed, not mirrored.
 func (s *Store) readTags() tagIndex {
@@ -41,20 +57,6 @@ func (s *Store) readTags() tagIndex {
 		tags = append(tags, notes.TagCount{Tag: tag, Count: len(ids)})
 	}
 	slices.SortFunc(tags, func(a, b notes.TagCount) int { return notes.Collate(a.Tag, b.Tag) })
+
 	return tagIndex{tags: tags, byTag: byTag}
-}
-
-// ListTags is every tag of the working tree.
-func (s *Store) ListTags(context.Context) (TagList, error) {
-	return TagList{Tags: s.readTags().tags}, nil
-}
-
-// ListByTag is the nodes carrying tag, normalised.
-func (s *Store) ListByTag(_ context.Context, tag string) (TaggedNodes, error) {
-	norm := notes.NormalizeTag(tag)
-	ids := s.readTags().byTag[norm]
-	if ids == nil {
-		ids = []string{}
-	}
-	return TaggedNodes{Tag: norm, NodeIDs: ids}, nil
 }

@@ -6,6 +6,7 @@ import (
 )
 
 func TestStyxGrammar(t *testing.T) {
+	t.Parallel()
 	for _, ok := range []string{"able-frost-casual", "styx://able-frost-casual"} {
 		if !IsStyx(ok) || !IsNodeRef(ok) {
 			t.Errorf("%q should be a styx address and a node ref", ok)
@@ -26,12 +27,14 @@ func TestStyxGrammar(t *testing.T) {
 // countingDial counts the resolution calls a Fixture answers.
 type countingDial struct {
 	*Fixture
+
 	echo, legacy int
 	preEcho      bool
 }
 
 func (c *countingDial) ResolveRefsEcho(ctx context.Context, refs []string) (RefsEcho, error) {
 	c.echo++
+
 	return c.Fixture.ResolveRefsEcho(ctx, refs)
 }
 
@@ -44,20 +47,22 @@ func (c *countingDial) ResolveNodeRefs(ctx context.Context, tokens []string) (ma
 			rows[token] = row
 		}
 	}
+
 	return rows, err
 }
 
 type made struct{ token, styx string }
 
-func twins(t *testing.T, c *countingDial) []made {
+func twins(t *testing.T, client *countingDial) []made {
 	t.Helper()
 	var out []made
-	for _, styx := range []string{"alpha-bravo-charli", "delta-echoes-foxtro"} {
-		token := mustAdmit(t, c, []Op{OpCreate("Note", "twin")}).Minted[0]
-		c.AssignStyx(token, styx)
+	for _, styx := range []string{testAlphaBravoCharli, "delta-echoes-foxtro"} {
+		token := mustAdmit(t, client, []Op{OpCreate(testNote, "twin")}).Minted[0]
+		client.AssignStyx(token, styx)
 		out = append(out, made{token, styx})
 	}
-	c.echo, c.legacy = 0, 0
+	client.echo, client.legacy = 0, 0
+
 	return out
 }
 
@@ -66,105 +71,119 @@ func styxes(m []made) []string {
 	for _, x := range m {
 		out = append(out, x.styx)
 	}
+
 	return out
 }
 
 func TestResolveStyxMapsTwinsToTheRightNodes(t *testing.T) {
-	c := &countingDial{Fixture: NewFixture()}
-	m := twins(t, c)
-	r, err := ResolveStyx(bg, c, styxes(m))
+	t.Parallel()
+	client := &countingDial{Fixture: NewFixture()}
+	made := twins(t, client)
+	resolved, err := ResolveStyx(bg, client, styxes(made))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, x := range m {
-		if r.Tokens[x.styx] != x.token {
-			t.Errorf("%s resolved to %q, want %q", x.styx, r.Tokens[x.styx], x.token)
+	for _, x := range made {
+		if resolved.Tokens[x.styx] != x.token {
+			t.Errorf("%s resolved to %q, want %q", x.styx, resolved.Tokens[x.styx], x.token)
 		}
 	}
-	reversed, _ := ResolveStyx(bg, c, []string{m[1].styx, m[0].styx})
-	if reversed.Tokens[m[0].styx] != m[0].token || reversed.Tokens[m[1].styx] != m[1].token {
+	reversed, _ := ResolveStyx(bg, client, []string{made[1].styx, made[0].styx})
+	if reversed.Tokens[made[0].styx] != made[0].token || reversed.Tokens[made[1].styx] != made[1].token {
 		t.Errorf("a reversed ask resolved to %v", reversed.Tokens)
 	}
 }
 
 func TestResolveStyxJoinsOnTheEchoedRef(t *testing.T) {
-	c := &countingDial{Fixture: NewFixture()}
-	m := twins(t, c)
-	r, err := ResolveStyx(bg, c, styxes(m))
+	t.Parallel()
+	client := &countingDial{Fixture: NewFixture()}
+	made := twins(t, client)
+	resolved, err := ResolveStyx(bg, client, styxes(made))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.echo != 1 || c.legacy != 1 {
-		t.Errorf("calls: echo %d, legacy %d; want 1 and 1", c.echo, c.legacy)
+	if client.echo != 1 || client.legacy != 1 {
+		t.Errorf("calls: echo %d, legacy %d; want 1 and 1", client.echo, client.legacy)
 	}
-	if r.Tokens[m[0].styx] != m[0].token || r.Tokens[m[1].styx] != m[1].token {
-		t.Errorf("tokens = %v", r.Tokens)
+	if resolved.Tokens[made[0].styx] != made[0].token || resolved.Tokens[made[1].styx] != made[1].token {
+		t.Errorf("tokens = %v", resolved.Tokens)
 	}
 }
 
 func TestResolveStyxAsksSinglyWhenChaosPredatesTheEcho(t *testing.T) {
-	c := &countingDial{Fixture: NewFixture(), preEcho: true}
-	m := twins(t, c)
-	r, err := ResolveStyx(bg, c, styxes(m))
+	t.Parallel()
+	client := &countingDial{Fixture: NewFixture(), preEcho: true}
+	made := twins(t, client)
+	resolved, err := ResolveStyx(bg, client, styxes(made))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.legacy != 3 {
-		t.Errorf("legacy calls = %d, want 3", c.legacy)
+	if client.legacy != 3 {
+		t.Errorf("legacy calls = %d, want 3", client.legacy)
 	}
-	if r.Tokens[m[0].styx] != m[0].token || r.Tokens[m[1].styx] != m[1].token {
-		t.Errorf("tokens = %v", r.Tokens)
+	if resolved.Tokens[made[0].styx] != made[0].token || resolved.Tokens[made[1].styx] != made[1].token {
+		t.Errorf("tokens = %v", resolved.Tokens)
 	}
 }
 
 func TestResolveStyxMissingAndEmpty(t *testing.T) {
-	c := &countingDial{Fixture: NewFixture()}
-	m := twins(t, c)
-	r, err := ResolveStyx(bg, c, []string{"never-minted-ghost", m[0].styx, "another-missing-one", "never-minted-ghost"})
+	t.Parallel()
+	client := &countingDial{Fixture: NewFixture()}
+	made := twins(t, client)
+	resolved, err := ResolveStyx(
+		bg,
+		client,
+		[]string{testNeverMintedGhost, made[0].styx, "another-missing-one", testNeverMintedGhost},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	same(t, "missing, in the order sent", r.Missing, []string{"never-minted-ghost", "another-missing-one"})
-	if len(r.Tokens) != 1 || r.Tokens[m[0].styx] != m[0].token {
-		t.Errorf("tokens = %v", r.Tokens)
+	same(t, "missing, in the order sent", resolved.Missing, []string{testNeverMintedGhost, "another-missing-one"})
+	if len(resolved.Tokens) != 1 || resolved.Tokens[made[0].styx] != made[0].token {
+		t.Errorf("tokens = %v", resolved.Tokens)
 	}
-	c.echo, c.legacy = 0, 0
-	empty, _ := ResolveStyx(bg, c, nil)
-	if c.echo+c.legacy != 0 || len(empty.Tokens) != 0 || len(empty.Missing) != 0 {
+	client.echo, client.legacy = 0, 0
+	empty, _ := ResolveStyx(bg, client, nil)
+	if client.echo+client.legacy != 0 || len(empty.Tokens) != 0 || len(empty.Missing) != 0 {
 		t.Error("no refs asks nothing")
 	}
-	c.echo, c.legacy = 0, 0
-	only, _ := ResolveStyx(bg, c, []string{"never-minted-ghost"})
-	if c.echo != 1 || c.legacy != 0 || len(only.Missing) != 1 {
-		t.Errorf("only unknown styx: echo %d, legacy %d, missing %v", c.echo, c.legacy, only.Missing)
+	client.echo, client.legacy = 0, 0
+	only, _ := ResolveStyx(bg, client, []string{testNeverMintedGhost})
+	if client.echo != 1 || client.legacy != 0 || len(only.Missing) != 1 {
+		t.Errorf("only unknown styx: echo %d, legacy %d, missing %v", client.echo, client.legacy, only.Missing)
 	}
 }
 
 func TestResolveStyxCallsStayFixedWhateverTheBatch(t *testing.T) {
-	c := &countingDial{Fixture: NewFixture()}
+	t.Parallel()
+	client := &countingDial{Fixture: NewFixture()}
 	refs := []string{}
 	words := []string{"river", "mango", "cedar", "lunar", "ember"}
 	for i := range 25 {
-		token := mustAdmit(t, c, []Op{OpCreate("Note", "n")}).Minted[0]
+		token := mustAdmit(t, client, []Op{OpCreate(testNote, "n")}).Minted[0]
 		styx := words[i%5] + "-" + words[(i/5)%5] + "-" + "tide"
 		if i >= 5 {
 			styx = words[i%5] + "-" + words[(i/5)%5] + "-moss"
 		}
-		c.AssignStyx(token, styx)
+		client.AssignStyx(token, styx)
 		refs = append(refs, styx)
 	}
-	c.echo, c.legacy = 0, 0
-	if _, err := ResolveStyx(bg, c, refs); err != nil {
+	client.echo, client.legacy = 0, 0
+	_, err := ResolveStyx(bg, client, refs)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if c.echo+c.legacy > 2 {
-		t.Errorf("resolution calls = %d, want at most 2", c.echo+c.legacy)
+	if client.echo+client.legacy > 2 {
+		t.Errorf("resolution calls = %d, want at most 2", client.echo+client.legacy)
 	}
-	c.echo, c.legacy = 0, 0
-	if _, err := ResolveStyx(bg, c, refs[:1]); err != nil {
+	client.echo, client.legacy = 0, 0
+	_, err = ResolveStyx(bg, client, refs[:1])
+	if err != nil {
 		t.Fatal(err)
 	}
-	if c.echo+c.legacy > 2 {
-		t.Errorf("resolution calls for one ref = %d, want at most 2", c.echo+c.legacy)
+	if client.echo+client.legacy > 2 {
+		t.Errorf("resolution calls for one ref = %d, want at most 2", client.echo+client.legacy)
 	}
 }
+
+const testNeverMintedGhost = "never-minted-ghost"

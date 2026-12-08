@@ -19,19 +19,21 @@ var newWatcher = fsnotify.NewWatcher
 // is watched from then on. It answers nil when the watch cannot start; a watcher
 // that fails later simply stops reporting.
 func startWatch(root string, onChange func(rel string)) *fsnotify.Watcher {
-	w, err := newWatcher()
+	watcher, err := newWatcher()
 	if err != nil {
 		return nil
 	}
-	if err := w.Add(root); err != nil {
-		_ = w.Close()
+	err = watcher.Add(root)
+	if err != nil {
+		_ = watcher.Close()
+
 		return nil
 	}
-	addTree(w, root, root, nil)
+	addTree(watcher, root, root, nil)
 	go func() {
-		for ev := range w.Events {
+		for ev := range watcher.Events {
 			if ev.Has(fsnotify.Create) && isDir(ev.Name) {
-				addTree(w, root, ev.Name, onChange)
+				addTree(watcher, root, ev.Name, onChange)
 			}
 			if ev.Op != fsnotify.Chmod {
 				onChange(nodeIDOf(root, ev.Name))
@@ -39,39 +41,43 @@ func startWatch(root string, onChange func(rel string)) *fsnotify.Watcher {
 		}
 	}()
 	go func() {
-		for range w.Errors {
+		for range watcher.Errors {
 		}
 	}()
-	return w
+
+	return watcher
 }
 
 func isDir(path string) bool {
 	info, err := os.Stat(path)
+
 	return err == nil && info.IsDir()
 }
 
 // addTree watches every directory under dir (dot-named ones excepted) and
 // reports the served files already in them to onChange when it is not nil: a
 // file can land in a new directory before its watch is in place.
-func addTree(w *fsnotify.Watcher, root, dir string, onChange func(rel string)) {
-	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+func addTree(watcher *fsnotify.Watcher, root, dir string, onChange func(rel string)) {
+	_ = filepath.WalkDir(dir, func(path string, dirEntry fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
-		if path != dir && strings.HasPrefix(d.Name(), ".") {
-			if d.IsDir() {
+		if path != dir && strings.HasPrefix(dirEntry.Name(), ".") {
+			if dirEntry.IsDir() {
 				return filepath.SkipDir
 			}
+
 			return nil
 		}
 		switch {
-		case d.IsDir():
+		case dirEntry.IsDir():
 			if path != root {
-				_ = w.Add(path)
+				_ = watcher.Add(path)
 			}
-		case onChange != nil && servedExt(d.Name()):
+		case onChange != nil && servedExt(dirEntry.Name()):
 			onChange(nodeIDOf(root, path))
 		}
+
 		return nil
 	})
 }
@@ -80,7 +86,7 @@ func addTree(w *fsnotify.Watcher, root, dir string, onChange func(rel string)) {
 // the debounce window, per path, then ingested.
 func (s *Store) noteChanged(rel string) {
 	nodeID := filepath.ToSlash(rel)
-	for _, seg := range strings.Split(nodeID, "/") {
+	for seg := range strings.SplitSeq(nodeID, "/") {
 		if strings.HasPrefix(seg, ".") {
 			return
 		}
@@ -89,17 +95,18 @@ func (s *Store) noteChanged(rel string) {
 		return
 	}
 	s.mu.Lock()
-	d := s.settlers[nodeID]
-	if d == nil && s.ctx.Err() == nil {
-		d, _ = debounce.New(func(struct{}) struct{} {
+	debouncer := s.settlers[nodeID]
+	if debouncer == nil && s.ctx.Err() == nil {
+		debouncer, _ = debounce.New(func(struct{}) struct{} {
 			s.ingestChanged(nodeID)
+
 			return struct{}{}
 		}, s.debounce)
-		s.settlers[nodeID] = d
+		s.settlers[nodeID] = debouncer
 	}
 	s.mu.Unlock()
-	if d != nil {
-		d.Call(struct{}{})
+	if debouncer != nil {
+		debouncer.Call(struct{}{})
 	}
 }
 
@@ -111,7 +118,8 @@ func (s *Store) ingestChanged(nodeID string) {
 		return
 	}
 	abs := filepath.Join(s.root, filepath.FromSlash(nodeID))
-	if raw, err := os.ReadFile(abs); err == nil && s.unchanged(nodeID, string(raw)) {
+	raw, err := os.ReadFile(abs)
+	if err == nil && s.unchanged(nodeID, string(raw)) {
 		return
 	}
 	unlock := s.lock(abs)
@@ -123,5 +131,6 @@ func (s *Store) unchanged(nodeID, text string) bool {
 	s.mu.Lock()
 	known, ok := s.projected[nodeID]
 	s.mu.Unlock()
+
 	return ok && (known == sha(text) || known == sha(newlines.Replace(text)))
 }

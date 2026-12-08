@@ -29,8 +29,27 @@ type rig struct {
 // countingDial is a Fixture that counts the graph reads made through it.
 type countingDial struct {
 	*chaosdial.Fixture
+
 	mu    sync.Mutex
 	reads int
+}
+
+func (c *countingDial) Edges(ctx context.Context, token string) ([]chaosdial.NodeEdge, error) {
+	c.bump()
+
+	return c.Fixture.Edges(ctx, token)
+}
+
+func (c *countingDial) QuadsFrom(
+	ctx context.Context,
+	subjects []string,
+	asOf *int64,
+	preds []string,
+	graph string,
+) ([]chaosdial.QuadRow, error) {
+	c.bump()
+
+	return c.Fixture.QuadsFrom(ctx, subjects, asOf, preds, graph)
 }
 
 func (c *countingDial) bump() {
@@ -42,30 +61,22 @@ func (c *countingDial) bump() {
 func (c *countingDial) count() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	return c.reads
-}
-
-func (c *countingDial) Edges(ctx context.Context, token string) ([]chaosdial.NodeEdge, error) {
-	c.bump()
-	return c.Fixture.Edges(ctx, token)
-}
-
-func (c *countingDial) QuadsFrom(ctx context.Context, subjects []string, asOf *int64, preds []string, graph string) ([]chaosdial.QuadRow, error) {
-	c.bump()
-	return c.Fixture.QuadsFrom(ctx, subjects, asOf, preds, graph)
 }
 
 func newRig(t *testing.T, opts Options) *rig {
 	t.Helper()
 	root := t.TempDir()
-	r := &rig{
+	reader := &rig{
 		root:  root,
 		dial:  &countingDial{Fixture: chaosdial.NewFixture()},
 		blobs: blobs.NewFixtureStore(),
 	}
-	r.store = New(root, &tree.Facet{Blobs: r.blobs, Dial: r.dial}, opts)
-	t.Cleanup(r.store.Close)
-	return r
+	reader.store = New(root, &tree.Facet{Blobs: reader.blobs, Dial: reader.dial}, opts)
+	t.Cleanup(reader.store.Close)
+
+	return reader
 }
 
 func (r *rig) path(nodeID string) string { return filepath.Join(r.root, filepath.FromSlash(nodeID)) }
@@ -73,10 +84,12 @@ func (r *rig) path(nodeID string) string { return filepath.Join(r.root, filepath
 func (r *rig) write(t *testing.T, nodeID, text string) {
 	t.Helper()
 	abs := r.path(nodeID)
-	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+	err := os.MkdirAll(filepath.Dir(abs), 0o755)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(abs, []byte(text), 0o644); err != nil {
+	err = os.WriteFile(abs, []byte(text), 0o644)
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -87,6 +100,7 @@ func (r *rig) read(t *testing.T, nodeID string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return string(raw)
 }
 
@@ -96,7 +110,8 @@ func (r *rig) save(t *testing.T, nodeID string, texts ...string) {
 	for i, text := range texts {
 		in[i] = tree.SectionInput{Text: text}
 	}
-	if err := r.store.SaveBody(bg, nodeID, in); err != nil {
+	err := r.store.SaveBody(bg, nodeID, in)
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -107,6 +122,7 @@ func (r *rig) body(t *testing.T, nodeID string) []tree.Section {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return got
 }
 
@@ -115,6 +131,7 @@ func textsOf(sections []tree.Section) []string {
 	for i, s := range sections {
 		out[i] = s.Text
 	}
+
 	return out
 }
 
@@ -127,6 +144,7 @@ func equalStrings(a, b []string) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -156,5 +174,6 @@ func newLoopback(t *testing.T, h http.HandlerFunc) string {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
+
 	return srv.URL
 }

@@ -59,15 +59,23 @@ func ReadBody(ctx context.Context, client tree.NoteBodies, nodeID string) (Secti
 	if err != nil {
 		return SectionsResult{}, err
 	}
+
 	return SectionsResult{Sections: sections}, nil
 }
 
 // WriteBody is write_body: the coarse save that replaces the whole body with
 // sections, in display order.
-func WriteBody(ctx context.Context, client tree.NoteBodies, nodeID string, sections []tree.SectionInput) (WriteBodyResult, error) {
-	if err := client.SaveBody(ctx, nodeID, sections); err != nil {
+func WriteBody(
+	ctx context.Context,
+	client tree.NoteBodies,
+	nodeID string,
+	sections []tree.SectionInput,
+) (WriteBodyResult, error) {
+	err := client.SaveBody(ctx, nodeID, sections)
+	if err != nil {
 		return WriteBodyResult{}, err
 	}
+
 	return WriteBodyResult{OK: true, Count: len(sections)}, nil
 }
 
@@ -86,43 +94,44 @@ func (e *OpFieldError) Error() string {
 // field. An op that is not add, update or delete is a reorder.
 func DecodeSectionOps(wire []WireSectionOp) ([]SectionOp, error) {
 	out := make([]SectionOp, len(wire))
-	for i, w := range wire {
-		missing := func(field string) error { return &OpFieldError{Index: i, Op: w.Op, Field: field} }
-		op := SectionOp{Op: w.Op, OrderKey: w.OrderKey}
-		switch w.Op {
+	for idx, wireSectionOp := range wire {
+		missing := func(field string) error { return &OpFieldError{Index: idx, Op: wireSectionOp.Op, Field: field} }
+		sectionOp := SectionOp{Op: wireSectionOp.Op, OrderKey: wireSectionOp.OrderKey}
+		switch wireSectionOp.Op {
 		case OpAdd:
-			if w.Text == nil {
-				return nil, missing("text")
+			if wireSectionOp.Text == nil {
+				return nil, missing(text2)
 			}
-			if w.OrderKey == nil {
+			if wireSectionOp.OrderKey == nil {
 				return nil, missing("order_key")
 			}
-			op.Text = *w.Text
+			sectionOp.Text = *wireSectionOp.Text
 		case OpUpdate:
-			if w.SectionID == nil {
+			if wireSectionOp.SectionID == nil {
 				return nil, missing("section_id")
 			}
-			if w.Text == nil {
-				return nil, missing("text")
+			if wireSectionOp.Text == nil {
+				return nil, missing(text2)
 			}
-			op.SectionID, op.Text = *w.SectionID, *w.Text
+			sectionOp.SectionID, sectionOp.Text = *wireSectionOp.SectionID, *wireSectionOp.Text
 		case OpDelete:
-			if w.SectionID == nil {
+			if wireSectionOp.SectionID == nil {
 				return nil, missing("section_id")
 			}
-			op.SectionID = *w.SectionID
+			sectionOp.SectionID = *wireSectionOp.SectionID
 		default:
-			op.Op = OpReorder
-			if w.SectionID == nil {
+			sectionOp.Op = OpReorder
+			if wireSectionOp.SectionID == nil {
 				return nil, missing("section_id")
 			}
-			if w.OrderKey == nil {
+			if wireSectionOp.OrderKey == nil {
 				return nil, missing("order_key")
 			}
-			op.SectionID = *w.SectionID
+			sectionOp.SectionID = *wireSectionOp.SectionID
 		}
-		out[i] = op
+		out[idx] = sectionOp
 	}
+
 	return out, nil
 }
 
@@ -132,6 +141,7 @@ func ApplySectionOps(ctx context.Context, client BodyClient, nodeID string, ops 
 	if err != nil {
 		return ApplyResult{}, err
 	}
+
 	return client.ApplySectionOps(ctx, nodeID, decoded)
 }
 
@@ -146,6 +156,7 @@ func ReadBodyRevisions(ctx context.Context, client BodyClient, nodeID string, li
 	if err != nil {
 		return RevisionsResult{}, err
 	}
+
 	return RevisionsResult{Revisions: revisions}, nil
 }
 
@@ -155,6 +166,7 @@ func ReadBodyAt(ctx context.Context, client BodyClient, nodeID, revision string)
 	if err != nil {
 		return RevisionBodyResult{}, err
 	}
+
 	return RevisionBodyResult{Revision: revision, Sections: sections}, nil
 }
 
@@ -167,5 +179,6 @@ var lineBreaks = regexp.MustCompile(`[\r\n]+`)
 func FormatCompoundReference(title, id string) CompoundReference {
 	clean := strings.TrimSpace(lineBreaks.ReplaceAllString(title, " "))
 	wikilink := "[[" + clean + "]]"
+
 	return CompoundReference{Compound: wikilink + " (" + id + ")", Wikilink: wikilink, ID: id, Title: clean}
 }

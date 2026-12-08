@@ -48,6 +48,7 @@ type typedLiteral struct {
 
 type fixtureEdge struct {
 	NodeEdge
+
 	typed *typedLiteral
 	graph string
 }
@@ -78,6 +79,7 @@ func (o *ordered[V]) values() []V {
 	for _, k := range o.keys {
 		out = append(out, o.vals[k])
 	}
+
 	return out
 }
 
@@ -149,6 +151,7 @@ func JSONText(s string) string {
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(s)
+
 	return strings.TrimRight(buf.String(), "\n")
 }
 
@@ -156,65 +159,18 @@ func JSONText(s string) string {
 // normaliser).
 func storedLiteral(value, dtype string) (string, error) {
 	var canonical string
-	var ok bool
+	var found bool
 	switch dtype {
 	case instant.DtypeInstant:
-		canonical, ok = instant.CanonicalInstant(value)
+		canonical, found = instant.CanonicalInstant(value)
 	case instant.DtypeWallclock:
-		canonical, ok = instant.CanonicalWallclock(value)
+		canonical, found = instant.CanonicalWallclock(value)
 	}
-	if !ok {
+	if !found {
 		return "", newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", JSONText(value), dtype))
 	}
-	return canonical, nil
-}
 
-// expectFailure answers "" when the slot holds exactly expect.held (themis's set
-// semantics: order-free, duplicates collapse; the fixture is single-graph, so g
-// is not consulted), else the failure detail in chaos's pinned shape.
-func (f *Fixture) expectFailure(i int, x Expect) string {
-	key := func(domain, value string) string { return domain + "\x00" + value }
-	want := map[string]struct{}{}
-	for _, h := range x.Held {
-		switch {
-		case h.Blob != nil:
-			want[key(DomainBlob, *h.Blob)] = struct{}{}
-		case h.Node != nil:
-			want[key(DomainNode, *h.Node)] = struct{}{}
-		default:
-			value := ""
-			if h.Literal != nil {
-				value = *h.Literal
-			}
-			want[key(DomainScalar, value)] = struct{}{}
-		}
-	}
-	have := map[string]struct{}{}
-	for _, e := range f.nodeEdges[x.S] {
-		if e.Predicate == x.Predicate {
-			have[key(e.Domain, e.Value)] = struct{}{}
-		}
-	}
-	held := len(want) == len(have)
-	for k := range want {
-		if _, ok := have[k]; !ok {
-			held = false
-		}
-	}
-	if held {
-		return ""
-	}
-	rev := 0
-	for _, e := range f.FactLog {
-		if e.S == x.S && e.Predicate == x.Predicate {
-			rev++
-		}
-	}
-	g := "*"
-	if x.G != nil {
-		g = *x.G
-	}
-	return fmt.Sprintf("expect[%d] s=%s predicate=%s g=%s want=held have=rev:%d", i, x.S, x.Predicate, g, rev)
+	return canonical, nil
 }
 
 // Admit applies the batch: it mints a node per createNode, then applies each
@@ -235,12 +191,12 @@ func (f *Fixture) Admit(_ context.Context, ops []Op, scope string, expect []Expe
 	batchLabels := map[string]string{}
 	minted := []string{}
 	for _, op := range ops {
-		if op.Name() != "createNode" {
+		if op.Name() != createnode {
 			continue
 		}
 		f.seq++
 		token := fmt.Sprintf("%064x", f.seq)
-		kind, label := asStr(op["kind"]), asStr(op["label"])
+		kind, label := asStr(op[kind2]), asStr(op[label2])
 		f.byName[nameKey(kind, label)] = token
 		f.labels[token] = label
 		f.kinds[token] = kind
@@ -254,6 +210,7 @@ func (f *Fixture) Admit(_ context.Context, ops []Op, scope string, expect []Expe
 		if token, ok := batchLabels[raw]; ok {
 			return token
 		}
+
 		return raw
 	}
 	f.txSeq++
@@ -261,115 +218,20 @@ func (f *Fixture) Admit(_ context.Context, ops []Op, scope string, expect []Expe
 	graph := ScopeHash(scope)
 	for _, op := range ops {
 		switch op.Name() {
-		case "addEdge":
-			if err := f.applyAdd(op, graph, tx, resolveRef); err != nil {
+		case addedge:
+			err := f.applyAdd(op, graph, tx, resolveRef)
+			if err != nil {
 				return AdmitResult{}, err
 			}
-		case "removeEdge":
-			if err := f.applyRemove(op, graph, tx, resolveRef); err != nil {
+		case removeedge:
+			err := f.applyRemove(op, graph, tx, resolveRef)
+			if err != nil {
 				return AdmitResult{}, err
 			}
 		}
 	}
+
 	return AdmitResult{Admitted: true, Minted: minted, Violations: []any{}, Tx: &tx}, nil
-}
-
-func (f *Fixture) applyAdd(op Op, graph string, tx int64, resolveRef func(any) string) error {
-	from := resolveRef(op["from_id"])
-	toNode, toBlob := op["to_node"], op["to_blob"]
-	hasBlob := toBlob != nil
-	isNode := !hasBlob && toNode != nil
-	edge := &fixtureEdge{graph: graph}
-	edge.Predicate = asStr(op["predicate"])
-	edge.IsNode = isNode
-	switch {
-	case hasBlob:
-		edge.Value, edge.Domain = asStr(toBlob), DomainBlob
-	case isNode:
-		edge.Value, edge.Domain = resolveRef(toNode), DomainNode
-	default:
-		edge.Value, edge.Domain = asStr(op["to_literal"]), DomainScalar
-	}
-	dtype, _ := op["dtype"].(string)
-	if !isNode && !hasBlob && dtype != "" {
-		stored, err := storedLiteral(asStr(op["to_literal"]), dtype)
-		if err != nil {
-			return err
-		}
-		edge.typed = &typedLiteral{dtype: dtype, stored: stored}
-		edge.Value = stored
-		if dtype == instant.DtypeInstant {
-			micros, perr := strconv.ParseInt(stored, 10, 64)
-			if perr == nil {
-				edge.Value, perr = instant.RenderEastern(micros)
-			}
-			if perr != nil {
-				return newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", JSONText(stored), dtype))
-			}
-		}
-	}
-	f.nodeEdges[from] = append(f.nodeEdges[from], edge)
-	f.FactLog = append(f.FactLog, FactEntry{
-		Tx: tx, S: from, Predicate: edge.Predicate, Value: edge.Value,
-		Domain: edge.Domain, Added: true, Graph: graph,
-	})
-	return nil
-}
-
-func (f *Fixture) applyRemove(op Op, graph string, tx int64, resolveRef func(any) string) error {
-	from := resolveRef(op["from_id"])
-	toBlob := op["to_blob"]
-	hasBlob := toBlob != nil
-	var value string
-	if hasBlob {
-		value = asStr(toBlob)
-	} else if value = resolveRef(op["to_node"]); value == "" {
-		value = asStr(op["to_literal"])
-	}
-	rdtype, _ := op["dtype"].(string)
-	rstored := ""
-	if rdtype != "" && !hasBlob {
-		var err error
-		if rstored, err = storedLiteral(value, rdtype); err != nil {
-			return err
-		}
-	}
-	inGraph := graph
-	if pin, ok := op["graph"].(string); ok {
-		inGraph = pin
-	}
-	predicate := asStr(op["predicate"])
-	hits := func(e *fixtureEdge) bool {
-		if e.Predicate != predicate {
-			return false
-		}
-		if f.GraphScoped && e.graph != inGraph {
-			return false
-		}
-		if rdtype == "" {
-			return e.typed == nil && e.Value == value
-		}
-		return e.typed != nil && e.typed.dtype == rdtype && e.typed.stored == rstored
-	}
-	var removed *fixtureEdge
-	kept := []*fixtureEdge{}
-	for _, e := range f.nodeEdges[from] {
-		if hits(e) {
-			if removed == nil {
-				removed = e
-			}
-			continue
-		}
-		kept = append(kept, e)
-	}
-	f.nodeEdges[from] = kept
-	if removed != nil {
-		f.FactLog = append(f.FactLog, FactEntry{
-			Tx: tx, S: from, Predicate: removed.Predicate, Value: removed.Value,
-			Domain: removed.Domain, Added: false, Graph: removed.graph,
-		})
-	}
-	return nil
 }
 
 // FindByName is the node minted (or seeded) under (kind, label), ignoring case
@@ -380,6 +242,7 @@ func (f *Fixture) FindByName(_ context.Context, kind, label string) ([]string, e
 	if hit, ok := f.byName[nameKey(kind, label)]; ok {
 		return []string{hit}, nil
 	}
+
 	return []string{}, nil
 }
 
@@ -393,6 +256,7 @@ func (f *Fixture) ResolveNodes(_ context.Context, tokens []string) (map[string]s
 			out[t] = label
 		}
 	}
+
 	return out, nil
 }
 
@@ -407,44 +271,28 @@ func (f *Fixture) AssignStyx(token, styx string) {
 	f.styxOf[token] = styx
 }
 
-// tokenOf is a ref as sent (hex, bare styx or styx://) to the token it names, or
-// "" when it names no node.
-func (f *Fixture) tokenOf(ref string) string {
-	body := strings.TrimPrefix(ref, "styx://")
-	if IsNodeToken(body) {
-		if _, ok := f.kinds[body]; ok {
-			return body
-		}
-		return ""
-	}
-	for _, token := range f.styxOrder {
-		if f.styxOf[token] == body {
-			return token
-		}
-	}
-	return ""
-}
-
 // ResolveNodeRefs answers the dictionary row of each ref that names a node: an
 // unknown hex token is omitted, an unknown address refuses the call.
 func (f *Fixture) ResolveNodeRefs(_ context.Context, tokens []string) (map[string]NodeRefRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := map[string]NodeRefRow{}
-	for _, t := range tokens {
-		token := f.tokenOf(t)
+	for _, tester := range tokens {
+		token := f.tokenOf(tester)
 		if token == "" {
-			if !IsNodeToken(t) {
-				return nil, newError(CodeWireError, fmt.Sprintf("resolve_node_refs: bad_args: %s resolves to no live node", t))
+			if !IsNodeToken(tester) {
+				return nil, newError(CodeWireError, fmt.Sprintf("resolve_node_refs: bad_args: %s resolves to no live node", tester))
 			}
+
 			continue
 		}
 		if kind, ok := f.kinds[token]; ok {
 			if _, dup := out[token]; !dup {
-				out[token] = NodeRefRow{Ref: t, Label: f.labels[token], Kind: kind}
+				out[token] = NodeRefRow{Ref: tester, Label: f.labels[token], Kind: kind}
 			}
 		}
 	}
+
 	return out, nil
 }
 
@@ -459,10 +307,12 @@ func (f *Fixture) ResolveRefsEcho(_ context.Context, refs []string) (RefsEcho, e
 		kind, ok := f.kinds[token]
 		if token == "" || !ok {
 			out.Missing = append(out.Missing, ref)
+
 			continue
 		}
 		out.Refs = append(out.Refs, NodeRefRow{Ref: ref, Label: f.labels[token], Kind: kind})
 	}
+
 	return out, nil
 }
 
@@ -474,6 +324,7 @@ func (f *Fixture) Edges(_ context.Context, token string) ([]NodeEdge, error) {
 	for _, e := range f.nodeEdges[token] {
 		out = append(out, e.NodeEdge)
 	}
+
 	return out, nil
 }
 
@@ -482,37 +333,15 @@ func (f *Fixture) RegisterGraph(_ context.Context, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Graphs[name] = struct{}{}
-	return nil
-}
 
-// placed replays the log into the current facts, each with its scope, in
-// first-assertion order.
-func (f *Fixture) placed(keep func(PlacedEdge) bool) []PlacedEdge {
-	live := newOrdered[PlacedEdge]()
-	for _, e := range f.FactLog {
-		key := fmt.Sprintf("%q|%q|%q", e.S, e.Predicate, e.Value)
-		if !e.Added {
-			live.del(key)
-			continue
-		}
-		live.set(key, PlacedEdge{
-			Subject: e.S, Predicate: e.Predicate, Value: e.Value,
-			IsNode: e.Domain == DomainNode, Domain: e.Domain, Graph: e.Graph,
-		})
-	}
-	out := []PlacedEdge{}
-	for _, p := range live.values() {
-		if keep(p) {
-			out = append(out, p)
-		}
-	}
-	return out
+	return nil
 }
 
 // PlacedEdges is every current outbound fact of a node with its scope.
 func (f *Fixture) PlacedEdges(_ context.Context, token string) ([]PlacedEdge, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	return f.placed(func(p PlacedEdge) bool { return p.Subject == token }), nil
 }
 
@@ -520,43 +349,51 @@ func (f *Fixture) PlacedEdges(_ context.Context, token string) ([]PlacedEdge, er
 func (f *Fixture) Referrers(_ context.Context, token string) ([]PlacedEdge, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	return f.placed(func(p PlacedEdge) bool { return p.IsNode && p.Value == token }), nil
 }
 
 // QuadsFrom answers the facts of subjects in wire form, as of tx when asOfTx is
 // set. It ignores graph: the fixture is single-graph.
-func (f *Fixture) QuadsFrom(_ context.Context, subjects []string, asOfTx *int64, predicateNames []string, _ string) ([]QuadRow, error) {
+func (f *Fixture) QuadsFrom(
+	_ context.Context,
+	subjects []string,
+	asOfTx *int64,
+	predicateNames []string,
+	_ string,
+) ([]QuadRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	live := newOrdered[FactEntry]()
-	for _, e := range f.FactLog {
-		if asOfTx != nil && e.Tx > *asOfTx {
+	for _, factEntry := range f.FactLog {
+		if asOfTx != nil && factEntry.Tx > *asOfTx {
 			continue
 		}
-		key := e.S + "\x1f" + e.Predicate + "\x1f" + e.Value
-		if e.Added {
-			live.set(key, e)
+		key := factEntry.S + "\x1f" + factEntry.Predicate + "\x1f" + factEntry.Value
+		if factEntry.Added {
+			live.set(key, factEntry)
 		} else {
 			live.del(key)
 		}
 	}
 	out := []QuadRow{}
-	for _, e := range live.values() {
-		if !slices.Contains(subjects, e.S) {
+	for _, entry := range live.values() {
+		if !slices.Contains(subjects, entry.S) {
 			continue
 		}
-		if predicateNames != nil && !slices.Contains(predicateNames, e.Predicate) {
+		if predicateNames != nil && !slices.Contains(predicateNames, entry.Predicate) {
 			continue
 		}
-		o := ScopeHash(e.Value)
-		switch e.Domain {
+		o := ScopeHash(entry.Value)
+		switch entry.Domain {
 		case DomainBlob:
-			o = "blob:" + e.Value
+			o = "blob:" + entry.Value
 		case DomainNode:
-			o = e.Value
+			o = entry.Value
 		}
-		out = append(out, QuadRow{S: e.S, P: ScopeHash(e.Predicate), O: o, G: "00"})
+		out = append(out, QuadRow{S: entry.S, P: ScopeHash(entry.Predicate), O: o, G: "00"})
 	}
+
 	return out, nil
 }
 
@@ -573,6 +410,7 @@ func (f *Fixture) ResolveScalars(_ context.Context, hashes []string) (map[string
 			out[h] = e.Value
 		}
 	}
+
 	return out, nil
 }
 
@@ -598,8 +436,10 @@ func (f *Fixture) HeldBlobs(_ context.Context, _ string) ([]string, error) {
 		if len(out[i]) != len(out[j]) {
 			return len(out[i]) < len(out[j])
 		}
+
 		return out[i] < out[j]
 	})
+
 	return out, nil
 }
 
@@ -619,17 +459,18 @@ func (f *Fixture) History(_ context.Context, subjects, follow []string, _ string
 	}
 	seen := map[int64]struct{}{}
 	out := []HistoryEntry{}
-	for _, e := range f.FactLog {
-		if _, in := closure[e.S]; !in {
+	for _, factEntry := range f.FactLog {
+		if _, in := closure[factEntry.S]; !in {
 			continue
 		}
-		if _, dup := seen[e.Tx]; dup {
+		if _, dup := seen[factEntry.Tx]; dup {
 			continue
 		}
-		seen[e.Tx] = struct{}{}
-		out = append(out, HistoryEntry{Tx: e.Tx, Author: FixtureAuthor})
+		seen[factEntry.Tx] = struct{}{}
+		out = append(out, HistoryEntry{Tx: factEntry.Tx, Author: FixtureAuthor})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Tx < out[j].Tx })
+
 	return out, nil
 }
 
@@ -647,6 +488,7 @@ func (f *Fixture) FindByValue(_ context.Context, scope, predicate, value string)
 		out = append(out, p.Subject)
 	}
 	sort.Strings(out)
+
 	return out, nil
 }
 
@@ -657,6 +499,203 @@ func (f *Fixture) Seed(kind, label, token string) {
 	f.byName[nameKey(kind, label)] = token
 	f.labels[token] = label
 	f.kinds[token] = kind
+}
+
+// expectFailure answers "" when the slot holds exactly expect.held (themis's set
+// semantics: order-free, duplicates collapse; the fixture is single-graph, so g
+// is not consulted), else the failure detail in chaos's pinned shape.
+func (f *Fixture) expectFailure(idx int, expect Expect) string {
+	key := func(domain, value string) string { return domain + "\x00" + value }
+	want := map[string]struct{}{}
+	for _, held := range expect.Held {
+		switch {
+		case held.Blob != nil:
+			want[key(DomainBlob, *held.Blob)] = struct{}{}
+		case held.Node != nil:
+			want[key(DomainNode, *held.Node)] = struct{}{}
+		default:
+			value := ""
+			if held.Literal != nil {
+				value = *held.Literal
+			}
+			want[key(DomainScalar, value)] = struct{}{}
+		}
+	}
+	have := map[string]struct{}{}
+	for _, e := range f.nodeEdges[expect.S] {
+		if e.Predicate == expect.Predicate {
+			have[key(e.Domain, e.Value)] = struct{}{}
+		}
+	}
+	held := len(want) == len(have)
+	for k := range want {
+		if _, ok := have[k]; !ok {
+			held = false
+		}
+	}
+	if held {
+		return ""
+	}
+	rev := 0
+	for _, e := range f.FactLog {
+		if e.S == expect.S && e.Predicate == expect.Predicate {
+			rev++
+		}
+	}
+	g := "*"
+	if expect.G != nil {
+		g = *expect.G
+	}
+
+	return fmt.Sprintf("expect[%d] s=%s predicate=%s g=%s want=held have=rev:%d", idx, expect.S, expect.Predicate, g, rev)
+}
+
+func (f *Fixture) applyAdd(op Op, graph string, tx int64, resolveRef func(any) string) error {
+	from := resolveRef(op[fromID2])
+	toNode, toBlob := op[toNode], op["to_blob"]
+	hasBlob := toBlob != nil
+	isNode := !hasBlob && toNode != nil
+	edge := &fixtureEdge{graph: graph}
+	edge.Predicate = asStr(op[predicate2])
+	edge.IsNode = isNode
+	switch {
+	case hasBlob:
+		edge.Value, edge.Domain = asStr(toBlob), DomainBlob
+	case isNode:
+		edge.Value, edge.Domain = resolveRef(toNode), DomainNode
+	default:
+		edge.Value, edge.Domain = asStr(op[toLiteral]), DomainScalar
+	}
+	dtype, _ := op[dtype].(string)
+	if !isNode && !hasBlob && dtype != "" {
+		stored, err := storedLiteral(asStr(op[toLiteral]), dtype)
+		if err != nil {
+			return err
+		}
+		edge.typed = &typedLiteral{dtype: dtype, stored: stored}
+		edge.Value = stored
+		if dtype == instant.DtypeInstant {
+			micros, perr := strconv.ParseInt(stored, 10, 64)
+			if perr == nil {
+				edge.Value, perr = instant.RenderEastern(micros)
+			}
+			if perr != nil {
+				return newError(CodeBadResult, fmt.Sprintf("fixture: %s is not a valid %s literal", JSONText(stored), dtype))
+			}
+		}
+	}
+	f.nodeEdges[from] = append(f.nodeEdges[from], edge)
+	f.FactLog = append(f.FactLog, FactEntry{
+		Tx: tx, S: from, Predicate: edge.Predicate, Value: edge.Value,
+		Domain: edge.Domain, Added: true, Graph: graph,
+	})
+
+	return nil
+}
+
+func (f *Fixture) applyRemove(op Op, graph string, tx int64, resolveRef func(any) string) error {
+	from := resolveRef(op[fromID2])
+	toBlob := op["to_blob"]
+	hasBlob := toBlob != nil
+	var value string
+	if hasBlob {
+		value = asStr(toBlob)
+	} else if value = resolveRef(op[toNode]); value == "" {
+		value = asStr(op[toLiteral])
+	}
+	rdtype, _ := op[dtype].(string)
+	rstored := ""
+	if rdtype != "" && !hasBlob {
+		var err error
+		if rstored, err = storedLiteral(value, rdtype); err != nil {
+			return err
+		}
+	}
+	inGraph := graph
+	if pin, ok := op[graph2].(string); ok {
+		inGraph = pin
+	}
+	predicate := asStr(op[predicate2])
+	hits := func(entry *fixtureEdge) bool {
+		if entry.Predicate != predicate {
+			return false
+		}
+		if f.GraphScoped && entry.graph != inGraph {
+			return false
+		}
+		if rdtype == "" {
+			return entry.typed == nil && entry.Value == value
+		}
+
+		return entry.typed != nil && entry.typed.dtype == rdtype && entry.typed.stored == rstored
+	}
+	var removed *fixtureEdge
+	kept := []*fixtureEdge{}
+	for _, fixtureEdge := range f.nodeEdges[from] {
+		if hits(fixtureEdge) {
+			if removed == nil {
+				removed = fixtureEdge
+			}
+
+			continue
+		}
+		kept = append(kept, fixtureEdge)
+	}
+	f.nodeEdges[from] = kept
+	if removed != nil {
+		f.FactLog = append(f.FactLog, FactEntry{
+			Tx: tx, S: from, Predicate: removed.Predicate, Value: removed.Value,
+			Domain: removed.Domain, Added: false, Graph: removed.graph,
+		})
+	}
+
+	return nil
+}
+
+// tokenOf is a ref as sent (hex, bare styx or styx://) to the token it names, or
+// "" when it names no node.
+func (f *Fixture) tokenOf(ref string) string {
+	body := strings.TrimPrefix(ref, "styx://")
+	if IsNodeToken(body) {
+		if _, ok := f.kinds[body]; ok {
+			return body
+		}
+
+		return ""
+	}
+	for _, token := range f.styxOrder {
+		if f.styxOf[token] == body {
+			return token
+		}
+	}
+
+	return ""
+}
+
+// placed replays the log into the current facts, each with its scope, in
+// first-assertion order.
+func (f *Fixture) placed(keep func(PlacedEdge) bool) []PlacedEdge {
+	live := newOrdered[PlacedEdge]()
+	for _, factEntry := range f.FactLog {
+		key := fmt.Sprintf("%q|%q|%q", factEntry.S, factEntry.Predicate, factEntry.Value)
+		if !factEntry.Added {
+			live.del(key)
+
+			continue
+		}
+		live.set(key, PlacedEdge{
+			Subject: factEntry.S, Predicate: factEntry.Predicate, Value: factEntry.Value,
+			IsNode: factEntry.Domain == DomainNode, Domain: factEntry.Domain, Graph: factEntry.Graph,
+		})
+	}
+	out := []PlacedEdge{}
+	for _, p := range live.values() {
+		if keep(p) {
+			out = append(out, p)
+		}
+	}
+
+	return out
 }
 
 var (

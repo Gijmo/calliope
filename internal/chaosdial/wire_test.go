@@ -8,36 +8,39 @@ import (
 )
 
 func TestOpConstructors(t *testing.T) {
-	same(t, "OpCreate", asJSON(t, OpCreate("Note", "My Title")),
-		map[string]any{"op": "createNode", "kind": "Note", "label": "My Title"})
-	same(t, "OpCreate default label", asJSON(t, OpCreate("Note", "")),
-		map[string]any{"op": "createNode", "kind": "Note", "label": ""})
-	same(t, "literal edge", asJSON(t, OpAdd("aa", "hasName", Literal("x"))),
-		map[string]any{"op": "addEdge", "from_id": "aa", "predicate": "hasName", "to_literal": "x", "to_node": nil})
-	same(t, "node edge", asJSON(t, OpAdd("aa", "parent", Node("bb"))),
-		map[string]any{"op": "addEdge", "from_id": "aa", "predicate": "parent", "to_literal": nil, "to_node": "bb"})
+	t.Parallel()
+	same(t, "OpCreate", asJSON(t, OpCreate(testNote, "My Title")),
+		map[string]any{"op": createnode, kind2: testNote, label2: "My Title"})
+	same(t, "OpCreate default label", asJSON(t, OpCreate(testNote, "")),
+		map[string]any{"op": createnode, kind2: testNote, label2: ""})
+	same(t, "literal edge", asJSON(t, OpAdd("aa", hasname, Literal("x"))),
+		map[string]any{"op": addedge, fromID2: "aa", predicate2: hasname, toLiteral: "x", toNode: nil})
+	same(t, "node edge", asJSON(t, OpAdd("aa", testParent, Node("bb"))),
+		map[string]any{"op": addedge, fromID2: "aa", predicate2: testParent, toLiteral: nil, toNode: "bb"})
 	same(t, "blob edge", asJSON(t, OpAdd("a", "p", Blob("7"))),
-		map[string]any{"op": "addEdge", "from_id": "a", "predicate": "p", "to_literal": nil, "to_node": nil, "to_blob": "7"})
-	same(t, "typed edge", asJSON(t, OpAdd("a", "p", TypedLiteral("v", "instant"))),
-		map[string]any{"op": "addEdge", "from_id": "a", "predicate": "p", "to_literal": "v", "to_node": nil, "dtype": "instant"})
+		map[string]any{"op": addedge, fromID2: "a", predicate2: "p", toLiteral: nil, toNode: nil, "to_blob": "7"})
+	same(t, "typed edge", asJSON(t, OpAdd("a", "p", TypedLiteral("v", testInstant))),
+		map[string]any{"op": addedge, fromID2: "a", predicate2: "p", toLiteral: "v", toNode: nil, dtype: testInstant})
 }
 
 func TestOpRemoveCarriesTheGraphPinOnlyWhenGiven(t *testing.T) {
+	t.Parallel()
 	same(t, "unpinned", asJSON(t, OpRemove("a", "p", Node("n"), "")),
-		map[string]any{"op": "removeEdge", "from_id": "a", "predicate": "p", "to_literal": nil, "to_node": "n"})
+		map[string]any{"op": removeedge, fromID2: "a", predicate2: "p", toLiteral: nil, toNode: "n"})
 	pinned := OpRemove("a", "p", Literal("v"), hex64("c"))
 	same(t, "pinned", asJSON(t, pinned),
-		map[string]any{"op": "removeEdge", "from_id": "a", "predicate": "p", "to_literal": "v", "to_node": nil, "graph": hex64("c")})
-	if _, has := OpRemove("a", "p", Literal("v"), "")["graph"]; has {
+		map[string]any{"op": removeedge, fromID2: "a", predicate2: "p", toLiteral: "v", toNode: nil, graph2: hex64("c")})
+	if _, has := OpRemove("a", "p", Literal("v"), "")[graph2]; has {
 		t.Error("an unpinned removal carries a graph key")
 	}
 }
 
 func TestExpectJSON(t *testing.T) {
-	g := "notes"
+	t.Parallel()
+	g := notes
 	raw, err := json.Marshal([]Expect{
-		ExpectHeldBlob("s", "tree_content", "17"),
-		{S: "s", Predicate: "status", G: &g, Held: []Held{HeldLiteral("x"), HeldNode("n")}},
+		ExpectHeldBlob("s", testTreeContent, "17"),
+		{S: "s", Predicate: testStatus, G: &g, Held: []Held{HeldLiteral("x"), HeldNode("n")}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +53,7 @@ func TestExpectJSON(t *testing.T) {
 }
 
 func TestErrorDefaults(t *testing.T) {
+	t.Parallel()
 	e := newError(CodeWireError, "x")
 	if e.Code != "wire_error" || len(e.Violations) != 0 || e.Error() != "x" {
 		t.Errorf("newError = %+v", e)
@@ -60,6 +64,7 @@ func TestErrorDefaults(t *testing.T) {
 }
 
 func TestScopeHashIsSHA256OfTheName(t *testing.T) {
+	t.Parallel()
 	sum := sha256.Sum256([]byte("café ☃"))
 	if got := ScopeHash("café ☃"); got != hex.EncodeToString(sum[:]) {
 		t.Errorf("ScopeHash = %s", got)
@@ -67,28 +72,33 @@ func TestScopeHashIsSHA256OfTheName(t *testing.T) {
 }
 
 func TestGraphTokenAndPlacedGraph(t *testing.T) {
+	t.Parallel()
 	g := hex64("c")
-	if GraphToken(g) != g || GraphToken("notes") != ScopeHash("notes") {
+	if GraphToken(g) != g || GraphToken(notes) != ScopeHash(notes) {
 		t.Error("GraphToken keeps a token and hashes a name")
 	}
-	if PlacedGraph("") != "" || PlacedGraph("notes") != ScopeHash("notes") || PlacedGraph(g) != g {
+	if PlacedGraph("") != "" || PlacedGraph(notes) != ScopeHash(notes) || PlacedGraph(g) != g {
 		t.Error("PlacedGraph keeps an empty graph empty")
 	}
 }
 
 func TestIsNodeTokenIsLowercaseHexOnly(t *testing.T) {
+	t.Parallel()
 	if !IsNodeToken(hex64("a")) || IsNodeToken(hex64("A")) || IsNodeToken(hex64("a")[1:]) || IsNodeToken("") {
 		t.Error("IsNodeToken")
 	}
 }
 
 func TestChaosRows(t *testing.T) {
+	t.Parallel()
 	decode := func(s string) any {
-		var v any
-		if err := json.Unmarshal([]byte(s), &v); err != nil {
+		var val any
+		err := json.Unmarshal([]byte(s), &val)
+		if err != nil {
 			t.Fatal(err)
 		}
-		return v
+
+		return val
 	}
 	cases := []struct {
 		raw  string
@@ -102,61 +112,65 @@ func TestChaosRows(t *testing.T) {
 		{`{"rows":[]}`, nil, false},
 		{`null`, nil, false},
 	}
-	for _, c := range cases {
-		got, ok := ChaosRows(decode(c.raw))
-		if ok != c.ok {
-			t.Errorf("ChaosRows(%s) ok = %v", c.raw, ok)
+	for _, client := range cases {
+		got, found := ChaosRows(decode(client.raw))
+		if found != client.ok {
+			t.Errorf("ChaosRows(%s) ok = %v", client.raw, found)
+
 			continue
 		}
-		if ok {
-			same(t, "rows of "+c.raw, got, c.want)
+		if found {
+			same(t, "rows of "+client.raw, got, client.want)
 		}
 	}
 }
 
 func TestAsStr(t *testing.T) {
-	for _, c := range []struct {
+	t.Parallel()
+	for _, client := range []struct {
 		in   any
 		want string
 	}{
-		{"s", "s"}, {true, "true"}, {false, "false"}, {json.Number("7"), "7"}, {json.Number("1.5"), "1.5"},
+		{"s", "s"}, {true, testTrue}, {false, "false"}, {json.Number("7"), "7"}, {json.Number("1.5"), "1.5"},
 		{float64(3), "3"}, {5, "5"}, {int64(9), "9"}, {nil, ""}, {map[string]any{}, ""}, {[]any{}, ""},
 	} {
-		if got := asStr(c.in); got != c.want {
-			t.Errorf("asStr(%#v) = %q, want %q", c.in, got, c.want)
+		if got := asStr(client.in); got != client.want {
+			t.Errorf("asStr(%#v) = %q, want %q", client.in, got, client.want)
 		}
 	}
 }
 
 func TestLiteralTarget(t *testing.T) {
-	same(t, "instant", asJSON(t, LiteralTarget("mtime", "2026-10-17T22:11:45Z")),
-		asJSON(t, TypedLiteral("2026-10-17T22:11:45Z", "instant")))
+	t.Parallel()
+	same(t, testInstant, asJSON(t, LiteralTarget("mtime", "2026-10-17T22:11:45Z")),
+		asJSON(t, TypedLiteral("2026-10-17T22:11:45Z", testInstant)))
 	got := LiteralTarget("ctime", "2026-10-17 18:11:45.5")
-	if got.ToLiteral == nil || *got.ToLiteral != "2026-10-17T18:11:45.500000" || got.Dtype != "wallclock" {
+	if got.ToLiteral == nil || *got.ToLiteral != test20261017t1811 || got.Dtype != testWallclock {
 		t.Errorf("wallclock target = %+v", got)
 	}
-	for _, c := range [][2]string{{"created", "2026-10-17"}, {"status", "2026-10-17T22:11:45Z"}, {"status", "x"}} {
+	for _, c := range [][2]string{{"created", "2026-10-17"}, {testStatus, "2026-10-17T22:11:45Z"}, {testStatus, "x"}} {
 		tgt := LiteralTarget(c[0], c[1])
 		if tgt.ToLiteral == nil || *tgt.ToLiteral != c[1] || tgt.Dtype != "" {
 			t.Errorf("LiteralTarget(%s, %q) = %+v, want untyped as given", c[0], c[1], tgt)
 		}
-		if _, has := OpAdd("a", c[0], tgt)["dtype"]; has {
+		if _, has := OpAdd("a", c[0], tgt)[dtype]; has {
 			t.Errorf("an untyped target carries a dtype key")
 		}
 	}
 }
 
 func TestRetractTargets(t *testing.T) {
-	typed := RetractTargets("mtime", "2026-10-17T18:11:45-04:00")
-	if len(typed) != 2 || typed[0].Dtype != "" || typed[1].Dtype != "instant" ||
-		*typed[0].ToLiteral != "2026-10-17T18:11:45-04:00" || *typed[1].ToLiteral != "2026-10-17T18:11:45-04:00" {
+	t.Parallel()
+	typed := RetractTargets("mtime", test20261017t18113)
+	if len(typed) != 2 || typed[0].Dtype != "" || typed[1].Dtype != testInstant ||
+		*typed[0].ToLiteral != test20261017t18113 || *typed[1].ToLiteral != test20261017t18113 {
 		t.Errorf("instant retract targets = %+v", typed)
 	}
-	wall := RetractTargets("ctime", "2026-10-17T18:11:45")
-	if len(wall) != 2 || wall[1].Dtype != "wallclock" || *wall[1].ToLiteral != "2026-10-17T18:11:45" {
+	wall := RetractTargets("ctime", test20261017t18112)
+	if len(wall) != 2 || wall[1].Dtype != testWallclock || *wall[1].ToLiteral != test20261017t18112 {
 		t.Errorf("wallclock retract targets = %+v", wall)
 	}
-	for _, c := range [][2]string{{"created", "2026-10-17"}, {"status", "2026-10-17T18:11:45-04:00"}} {
+	for _, c := range [][2]string{{"created", "2026-10-17"}, {testStatus, test20261017t18113}} {
 		once := RetractTargets(c[0], c[1])
 		if len(once) != 1 || *once[0].ToLiteral != c[1] || once[0].Dtype != "" {
 			t.Errorf("RetractTargets(%s, %q) = %+v, want one as read", c[0], c[1], once)
@@ -165,6 +179,7 @@ func TestRetractTargets(t *testing.T) {
 }
 
 func TestShapeFromTexts(t *testing.T) {
+	t.Parallel()
 	one, err := ShapeFromTexts([]string{`["019ff961"]`})
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +194,10 @@ func TestShapeFromTexts(t *testing.T) {
 	if err != nil || none != nil {
 		t.Errorf("no texts is nil, not a silent []: %v, %v", none, err)
 	}
-	if _, err := ShapeFromTexts([]string{"not json"}); err == nil {
+	_, err = ShapeFromTexts([]string{"not json"})
+	if err == nil {
 		t.Error("a text that is not JSON is an error")
 	}
 }
+
+const test20261017t18113 = "2026-10-17T18:11:45-04:00"

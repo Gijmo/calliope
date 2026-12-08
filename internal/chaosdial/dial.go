@@ -31,7 +31,13 @@ type Dial interface {
 	// QuadsFrom answers rows in wire form: s, p and g 64-hex, o 64-hex (node
 	// token or scalar content-hash by the row's predicate) or blob:<id>. A nil
 	// predicateNames asks every predicate; an empty graph asks every graph.
-	QuadsFrom(ctx context.Context, subjects []string, asOfTx *int64, predicateNames []string, graph string) ([]QuadRow, error)
+	QuadsFrom(
+		ctx context.Context,
+		subjects []string,
+		asOfTx *int64,
+		predicateNames []string,
+		graph string,
+	) ([]QuadRow, error)
 	// ResolveScalars maps scalar content-hashes back to their interned values.
 	ResolveScalars(ctx context.Context, hashes []string) (map[string]string, error)
 	// History is the distinct transactions touching subjects and the node
@@ -62,17 +68,18 @@ type Wrapper interface {
 }
 
 // AsPlaced finds the PlacedReader a dial offers, looking through wrappers.
-func AsPlaced(d Dial) (PlacedReader, bool) {
-	for d != nil {
-		if p, ok := d.(PlacedReader); ok {
+func AsPlaced(dial Dial) (PlacedReader, bool) {
+	for dial != nil {
+		if p, ok := dial.(PlacedReader); ok {
 			return p, true
 		}
-		w, ok := d.(Wrapper)
+		w, ok := dial.(Wrapper)
 		if !ok {
 			return nil, false
 		}
-		d = w.Unwrap()
+		dial = w.Unwrap()
 	}
+
 	return nil, false
 }
 

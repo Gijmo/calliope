@@ -68,6 +68,7 @@ var recordedHeaders = []string{
 }
 
 func TestTheSidecarTapeMeetsItsSchema(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join(tapeDir, "tape.schema.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -91,10 +92,12 @@ func TestTheSidecarTapeMeetsItsSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	var instance any
-	if err := json.Unmarshal(tape, &instance); err != nil {
+	err = json.Unmarshal(tape, &instance)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := resolved.Validate(instance); err != nil {
+	err = resolved.Validate(instance)
+	if err != nil {
 		t.Fatalf("sidecar.json does not meet tape.schema.json: %v", err)
 	}
 }
@@ -106,50 +109,56 @@ func loadSidecarTape(t *testing.T) tapeFile {
 		t.Fatal(err)
 	}
 	var tape tapeFile
-	if err := json.Unmarshal(raw, &tape); err != nil {
+	err = json.Unmarshal(raw, &tape)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if tape.Door != "sidecar" || len(tape.Cases) != sidecarCases {
 		t.Fatalf("door %q with %d cases, want %d", tape.Door, len(tape.Cases), sidecarCases)
 	}
+
 	return tape
 }
 
 // tapeBackend is the sidecar's backend for one case: the store over the
 // fixture engine, in the state the case names.
-func tapeBackend(state string, r *rig) *staticBackend {
-	b := &staticBackend{state: EngineState(state), root: r.root}
+func tapeBackend(state string, reader *rig) *staticBackend {
+	buf := &staticBackend{state: EngineState(state), root: reader.root}
 	switch state {
-	case "booting":
-		b.ready = func(ctx context.Context) (*Store, error) {
+	case testBooting:
+		buf.ready = func(ctx context.Context) (*Store, error) {
 			<-ctx.Done()
+
 			return nil, ctx.Err()
 		}
 	case "failed":
-		b.ready = func(context.Context) (*Store, error) {
+		buf.ready = func(context.Context) (*Store, error) {
 			return nil, refuse(CodeStoreError, "the engine failed to boot: refused")
 		}
 	default:
-		b.state = EngineReady
-		b.ports = &EnginePorts{PG: 1, Chaos: 2}
-		b.ready = func(context.Context) (*Store, error) { return r.store, nil }
+		buf.state = EngineReady
+		buf.ports = &EnginePorts{PG: 1, Chaos: 2}
+		buf.ready = func(context.Context) (*Store, error) { return reader.store, nil }
 	}
-	return b
+
+	return buf
 }
 
 func TestTheSidecarReplaysTheRecordedTape(t *testing.T) {
-	for _, c := range loadSidecarTape(t).Cases {
-		t.Run(c.ID, func(t *testing.T) {
+	t.Parallel()
+	for _, tapeCase := range loadSidecarTape(t).Cases {
+		t.Run(tapeCase.ID, func(t *testing.T) {
+			t.Parallel()
 			r := newRig(t, quiet())
-			srv := httptest.NewServer(NewHandler(tapeBackend(c.Setup.State, r)))
+			srv := httptest.NewServer(NewHandler(tapeBackend(tapeCase.Setup.State, r)))
 			defer srv.Close()
-			for i, step := range c.Steps {
+			for idx, step := range tapeCase.Steps {
 				if step.Request == nil {
-					t.Fatalf("step %d: the sidecar door has request steps only", i)
+					t.Fatalf("step %d: the sidecar door has request steps only", idx)
 				}
 				got := send(t, srv, *step.Request)
 				for _, problem := range diffResponse(*step.Response, got) {
-					t.Errorf("step %d (%s %s): %s", i, step.Request.Method, step.Request.Path, problem)
+					t.Errorf("step %d (%s %s): %s", idx, step.Request.Method, step.Request.Path, problem)
 				}
 			}
 		})
@@ -206,7 +215,8 @@ func send(t *testing.T, srv *httptest.Server, want tapeRequest) observed {
 
 	media := ""
 	if header := resp.Header.Get("Content-Type"); header != "" {
-		if parsed, _, err := mime.ParseMediaType(header); err == nil {
+		parsed, _, err := mime.ParseMediaType(header)
+		if err == nil {
 			media = strings.ToLower(parsed)
 		} else {
 			media = strings.ToLower(strings.TrimSpace(strings.SplitN(header, ";", 2)[0]))
@@ -224,6 +234,7 @@ func send(t *testing.T, srv *httptest.Server, want tapeRequest) observed {
 			out.body = parsed
 		}
 	}
+
 	return out
 }
 
@@ -242,6 +253,7 @@ func diffResponse(want tapeResponse, got observed) []string {
 	if !reflect.DeepEqual(wantHeaders, got.headers) {
 		out = append(out, fmt.Sprintf("headers: recorded %v, actual %v", wantHeaders, got.headers))
 	}
+
 	return append(out, diffValue(want.Body, got.body, "body")...)
 }
 
@@ -255,19 +267,21 @@ func diffValue(want, got any, path string) []string {
 			return []string{fmt.Sprintf("%s: recorded an object, actual %v", path, got)}
 		}
 		var out []string
-		for k, wv := range w {
-			gv, present := g[k]
+		for key, wv := range w {
+			gv, present := g[key]
 			if !present {
-				out = append(out, fmt.Sprintf("%s.%s: recorded %v, absent", path, k, wv))
+				out = append(out, fmt.Sprintf("%s.%s: recorded %v, absent", path, key, wv))
+
 				continue
 			}
-			out = append(out, diffValue(wv, gv, path+"."+k)...)
+			out = append(out, diffValue(wv, gv, path+"."+key)...)
 		}
 		for k, gv := range g {
 			if _, recorded := w[k]; !recorded {
 				out = append(out, fmt.Sprintf("%s.%s: not recorded, actual %v", path, k, gv))
 			}
 		}
+
 		return out
 	case []any:
 		g, ok := got.([]any)
@@ -278,6 +292,7 @@ func diffValue(want, got any, path string) []string {
 		for i := range w {
 			out = append(out, diffValue(w[i], g[i], fmt.Sprintf("%s[%d]", path, i))...)
 		}
+
 		return out
 	case string:
 		if placeholderMatches(w, got) {
@@ -287,40 +302,53 @@ func diffValue(want, got any, path string) []string {
 	if !reflect.DeepEqual(want, got) {
 		return []string{fmt.Sprintf("%s: recorded %v, actual %v", path, want, got)}
 	}
+
 	return nil
 }
 
 // placeholderMatches is the typed matches the tape's sidecar file uses.
 func placeholderMatches(want string, got any) bool {
 	switch want {
-	case "<<string>>":
+	case testString:
 		s, ok := got.(string)
+
 		return ok && s != ""
-	case "<<number>>":
+	case testNumber:
 		_, ok := got.(float64)
+
 		return ok
-	case "<<any>>":
+	case testAny:
 		return got != nil
 	}
+
 	return false
 }
 
 func TestThePlaceholdersMatchTypedAndAnythingElseCompareLiterally(t *testing.T) {
-	for _, tc := range []struct {
+	t.Parallel()
+	for _, testCase := range []struct {
 		want, got any
 		ok        bool
 	}{
-		{"<<string>>", "x", true}, {"<<string>>", "", false}, {"<<string>>", 1.0, false},
-		{"<<number>>", 1.5, true}, {"<<number>>", "1", false},
-		{"<<any>>", map[string]any{}, true}, {"<<any>>", nil, false},
-		{"<<other>>", "<<other>>", true}, {"<<other>>", "x", false},
+		{testString, "x", true}, {testString, "", false}, {testString, 1.0, false},
+		{testNumber, 1.5, true}, {testNumber, "1", false},
+		{testAny, map[string]any{}, true}, {testAny, nil, false},
+		{testOther, testOther, true}, {testOther, "x", false},
 		{[]any{"a"}, []any{"a"}, true}, {[]any{"a"}, []any{"a", "b"}, false}, {[]any{"a"}, "a", false},
 		{map[string]any{"k": 1.0}, map[string]any{"k": 1.0, "extra": 2.0}, false},
 		{map[string]any{"k": 1.0, "gone": 2.0}, map[string]any{"k": 1.0}, false},
 		{map[string]any{"k": 1.0}, "k", false},
 	} {
-		if got := len(diffValue(tc.want, tc.got, "v")) == 0; got != tc.ok {
-			t.Errorf("diffValue(%v, %v) matched = %v, want %v", tc.want, tc.got, got, tc.ok)
+		if got := len(diffValue(testCase.want, testCase.got, "v")) == 0; got != testCase.ok {
+			t.Errorf("diffValue(%v, %v) matched = %v, want %v", testCase.want, testCase.got, got, testCase.ok)
 		}
 	}
 }
+
+const testString = "<<string>>"
+
+const testNumber = "<<number>>"
+
+const testAny = "<<any>>"
+
+const testOther = "<<other>>"

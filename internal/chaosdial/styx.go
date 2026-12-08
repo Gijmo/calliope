@@ -69,23 +69,26 @@ func ResolveStyx(ctx context.Context, dial Dial, refs []string) (Resolved, error
 		}
 	}
 	for _, ref := range found {
-		token, ok := tokenOf[ref]
-		if !ok {
+		token, found := tokenOf[ref]
+		if !found {
 			single, err := dial.ResolveNodeRefs(ctx, []string{ref})
 			if err != nil {
 				return out, err
 			}
 			for t := range single {
-				token, ok = t, true
+				token, found = t, true
+
 				break
 			}
 		}
-		if !ok {
+		if !found {
 			out.Missing = append(out.Missing, ref)
+
 			continue
 		}
 		out.Tokens[ref] = token
 	}
+
 	return out, nil
 }
 
@@ -99,5 +102,6 @@ func dedupe(in []string) []string {
 		seen[s] = struct{}{}
 		out = append(out, s)
 	}
+
 	return out
 }

@@ -19,6 +19,7 @@ func servedExt(name string) bool {
 	case ".md", ".markdown":
 		return true
 	}
+
 	return false
 }
 
@@ -30,6 +31,7 @@ func extname(p string) string {
 	if dot <= 0 {
 		return ""
 	}
+
 	return base[dot:]
 }
 
@@ -50,6 +52,7 @@ func resolve(root, nodeID string) (string, error) {
 	if err != nil || rel == "" || rel == "." || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
 		return "", refuse(CodeInvalidPath, nodeID+" escapes the served root.")
 	}
+
 	return abs, nil
 }
 
@@ -57,12 +60,14 @@ func resolve(root, nodeID string) (string, error) {
 // leading slash or backslash, or a drive.
 func rooted(nodeID string) bool {
 	backslash := filepath.Separator == '\\' && strings.HasPrefix(nodeID, `\`)
+
 	return strings.HasPrefix(nodeID, "/") || backslash || filepath.IsAbs(filepath.FromSlash(nodeID))
 }
 
 // nodeIDOf is the root-relative slash path of abs.
 func nodeIDOf(root, abs string) string {
 	rel, _ := filepath.Rel(root, abs)
+
 	return filepath.ToSlash(rel)
 }
 
@@ -72,6 +77,7 @@ func walkTree(dir string) []string {
 	var out []string
 	collect(dir, &out)
 	slices.Sort(out)
+
 	return out
 }
 
@@ -80,16 +86,16 @@ func collect(dir string, out *[]string) {
 	if err != nil {
 		return
 	}
-	for _, e := range entries {
-		name := e.Name()
+	for _, entry := range entries {
+		name := entry.Name()
 		if strings.HasPrefix(name, ".") {
 			continue
 		}
 		abs := filepath.Join(dir, name)
 		switch {
-		case e.IsDir():
+		case entry.IsDir():
 			collect(abs, out)
-		case e.Type() == 0 && servedExt(name):
+		case entry.Type() == 0 && servedExt(name):
 			*out = append(*out, abs)
 		}
 	}

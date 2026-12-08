@@ -17,7 +17,7 @@ func (o Op) Name() string { return asStr(o["op"]) }
 
 // OpCreate builds a mint op; the token returns in AdmitResult.Minted.
 func OpCreate(kind, label string) Op {
-	return Op{"op": "createNode", "kind": kind, "label": label}
+	return Op{"op": createnode, kind2: kind, label2: label}
 }
 
 // Target is an edge's object: exactly one of the three domains. A literal
@@ -48,26 +48,29 @@ func ptrAny(p *string) any {
 	if p == nil {
 		return nil
 	}
+
 	return *p
 }
 
 func (t Target) fields() Op {
-	f := Op{"to_literal": ptrAny(t.ToLiteral), "to_node": ptrAny(t.ToNode)}
+	file := Op{toLiteral: ptrAny(t.ToLiteral), toNode: ptrAny(t.ToNode)}
 	if t.ToBlob != nil {
-		f["to_blob"] = *t.ToBlob
+		file["to_blob"] = *t.ToBlob
 	}
 	if t.Dtype != "" {
-		f["dtype"] = t.Dtype
+		file[dtype] = t.Dtype
 	}
-	return f
+
+	return file
 }
 
 // OpAdd asserts one edge.
 func OpAdd(fromID, predicate string, target Target) Op {
 	op := target.fields()
-	op["op"] = "addEdge"
-	op["from_id"] = fromID
-	op["predicate"] = predicate
+	op["op"] = addedge
+	op[fromID2] = fromID
+	op[predicate2] = predicate
+
 	return op
 }
 
@@ -75,12 +78,13 @@ func OpAdd(fromID, predicate string, target Target) Op {
 // fact actually lives in; empty, the retraction lands in the batch's scope.
 func OpRemove(fromID, predicate string, target Target, graph string) Op {
 	op := target.fields()
-	op["op"] = "removeEdge"
-	op["from_id"] = fromID
-	op["predicate"] = predicate
+	op["op"] = removeedge
+	op[fromID2] = fromID
+	op[predicate2] = predicate
 	if graph != "" {
-		op["graph"] = graph
+		op[graph2] = graph
 	}
+
 	return op
 }
 
@@ -210,6 +214,7 @@ func GraphToken(graph string) string {
 	if IsNodeToken(graph) {
 		return graph
 	}
+
 	return ScopeHash(graph)
 }
 
@@ -219,6 +224,7 @@ func PlacedGraph(graph string) string {
 	if graph == "" {
 		return ""
 	}
+
 	return GraphToken(graph)
 }
 
@@ -230,10 +236,11 @@ func ChaosRows(raw any) ([]any, bool) {
 	case []any:
 		return v, true
 	case map[string]any:
-		if items, ok := v["items"].([]any); ok && len(v) == 1 {
+		if items, ok := v[items].([]any); ok && len(v) == 1 {
 			return items, true
 		}
 	}
+
 	return nil, false
 }
 
@@ -254,18 +261,20 @@ func asStr(v any) string {
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		return fmt.Sprint(x)
 	}
+
 	return ""
 }
 
 // numberText spells a JSON number the way a JavaScript String(n) does for the
 // values the wire carries: an integral value without a fraction or exponent.
-func numberText(s string) string {
-	if _, err := strconv.ParseInt(s, 10, 64); err == nil {
-		return s
+func numberText(text string) string {
+	if _, err := strconv.ParseInt(text, 10, 64); err == nil {
+		return text
 	}
-	f, err := strconv.ParseFloat(s, 64)
+	f, err := strconv.ParseFloat(text, 64)
 	if err != nil {
-		return s
+		return text
 	}
+
 	return strconv.FormatFloat(f, 'f', -1, 64)
 }

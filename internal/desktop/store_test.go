@@ -18,6 +18,7 @@ func (splitDial) FindByName(context.Context, string, string) ([]string, error) {
 }
 
 func TestAContainerNameTwoNodesAnswerToIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
 	r.store.facet.Dial = splitDial{r.dial}
 	admits := len(r.dial.Admits)
@@ -29,6 +30,7 @@ func TestAContainerNameTwoNodesAnswerToIsRefused(t *testing.T) {
 }
 
 func TestASecondStoreOverTheSameEngineFindsTheOneContainer(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
 	r.save(t, "one.md", "alpha")
 	again := New(r.root, r.store.Facet(), quiet())
@@ -41,6 +43,7 @@ func TestASecondStoreOverTheSameEngineFindsTheOneContainer(t *testing.T) {
 }
 
 func TestAMissingFileReadsAsAnEmptyBody(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
 	if got := r.body(t, "nothing.md"); len(got) != 0 {
 		t.Fatalf("sections = %v", got)
@@ -48,15 +51,16 @@ func TestAMissingFileReadsAsAnEmptyBody(t *testing.T) {
 }
 
 func TestSaveBodyWritesTheEngineAndProjectsTheFile(t *testing.T) {
-	r := newRig(t, quiet())
-	r.save(t, "note.md", "alpha", "beta")
-	before := r.body(t, "note.md")
+	t.Parallel()
+	rig := newRig(t, quiet())
+	rig.save(t, testNoteMd, "alpha", "beta")
+	before := rig.body(t, testNoteMd)
 	wantTexts(t, before, "alpha", "beta")
-	if got := r.read(t, "note.md"); got != "alpha\n\nbeta" {
+	if got := rig.read(t, testNoteMd); got != "alpha\n\nbeta" {
 		t.Fatalf("file = %q", got)
 	}
-	r.save(t, "note.md", "alpha", "beta")
-	after := r.body(t, "note.md")
+	rig.save(t, testNoteMd, "alpha", "beta")
+	after := rig.body(t, testNoteMd)
 	for i := range before {
 		if before[i].ID != after[i].ID {
 			t.Fatalf("slot %d: %s became %s", i, before[i].ID, after[i].ID)
@@ -65,8 +69,9 @@ func TestSaveBodyWritesTheEngineAndProjectsTheFile(t *testing.T) {
 }
 
 func TestProseDedupesInTheBlobStoreAcrossNotes(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
-	r.save(t, "a.md", "shared paragraph")
+	r.save(t, testAMd, "shared paragraph")
 	r.save(t, "b.md", "shared paragraph")
 	if r.blobs.Size() != 1 {
 		t.Fatalf("blobs = %d", r.blobs.Size())
@@ -74,89 +79,93 @@ func TestProseDedupesInTheBlobStoreAcrossNotes(t *testing.T) {
 }
 
 func TestAnExternalEditIngestsAsOneBlock(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
-	r.save(t, "note.md", "one", "two")
-	r.write(t, "note.md", "rewritten\n\noutside")
-	wantTexts(t, r.body(t, "note.md"), "rewritten\n\noutside")
+	r.save(t, testNoteMd, "one", "two")
+	r.write(t, testNoteMd, "rewritten\n\noutside")
+	wantTexts(t, r.body(t, testNoteMd), "rewritten\n\noutside")
 }
 
 func TestAnExternalEditOverNothingMintsOneBlock(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
 	r.write(t, "fresh.md", "line one\r\nline two")
 	wantTexts(t, r.body(t, "fresh.md"), "line one\nline two")
 }
 
 func TestAnEmptiedFileRemovesTheBlocksAndAnEmptyOneAgreesWithNone(t *testing.T) {
-	r := newRig(t, quiet())
-	r.save(t, "note.md", "one", "two")
-	r.write(t, "note.md", "")
-	if got := r.body(t, "note.md"); len(got) != 0 {
+	t.Parallel()
+	rig := newRig(t, quiet())
+	rig.save(t, testNoteMd, "one", "two")
+	rig.write(t, testNoteMd, "")
+	if got := rig.body(t, testNoteMd); len(got) != 0 {
 		t.Fatalf("sections = %v", got)
 	}
-	r.write(t, "blank.md", "")
-	if got := r.body(t, "blank.md"); len(got) != 0 {
+	rig.write(t, "blank.md", "")
+	if got := rig.body(t, "blank.md"); len(got) != 0 {
 		t.Fatalf("sections = %v", got)
 	}
 }
 
 func TestADeletedFileEmptiesTheContainerRecoverableFromHistory(t *testing.T) {
-	r := newRig(t, quiet())
-	r.save(t, "note.md", "doomed")
-	revs, err := r.store.ReadRevisions(bg, "note.md", DefaultRevisionLimit)
+	t.Parallel()
+	rig := newRig(t, quiet())
+	rig.save(t, testNoteMd, "doomed")
+	revs, err := rig.store.ReadRevisions(bg, testNoteMd, DefaultRevisionLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(r.path("note.md")); err != nil {
+	if err := os.Remove(rig.path(testNoteMd)); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.body(t, "note.md"); len(got) != 0 {
+	if got := rig.body(t, testNoteMd); len(got) != 0 {
 		t.Fatalf("sections = %v", got)
 	}
-	at, err := r.store.ReadRevisionAt(bg, "note.md", revs[0].Revision)
+	at, err := rig.store.ReadRevisionAt(bg, testNoteMd, revs[0].Revision)
 	if err != nil {
 		t.Fatal(err)
 	}
 	wantTexts(t, at, "doomed")
-	if got := r.body(t, "note.md"); len(got) != 0 {
+	if got := rig.body(t, testNoteMd); len(got) != 0 {
 		t.Fatal("a second read of the deleted file found a body")
 	}
 }
 
 func TestEditSectionUpdatesOneBlockAndRefusesAStaleID(t *testing.T) {
-	r := newRig(t, quiet())
-	r.save(t, "note.md", "a", "b")
-	first := r.body(t, "note.md")[0]
-	edited, err := r.store.EditSection(bg, "note.md", first.ID, "A!")
+	t.Parallel()
+	rig := newRig(t, quiet())
+	rig.save(t, testNoteMd, "a", "b")
+	first := rig.body(t, testNoteMd)[0]
+	edited, err := rig.store.EditSection(bg, testNoteMd, first.ID, "A!")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if edited.ID != first.ID || edited.Text != "A!" {
 		t.Fatalf("edited = %+v", edited)
 	}
-	if got := r.read(t, "note.md"); got != "A!\n\nb" {
+	if got := rig.read(t, testNoteMd); got != "A!\n\nb" {
 		t.Fatalf("file = %q", got)
 	}
-	same, err := r.store.EditSection(bg, "note.md", first.ID, "A!")
+	same, err := rig.store.EditSection(bg, testNoteMd, first.ID, "A!")
 	if err != nil || same.Text != "A!" {
 		t.Fatalf("a no-op edit: %+v, %v", same, err)
 	}
-	_, err = r.store.EditSection(bg, "note.md", strings.Repeat("ff", 32), "x")
+	_, err = rig.store.EditSection(bg, testNoteMd, strings.Repeat("ff", 32), "x")
 	wantRefusal(t, err, CodeStaleSection, "is not part of node note.md")
-	_, err = r.store.EditSection(bg, "../x.md", first.ID, "x")
+	_, err = rig.store.EditSection(bg, "../x.md", first.ID, "x")
 	wantRefusal(t, err, CodeInvalidPath, "escapes")
 }
 
-func ptr(s string) *string { return &s }
-
 func TestApplySectionOpsMapsEveryOpOntoTreeOps(t *testing.T) {
-	r := newRig(t, quiet())
-	r.save(t, "note.md", "keep", "drop")
-	body := r.body(t, "note.md")
+	t.Parallel()
+	rig := newRig(t, quiet())
+	rig.save(t, testNoteMd, "keep", "drop")
+	body := rig.body(t, testNoteMd)
 	keep, drop := body[0], body[1]
-	res, err := r.store.ApplySectionOps(bg, "note.md", []SectionOp{
+	res, err := rig.store.ApplySectionOps(bg, testNoteMd, []SectionOp{
 		{Op: OpUpdate, SectionID: keep.ID, Text: "kept, edited"},
 		{Op: OpDelete, SectionID: drop.ID},
-		{Op: OpAdd, Text: "fresh tail", OrderKey: ptr("zz")},
+		{Op: OpAdd, Text: "fresh tail", OrderKey: new("zz")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -165,18 +174,19 @@ func TestApplySectionOpsMapsEveryOpOntoTreeOps(t *testing.T) {
 	if len(res.Applied) != 3 || res.Applied[0].ID != keep.ID || res.Applied[2].ID == "" {
 		t.Fatalf("applied = %+v", res.Applied)
 	}
-	if got := r.read(t, "note.md"); got != "kept, edited\n\nfresh tail" {
+	if got := rig.read(t, testNoteMd); got != "kept, edited\n\nfresh tail" {
 		t.Fatalf("file = %q", got)
 	}
 }
 
 func TestApplySectionOpsReordersAndMovesAnUpdatedSection(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
-	r.save(t, "note.md", "one", "two")
-	body := r.body(t, "note.md")
-	res, err := r.store.ApplySectionOps(bg, "note.md", []SectionOp{
-		{Op: OpUpdate, SectionID: body[0].ID, Text: "one!", OrderKey: ptr("zz")},
-		{Op: OpReorder, SectionID: body[1].ID, OrderKey: ptr("aa")},
+	r.save(t, testNoteMd, "one", "two")
+	body := r.body(t, testNoteMd)
+	res, err := r.store.ApplySectionOps(bg, testNoteMd, []SectionOp{
+		{Op: OpUpdate, SectionID: body[0].ID, Text: "one!", OrderKey: new("zz")},
+		{Op: OpReorder, SectionID: body[1].ID, OrderKey: new("aa")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -188,27 +198,34 @@ func TestApplySectionOpsReordersAndMovesAnUpdatedSection(t *testing.T) {
 }
 
 func TestApplySectionOpsRefusesAStaleSectionWholesale(t *testing.T) {
-	r := newRig(t, quiet())
-	r.save(t, "note.md", "one")
-	body := r.body(t, "note.md")
-	for _, op := range []SectionOp{
-		{Op: OpUpdate, SectionID: "nonesuch", Text: "x"},
-		{Op: OpDelete, SectionID: "nonesuch"},
-		{Op: OpReorder, SectionID: "nonesuch", OrderKey: ptr("a")},
+	t.Parallel()
+	rig := newRig(t, quiet())
+	rig.save(t, testNoteMd, "one")
+	body := rig.body(t, testNoteMd)
+	for _, sectionOp := range []SectionOp{
+		{Op: OpUpdate, SectionID: testNonesuch, Text: "x"},
+		{Op: OpDelete, SectionID: testNonesuch},
+		{Op: OpReorder, SectionID: testNonesuch, OrderKey: new("a")},
 	} {
-		_, err := r.store.ApplySectionOps(bg, "note.md", []SectionOp{{Op: OpUpdate, SectionID: body[0].ID, Text: "changed"}, op})
+		_, err := rig.store.ApplySectionOps(
+			bg,
+			testNoteMd,
+			[]SectionOp{{Op: OpUpdate, SectionID: body[0].ID, Text: "changed"}, sectionOp},
+		)
 		wantRefusal(t, err, CodeStaleSection, "section nonesuch is not part of node note.md")
 	}
-	wantTexts(t, r.body(t, "note.md"), "one")
-	if _, err := r.store.ApplySectionOps(bg, "bad.png", nil); err == nil {
+	wantTexts(t, rig.body(t, testNoteMd), "one")
+	_, err := rig.store.ApplySectionOps(bg, "bad.png", nil)
+	if err == nil {
 		t.Fatal("a non-markdown path was applied to")
 	}
 }
 
 func TestApplySectionOpsWithNothingToDoWritesNothing(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
-	r.save(t, "note.md", "one")
-	res, err := r.store.ApplySectionOps(bg, "note.md", nil)
+	r.save(t, testNoteMd, "one")
+	res, err := r.store.ApplySectionOps(bg, testNoteMd, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,10 +236,11 @@ func TestApplySectionOpsWithNothingToDoWritesNothing(t *testing.T) {
 }
 
 func TestHistoryListsEngineTransactionsAndReconstructsAsOf(t *testing.T) {
-	r := newRig(t, quiet())
-	r.save(t, "note.md", "v1")
-	r.save(t, "note.md", "v2")
-	revs, err := r.store.ReadRevisions(bg, "note.md", DefaultRevisionLimit)
+	t.Parallel()
+	rig := newRig(t, quiet())
+	rig.save(t, testNoteMd, "v1")
+	rig.save(t, testNoteMd, "v2")
+	revs, err := rig.store.ReadRevisions(bg, testNoteMd, DefaultRevisionLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +251,7 @@ func TestHistoryListsEngineTransactionsAndReconstructsAsOf(t *testing.T) {
 		t.Fatalf("revision = %+v", revs[0])
 	}
 	oldest := revs[len(revs)-1]
-	at, err := r.store.ReadRevisionAt(bg, "note.md", oldest.Revision)
+	at, err := rig.store.ReadRevisionAt(bg, testNoteMd, oldest.Revision)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,40 +259,45 @@ func TestHistoryListsEngineTransactionsAndReconstructsAsOf(t *testing.T) {
 }
 
 func TestRevisionLimitsCountFromTheNewest(t *testing.T) {
-	r := newRig(t, quiet())
-	r.save(t, "note.md", "v1")
-	r.save(t, "note.md", "v2")
-	all, _ := r.store.ReadRevisions(bg, "note.md", DefaultRevisionLimit)
-	one, _ := r.store.ReadRevisions(bg, "note.md", 1)
-	none, _ := r.store.ReadRevisions(bg, "note.md", 0)
-	dropOldest, _ := r.store.ReadRevisions(bg, "note.md", -1)
-	over, _ := r.store.ReadRevisions(bg, "note.md", 1000)
+	t.Parallel()
+	rig := newRig(t, quiet())
+	rig.save(t, testNoteMd, "v1")
+	rig.save(t, testNoteMd, "v2")
+	all, _ := rig.store.ReadRevisions(bg, testNoteMd, DefaultRevisionLimit)
+	one, _ := rig.store.ReadRevisions(bg, testNoteMd, 1)
+	none, _ := rig.store.ReadRevisions(bg, testNoteMd, 0)
+	dropOldest, _ := rig.store.ReadRevisions(bg, testNoteMd, -1)
+	over, _ := rig.store.ReadRevisions(bg, testNoteMd, 1000)
 	if len(one) != 1 || one[0].Revision != all[0].Revision {
 		t.Fatalf("limit 1 = %+v", one)
 	}
 	if len(none) != 0 || len(over) != len(all) || len(dropOldest) != len(all)-1 {
 		t.Fatalf("none %d over %d dropOldest %d of %d", len(none), len(over), len(dropOldest), len(all))
 	}
-	if _, err := r.store.ReadRevisions(bg, "../x.md", 1); err == nil {
+	_, err := rig.store.ReadRevisions(bg, "../x.md", 1)
+	if err == nil {
 		t.Fatal("an escaping path was read")
 	}
 }
 
 func TestReadRevisionAtAnswersEmptyForWhatIsNoRevision(t *testing.T) {
-	r := newRig(t, quiet())
-	r.save(t, "note.md", "v1")
-	for _, revision := range []string{"", "nonesuch", "+", "-"} {
-		got, err := r.store.ReadRevisionAt(bg, "note.md", revision)
+	t.Parallel()
+	rig := newRig(t, quiet())
+	rig.save(t, testNoteMd, "v1")
+	for _, revision := range []string{"", testNonesuch, "+", "-"} {
+		got, err := rig.store.ReadRevisionAt(bg, testNoteMd, revision)
 		if err != nil || len(got) != 0 {
 			t.Fatalf("revision %q: %v, %v", revision, got, err)
 		}
 	}
-	if _, err := r.store.ReadRevisionAt(bg, "bad.png", "1"); err == nil {
+	_, err := rig.store.ReadRevisionAt(bg, "bad.png", "1")
+	if err == nil {
 		t.Fatal("a non-markdown path was read")
 	}
 }
 
 func TestParseIntReadsTheLeadingInteger(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]int64{"12": 12, " 7 ": 7, "-3": -3, "+4": 4, "9abc": 9, "0": 0} {
 		got, ok := parseInt(text)
 		if !ok || got != want {
@@ -289,6 +312,7 @@ func TestParseIntReadsTheLeadingInteger(t *testing.T) {
 }
 
 func TestHasBodyCountsBlocksPerNodeAndZeroForTheAbsent(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
 	r.save(t, "yes.md", "x", "y")
 	counts, err := r.store.HasBody(bg, []string{"yes.md", "no.md", "../bad.md"})
@@ -301,29 +325,31 @@ func TestHasBodyCountsBlocksPerNodeAndZeroForTheAbsent(t *testing.T) {
 }
 
 func TestScanIngestsAPreExistingWorkingTree(t *testing.T) {
-	r := newRig(t, quiet())
-	r.write(t, "seeded.md", "was here first")
-	r.write(t, "sub/deeper.md", "nested")
-	r.write(t, ".hidden/skip.md", "hidden")
-	r.write(t, "notes.txt", "not a body")
-	r.store.Scan(bg)
-	if _, found, _ := r.blobs.FindByContent(bg, "was here first"); !found {
+	t.Parallel()
+	rig := newRig(t, quiet())
+	rig.write(t, "seeded.md", "was here first")
+	rig.write(t, "sub/deeper.md", "nested")
+	rig.write(t, ".hidden/skip.md", "hidden")
+	rig.write(t, "notes.txt", "not a body")
+	rig.store.Scan(bg)
+	if _, found, _ := rig.blobs.FindByContent(bg, "was here first"); !found {
 		t.Fatal("seeded.md was not ingested")
 	}
-	if _, found, _ := r.blobs.FindByContent(bg, "nested"); !found {
+	if _, found, _ := rig.blobs.FindByContent(bg, "nested"); !found {
 		t.Fatal("sub/deeper.md was not ingested")
 	}
 	for _, skipped := range []string{"hidden", "not a body"} {
-		if _, found, _ := r.blobs.FindByContent(bg, skipped); found {
+		if _, found, _ := rig.blobs.FindByContent(bg, skipped); found {
 			t.Fatalf("%q was ingested", skipped)
 		}
 	}
-	wantTexts(t, r.body(t, "seeded.md"), "was here first")
+	wantTexts(t, rig.body(t, "seeded.md"), "was here first")
 }
 
 func TestAScanThatIsCancelledStopsAtOnce(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
-	r.write(t, "a.md", "never ingested")
+	r.write(t, testAMd, "never ingested")
 	ctx, cancel := context.WithCancel(bg)
 	cancel()
 	r.store.Scan(ctx)
@@ -333,59 +359,63 @@ func TestAScanThatIsCancelledStopsAtOnce(t *testing.T) {
 }
 
 func TestPathsThatEscapeOrAreNotMarkdownAreRefused(t *testing.T) {
-	r := newRig(t, quiet())
-	for id, want := range map[string]string{
+	t.Parallel()
+	rig := newRig(t, quiet())
+	for ident, want := range map[string]string{
 		"../escape.md": CodeInvalidPath,
 		"/abs.md":      CodeInvalidPath,
 		"":             CodeInvalidPath,
 		"nul\x00.md":   CodeInvalidPath,
-		"binary.png":   CodeUnsupportedFile,
+		testBinaryPng:  CodeUnsupportedFile,
 		".md":          CodeUnsupportedFile,
 		"noext":        CodeUnsupportedFile,
 		"a/..":         CodeUnsupportedFile,
 	} {
-		_, err := r.store.ReadBody(bg, id)
+		_, err := rig.store.ReadBody(bg, ident)
 		wantRefusal(t, err, want, "")
 	}
-	for _, id := range []string{"a/b.md", "a/b.MARKDOWN", ".a.md", "x.md."} {
-		_, err := resolve(r.root, id)
-		if id == "x.md." && err == nil {
-			t.Errorf("%q resolved", id)
+	for _, ident := range []string{"a/b.md", "a/b.MARKDOWN", ".a.md", testXMd} {
+		_, err := resolve(rig.root, ident)
+		if ident == testXMd && err == nil {
+			t.Errorf("%q resolved", ident)
 		}
-		if id != "x.md." && err != nil {
-			t.Errorf("%q: %v", id, err)
+		if ident != testXMd && err != nil {
+			t.Errorf("%q: %v", ident, err)
 		}
 	}
-	if _, err := resolve(r.root, "a/../../x.md"); err == nil {
+	_, err := resolve(rig.root, "a/../../x.md")
+	if err == nil {
 		t.Error("an id climbing out of the root resolved")
 	}
 }
 
 func TestTagsAreComputedFromTheWorkingTree(t *testing.T) {
-	r := newRig(t, quiet())
-	r.save(t, "a.md", "hello #focus")
-	r.save(t, "sub/b.md", "#focus #calm")
-	tags, err := r.store.ListTags(bg)
+	t.Parallel()
+	rig := newRig(t, quiet())
+	rig.save(t, testAMd, "hello #focus")
+	rig.save(t, "sub/b.md", "#focus #calm")
+	tags, err := rig.store.ListTags(bg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tags.Tags) != 2 || tags.Tags[0].Tag != "#calm" || tags.Tags[1].Tag != "#focus" || tags.Tags[1].Count != 2 {
+	if len(tags.Tags) != 2 || tags.Tags[0].Tag != testCalm || tags.Tags[1].Tag != "#focus" || tags.Tags[1].Count != 2 {
 		t.Fatalf("tags = %+v", tags.Tags)
 	}
-	calm, err := r.store.ListByTag(bg, "calm")
+	calm, err := rig.store.ListByTag(bg, "calm")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calm.Tag != "#calm" || !equalStrings(calm.NodeIDs, []string{"sub/b.md"}) {
+	if calm.Tag != testCalm || !equalStrings(calm.NodeIDs, []string{"sub/b.md"}) {
 		t.Fatalf("calm = %+v", calm)
 	}
-	none, _ := r.store.ListByTag(bg, "")
+	none, _ := rig.store.ListByTag(bg, "")
 	if none.Tag != "#" || none.NodeIDs == nil || len(none.NodeIDs) != 0 {
 		t.Fatalf("none = %+v", none)
 	}
 }
 
 func TestAnEmptyTreeHasNoTagsAndABodyUnderAFileIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
 	if tags, _ := r.store.ListTags(bg); tags.Tags == nil || len(tags.Tags) != 0 {
 		t.Fatalf("tags = %+v", tags.Tags)
@@ -398,8 +428,11 @@ func TestAnEmptyTreeHasNoTagsAndABodyUnderAFileIsRefused(t *testing.T) {
 }
 
 func TestRootAndFacetAreWhatTheStoreWasBuiltOver(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, quiet())
 	if r.store.Root() != r.root || r.store.Facet().Dial == nil {
 		t.Fatalf("root %q facet %+v", r.store.Root(), r.store.Facet())
 	}
 }
+
+const testXMd = "x.md."

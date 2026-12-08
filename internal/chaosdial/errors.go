@@ -36,10 +36,10 @@ func newError(code, msg string) *Error {
 // CodeOf is the Code of the first Error in err's chain, or "" when there is
 // none.
 func CodeOf(err error) string {
-	var e *Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*Error](err); ok {
 		return e.Code
 	}
+
 	return ""
 }
 

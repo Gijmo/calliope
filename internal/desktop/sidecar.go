@@ -34,24 +34,26 @@ type Args struct {
 // integer in [0, 65536) is ignored.
 func ParseArgs(args []string) Args {
 	var out Args
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--root":
-			if i+1 < len(args) {
-				i++
-				out.Root = args[i]
+	for idx := 0; idx < len(args); idx++ {
+		switch args[idx] {
+		case root2:
+			if idx+1 < len(args) {
+				idx++
+				out.Root = args[idx]
 			}
 		case "--parent-guard":
 			out.ParentGuard = true
-		case "--port":
-			if i+1 < len(args) {
-				i++
-				if n, err := strconv.Atoi(args[i]); err == nil && n >= 0 && n < 65536 {
+		case port2:
+			if idx+1 < len(args) {
+				idx++
+				n, err := strconv.Atoi(args[idx])
+				if err == nil && n >= 0 && n < 65536 {
 					out.Port = n
 				}
 			}
 		}
 	}
+
 	return out
 }
 
@@ -89,6 +91,7 @@ func openPool(ctx context.Context, dsn string) (pgdb.DB, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
+
 	return pool, pool.Close, nil
 }
 
@@ -109,12 +112,14 @@ type bootState struct {
 func (b *bootState) State() EngineState {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return b.state
 }
 
 func (b *bootState) Ports() *EnginePorts {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return b.ports
 }
 
@@ -125,6 +130,7 @@ func (b *bootState) Ready(ctx context.Context) (*Store, error) {
 	case <-b.ready:
 		b.mu.Lock()
 		defer b.mu.Unlock()
+
 		return b.store, b.failed
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -179,15 +185,18 @@ func Run(ctx context.Context, cfg Config) int {
 	args := ParseArgs(cfg.Args)
 	if args.Root == "" {
 		logf("--root <directory> is required")
+
 		return 1
 	}
 	if info, err := os.Stat(args.Root); err != nil || !info.IsDir() {
 		logf("bad root: %s", args.Root)
+
 		return 1
 	}
 	payload := ResolvePayload(cfg.Env, cfg.ExeDir)
 	if payload == nil {
 		logf("no engine payload (babychaos/ beside the binary or %s) — nothing to serve", EnvPayloadDir)
+
 		return 1
 	}
 	root, _ := filepath.Abs(args.Root)
@@ -208,6 +217,7 @@ func Run(ctx context.Context, cfg Config) int {
 		if err != nil {
 			logf("engine boot failed: %v", err)
 			state.fail(err)
+
 			return
 		}
 		state.succeed(store)
@@ -221,6 +231,7 @@ func Run(ctx context.Context, cfg Config) int {
 		cancel()
 		<-bootDone
 		stopEngine(engine)
+
 		return 1
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
@@ -258,6 +269,7 @@ func Run(ctx context.Context, cfg Config) int {
 	<-bootDone
 	state.closeDB()
 	stopEngine(engine)
+
 	return code
 }
 
@@ -271,7 +283,13 @@ func stopEngine(engine *Engine) {
 // bring boots the engine and the store over it: the calliope database, the
 // blob schema, a dial onto chaosstore and a graph registered for every tenant.
 // A failure after the engine is up leaves it to the caller to stop.
-func (cfg Config) bring(ctx context.Context, payload Payload, root string, state *bootState, onExit func(string)) (*Engine, *Store, error) {
+func (cfg Config) bring(
+	ctx context.Context,
+	payload Payload,
+	root string,
+	state *bootState,
+	onExit func(string),
+) (*Engine, *Store, error) {
 	engine, err := cfg.Boot.Start(ctx, payload, root, onExit)
 	if err != nil {
 		return nil, nil, err
@@ -283,15 +301,18 @@ func (cfg Config) bring(ctx context.Context, payload Payload, root string, state
 	}
 	state.setCloser(closePool)
 	store := blobs.NewStore(pool)
-	if err := store.EnsureSchema(ctx); err != nil {
+	err = store.EnsureSchema(ctx)
+	if err != nil {
 		return engine, nil, err
 	}
 	dial := cfg.Dial(engine.ChaosURL)
 	for _, tenant := range chaosdial.Tenants {
-		if err := dial.RegisterGraph(ctx, chaosdial.TenantScope(tenant, nil)); err != nil {
+		err := dial.RegisterGraph(ctx, chaosdial.TenantScope(tenant, nil))
+		if err != nil {
 			return engine, nil, err
 		}
 	}
 	facet := &tree.Facet{Blobs: store, Dial: dial}
+
 	return engine, New(root, facet, Options{Pool: pool}), nil
 }

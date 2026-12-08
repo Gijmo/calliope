@@ -32,6 +32,28 @@ type fakePool struct {
 	rows map[string][][]any
 }
 
+func (p *fakePool) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, p.record(sql, args)
+}
+
+func (p *fakePool) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+	err := p.record(sql, args)
+	if err != nil {
+		return nil, err
+	}
+	for word, rows := range p.rows {
+		if strings.Contains(sql, word) {
+			return &fakeRows{rows: rows}, nil
+		}
+	}
+
+	return &fakeRows{}, nil
+}
+
+func (p *fakePool) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
+	return &fakeRow{err: p.record(sql, args)}
+}
+
 func (p *fakePool) record(sql string, args []any) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -41,27 +63,8 @@ func (p *fakePool) record(sql string, args []any) error {
 			return err
 		}
 	}
+
 	return nil
-}
-
-func (p *fakePool) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
-	return pgconn.CommandTag{}, p.record(sql, args)
-}
-
-func (p *fakePool) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
-	if err := p.record(sql, args); err != nil {
-		return nil, err
-	}
-	for word, rows := range p.rows {
-		if strings.Contains(sql, word) {
-			return &fakeRows{rows: rows}, nil
-		}
-	}
-	return &fakeRows{}, nil
-}
-
-func (p *fakePool) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
-	return &fakeRow{err: p.record(sql, args)}
 }
 
 func (p *fakePool) statements(word string) []pgCall {
@@ -73,6 +76,7 @@ func (p *fakePool) statements(word string) []pgCall {
 			out = append(out, c)
 		}
 	}
+
 	return out
 }
 
@@ -87,6 +91,7 @@ func (r *fakeRow) Scan(dest ...any) error {
 			*n = 1
 		}
 	}
+
 	return nil
 }
 
@@ -105,7 +110,11 @@ func (r *fakeRows) Values() ([]any, error)                       { return nil, n
 func (r *fakeRows) RawValues() [][]byte                          { return nil }
 func (r *fakeRows) TypeMap() *pgtype.Map                         { return nil }
 func (r *fakeRows) Conn() *pgx.Conn                              { return nil }
-func (r *fakeRows) Next() bool                                   { r.pos++; return r.pos <= len(r.rows) }
+func (r *fakeRows) Next() bool {
+	r.pos++
+
+	return r.pos <= len(r.rows)
+}
 
 func (r *fakeRows) Scan(dest ...any) error {
 	if r.scanErr != nil {
@@ -119,15 +128,18 @@ func (r *fakeRows) Scan(dest ...any) error {
 			*p = r.rows[r.pos-1][i].(float64)
 		}
 	}
+
 	return nil
 }
 
 func indexed(t *testing.T, pool pgdb.DB) *rig {
 	t.Helper()
+
 	return newRig(t, Options{Pool: pool, NoWatch: true})
 }
 
 func TestExtractWikilinksLowercasesBasenamesAndStripsAliasesAndHeadings(t *testing.T) {
+	t.Parallel()
 	got := ExtractWikilinks("see [[Brain Soup/Idea]] and [[Other|alias]] [[X#h]] [[ ]] [[Plain.MD]] [[a.markdown]]")
 	want := []string{"idea", "other", "x", "plain", "a"}
 	if !reflect.DeepEqual(got, want) {
@@ -136,6 +148,7 @@ func TestExtractWikilinksLowercasesBasenamesAndStripsAliasesAndHeadings(t *testi
 }
 
 func TestTitleOfIsTheBasenameWithoutItsMarkdownExtension(t *testing.T) {
+	t.Parallel()
 	for id, want := range map[string]string{"a/b/Idea.md": "Idea", "x.MARKDOWN": "x", "plain.md": "plain"} {
 		if got := titleOf(id); got != want {
 			t.Errorf("titleOf(%q) = %q, want %q", id, got, want)
@@ -144,6 +157,7 @@ func TestTitleOfIsTheBasenameWithoutItsMarkdownExtension(t *testing.T) {
 }
 
 func TestClipKeepsAShortTextAndEllipsisesALongOne(t *testing.T) {
+	t.Parallel()
 	if clip("short") != "short" {
 		t.Fatal("a short text was clipped")
 	}
@@ -155,21 +169,23 @@ func TestClipKeepsAShortTextAndEllipsisesALongOne(t *testing.T) {
 }
 
 func TestAWriteIndexesTheBodyAndItsLinks(t *testing.T) {
+	t.Parallel()
 	pool := &fakePool{}
-	r := indexed(t, pool)
-	r.save(t, "Ideas/trees.md", "see [[blobs]] and [[Blobs]] again")
+	rig := indexed(t, pool)
+	rig.save(t, testIdeasTreesMd, "see [[blobs]] and [[Blobs]] again")
 	if n := len(pool.statements("CREATE TABLE IF NOT EXISTS local_search")); n != 1 {
 		t.Fatalf("DDL ran %d times", n)
 	}
 	upserts := pool.statements("INSERT INTO local_search")
-	if len(upserts) != 1 || !reflect.DeepEqual(upserts[0].args, []any{"Ideas/trees.md", "trees", "see [[blobs]] and [[Blobs]] again"}) {
+	if len(upserts) != 1 ||
+		!reflect.DeepEqual(upserts[0].args, []any{testIdeasTreesMd, "trees", "see [[blobs]] and [[Blobs]] again"}) {
 		t.Fatalf("upserts = %+v", upserts)
 	}
 	links := pool.statements("INSERT INTO local_links")
-	if len(links) != 1 || !reflect.DeepEqual(links[0].args, []any{"Ideas/trees.md", []string{"blobs"}}) {
+	if len(links) != 1 || !reflect.DeepEqual(links[0].args, []any{testIdeasTreesMd, []string{"blobs"}}) {
 		t.Fatalf("links = %+v", links)
 	}
-	r.save(t, "Ideas/trees.md", "no links now")
+	rig.save(t, testIdeasTreesMd, "no links now")
 	all := pool.statements("INSERT INTO local_search")
 	if last := all[len(all)-1]; last.args[2] != "no links now" {
 		t.Fatalf("last upsert = %+v", last.args)
@@ -180,51 +196,57 @@ func TestAWriteIndexesTheBodyAndItsLinks(t *testing.T) {
 }
 
 func TestADarkIndexIsNotAWriteFailureAndIsRetried(t *testing.T) {
-	pool := &fakePool{fail: map[string]error{"CREATE TABLE": errors.New("down")}}
-	r := indexed(t, pool)
-	r.save(t, "a.md", "one")
+	t.Parallel()
+	pool := &fakePool{fail: map[string]error{"CREATE TABLE": errDown}}
+	rig := indexed(t, pool)
+	rig.save(t, testAMd, "one")
 	if len(pool.statements("INSERT INTO local_search")) != 0 {
 		t.Fatal("indexed through a failed DDL")
 	}
 	delete(pool.fail, "CREATE TABLE")
-	r.save(t, "a.md", "two")
+	rig.save(t, testAMd, "two")
 	if len(pool.statements("INSERT INTO local_search")) == 0 {
 		t.Fatal("the index was never retried")
 	}
 }
 
 func TestAFailingIndexWriteStopsTheIndexingQuietly(t *testing.T) {
+	t.Parallel()
 	for _, word := range []string{"INSERT INTO local_search", "DELETE FROM local_links", "INSERT INTO local_links"} {
-		pool := &fakePool{fail: map[string]error{word: errors.New("refused")}}
+		pool := &fakePool{fail: map[string]error{word: errRefused}}
 		r := indexed(t, pool)
-		r.save(t, "a.md", "see [[b]]")
-		wantTexts(t, r.body(t, "a.md"), "see [[b]]")
+		r.save(t, testAMd, "see [[b]]")
+		wantTexts(t, r.body(t, testAMd), "see [[b]]")
 	}
 }
 
 func TestADeletedNoteLeavesTheIndex(t *testing.T) {
+	t.Parallel()
 	pool := &fakePool{}
-	r := indexed(t, pool)
-	r.save(t, "a.md", "one")
-	if err := removeFile(r, "a.md"); err != nil {
+	rig := indexed(t, pool)
+	rig.save(t, testAMd, "one")
+	err := removeFile(rig, testAMd)
+	if err != nil {
 		t.Fatal(err)
 	}
-	r.body(t, "a.md")
+	rig.body(t, testAMd)
 	if n := len(pool.statements("DELETE FROM local_search")); n != 1 {
 		t.Fatalf("unindexed %d times", n)
 	}
-	failing := &fakePool{fail: map[string]error{"DELETE FROM local_search": errors.New("refused")}}
+	failing := &fakePool{fail: map[string]error{"DELETE FROM local_search": errRefused}}
 	r2 := indexed(t, failing)
-	r2.save(t, "a.md", "one")
-	if err := removeFile(r2, "a.md"); err != nil {
+	r2.save(t, testAMd, "one")
+	err = removeFile(r2, testAMd)
+	if err != nil {
 		t.Fatal(err)
 	}
-	r2.body(t, "a.md")
+	r2.body(t, testAMd)
 }
 
 func TestSearchWithNoIndexNamesBothArmsDark(t *testing.T) {
-	r := newRig(t, quiet())
-	got, err := r.store.Search(bg, "anything", "", 0)
+	t.Parallel()
+	rig := newRig(t, quiet())
+	got, err := rig.store.Search(bg, "anything", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,95 +256,110 @@ func TestSearchWithNoIndexNamesBothArmsDark(t *testing.T) {
 	if !reflect.DeepEqual(got.ArmsDark, []search.SearchArm{search.ArmFTS, search.ArmSemantic}) {
 		t.Fatalf("dark = %v", got.ArmsDark)
 	}
-	_, err = r.store.Search(bg, "  ", "", 0)
+	_, err = rig.store.Search(bg, "  ", "", 0)
 	wantRefusal(t, err, CodeBadRequest, "empty query")
 }
 
 func TestSearchAnswersRankedHitsWithTheSemanticArmDark(t *testing.T) {
-	pool := &fakePool{rows: map[string][][]any{"ts_rank": {
-		{"Ideas/blobs.md", 0.9, "the <b>blob</b> store"},
-		{"Ideas/trees.md", 0.4, strings.Repeat("x", 300)},
+	t.Parallel()
+	pool := &fakePool{rows: map[string][][]any{testTsRank: {
+		{testIdeasBlobsMd, 0.9, "the <b>blob</b> store"},
+		{testIdeasTreesMd, 0.4, strings.Repeat("x", 300)},
 	}}}
-	r := indexed(t, pool)
-	got, err := r.store.Search(bg, " blob store ", "Ideas/", 500)
+	rig := indexed(t, pool)
+	got, err := rig.store.Search(bg, " blob store ", "Ideas/", 500)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []search.SearchHit{
-		{ID: "Ideas/blobs.md", Snippet: "the <b>blob</b> store", Score: 0.9, Arms: []search.SearchArm{search.ArmFTS}},
-		{ID: "Ideas/trees.md", Snippet: clip(strings.Repeat("x", 300)), Score: 0.4, Arms: []search.SearchArm{search.ArmFTS}},
+		{ID: testIdeasBlobsMd, Snippet: "the <b>blob</b> store", Score: 0.9, Arms: []search.SearchArm{search.ArmFTS}},
+		{ID: testIdeasTreesMd, Snippet: clip(strings.Repeat("x", 300)), Score: 0.4, Arms: []search.SearchArm{search.ArmFTS}},
 	}
 	if !reflect.DeepEqual(got.Hits, want) {
 		t.Fatalf("hits = %+v", got.Hits)
 	}
-	if !reflect.DeepEqual(got.ArmsQueried, []search.SearchArm{search.ArmFTS}) || !reflect.DeepEqual(got.ArmsDark, []search.SearchArm{search.ArmSemantic}) {
+	if !reflect.DeepEqual(got.ArmsQueried, []search.SearchArm{search.ArmFTS}) ||
+		!reflect.DeepEqual(got.ArmsDark, []search.SearchArm{search.ArmSemantic}) {
 		t.Fatalf("arms = %v dark %v", got.ArmsQueried, got.ArmsDark)
 	}
-	query := pool.statements("ts_rank")
+	query := pool.statements(testTsRank)
 	if len(query) != 1 || !reflect.DeepEqual(query[0].args, []any{"blob store", "Ideas/", 128}) {
 		t.Fatalf("query = %+v", query)
 	}
-	if _, err := r.store.Search(bg, "x", "", 0); err != nil {
+	_, err = rig.store.Search(bg, "x", "", 0)
+	if err != nil {
 		t.Fatal(err)
 	}
-	last := pool.statements("ts_rank")[1]
+	last := pool.statements(testTsRank)[1]
 	if !reflect.DeepEqual(last.args, []any{"x", nil, defaultK}) {
 		t.Fatalf("defaults = %+v", last.args)
 	}
 }
 
 func TestASearchThatFailsNamesTheFullTextArmDark(t *testing.T) {
+	t.Parallel()
 	for _, fail := range []map[string]error{
-		{"ts_rank": errors.New("down")},
-		{"CREATE TABLE": errors.New("down")},
+		{testTsRank: errDown},
+		{"CREATE TABLE": errDown},
 	} {
 		r := indexed(t, &fakePool{fail: fail})
 		got, err := r.store.Search(bg, "q", "", 0)
-		if err != nil || len(got.Hits) != 0 || !reflect.DeepEqual(got.ArmsDark, []search.SearchArm{search.ArmFTS, search.ArmSemantic}) {
+		if err != nil || len(got.Hits) != 0 ||
+			!reflect.DeepEqual(got.ArmsDark, []search.SearchArm{search.ArmFTS, search.ArmSemantic}) {
 			t.Fatalf("answer = %+v, %v", got, err)
 		}
 	}
-	pool := &fakePool{rows: map[string][][]any{"ts_rank": {{"a.md", 1.0, "s"}}}}
-	if _, err := ftsOf(t, pool, &fakeRows{scanErr: errors.New("scan")}); err == nil {
+	pool := &fakePool{rows: map[string][][]any{testTsRank: {{testAMd, 1.0, "s"}}}}
+	_, err := ftsOf(t, pool, &fakeRows{scanErr: errScan})
+	if err == nil {
 		t.Fatal("a failed scan answered hits")
 	}
-	if _, err := ftsOf(t, pool, &fakeRows{endErr: errors.New("end")}); err == nil {
+	_, err = ftsOf(t, pool, &fakeRows{endErr: errEnd})
+	if err == nil {
 		t.Fatal("a failed cursor answered hits")
 	}
 }
 
 func TestMentionsSplitsLinkedFromTextMatches(t *testing.T) {
+	t.Parallel()
 	pool := &fakePool{rows: map[string][][]any{
-		"FROM local_links": {{"Ideas/trees.md", "A tree of slots; see [[blobs]]."}},
-		"ts_rank": {
-			{"Ideas/blobs.md", 0.9, "self"},
-			{"Ideas/trees.md", 0.5, "linked already"},
+		testFromLocalLinks: {{testIdeasTreesMd, "A tree of slots; see [[blobs]]."}},
+		testTsRank: {
+			{testIdeasBlobsMd, 0.9, "self"},
+			{testIdeasTreesMd, 0.5, "linked already"},
 			{"Journal/monday.md", 0.2, "mentions blobs in passing"},
 		},
 	}}
 	r := indexed(t, pool)
-	got, err := r.store.Mentions(bg, "Ideas/blobs.md")
+	got, err := r.store.Mentions(bg, testIdeasBlobsMd)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got.Linked, []search.Mention{{ID: "Ideas/trees.md", Snippet: "A tree of slots; see [[blobs]]."}}) {
+	if !reflect.DeepEqual(
+		got.Linked,
+		[]search.Mention{{ID: testIdeasTreesMd, Snippet: "A tree of slots; see [[blobs]]."}},
+	) {
 		t.Fatalf("linked = %+v", got.Linked)
 	}
-	if !reflect.DeepEqual(got.Unlinked, []search.Mention{{ID: "Journal/monday.md", Snippet: "mentions blobs in passing"}}) {
+	if !reflect.DeepEqual(
+		got.Unlinked,
+		[]search.Mention{{ID: "Journal/monday.md", Snippet: "mentions blobs in passing"}},
+	) {
 		t.Fatalf("unlinked = %+v", got.Unlinked)
 	}
-	linkQuery := pool.statements("FROM local_links")[0]
-	if !reflect.DeepEqual(linkQuery.args, []any{"blobs", "Ideas/blobs.md"}) {
+	linkQuery := pool.statements(testFromLocalLinks)[0]
+	if !reflect.DeepEqual(linkQuery.args, []any{"blobs", testIdeasBlobsMd}) {
 		t.Fatalf("link args = %v", linkQuery.args)
 	}
 }
 
 func TestMentionsOfAStoreWithoutAnIndexOrWithAFailingOneAreEmpty(t *testing.T) {
+	t.Parallel()
 	for _, store := range []*rig{
 		newRig(t, quiet()),
-		indexed(t, &fakePool{fail: map[string]error{"FROM local_links": errors.New("down")}}),
+		indexed(t, &fakePool{fail: map[string]error{testFromLocalLinks: errDown}}),
 	} {
-		got, err := store.store.Mentions(bg, "a.md")
+		got, err := store.store.Mentions(bg, testAMd)
 		if err != nil || got.Linked == nil || got.Unlinked == nil || len(got.Linked)+len(got.Unlinked) != 0 {
 			t.Fatalf("mentions = %+v, %v", got, err)
 		}
@@ -330,28 +367,32 @@ func TestMentionsOfAStoreWithoutAnIndexOrWithAFailingOneAreEmpty(t *testing.T) {
 }
 
 func TestMentionsKeepsTheLinkedWhenTheTextSearchFails(t *testing.T) {
+	t.Parallel()
 	pool := &fakePool{
-		fail: map[string]error{"ts_rank": errors.New("down")},
-		rows: map[string][][]any{"FROM local_links": {{"b.md", "[[a]]"}}},
+		fail: map[string]error{testTsRank: errDown},
+		rows: map[string][][]any{testFromLocalLinks: {{"b.md", "[[a]]"}}},
 	}
-	got, err := indexed(t, pool).store.Mentions(bg, "a.md")
+	got, err := indexed(t, pool).store.Mentions(bg, testAMd)
 	if err != nil || len(got.Linked) != 1 || len(got.Unlinked) != 0 {
 		t.Fatalf("mentions = %+v, %v", got, err)
 	}
 }
 
 func TestLinkedMentionsOfAnIndexWithNoRowsAreAnEmptyList(t *testing.T) {
+	t.Parallel()
 	r := indexed(t, &fakePool{})
-	got, err := r.store.linkedMentions(bg, "a.md", "a")
+	got, err := r.store.linkedMentions(bg, testAMd, "a")
 	if err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("linked = %v, %v", got, err)
 	}
 }
 
 func TestLinkedMentionsReportAFailedScanOrCursor(t *testing.T) {
-	for _, rows := range []*fakeRows{{scanErr: errors.New("scan")}, {endErr: errors.New("end")}} {
-		r := indexed(t, &rowPool{fakePool: &fakePool{}, rows: rows, row: []any{"a.md", "s"}})
-		if _, err := r.store.linkedMentions(bg, "a.md", "a"); err == nil {
+	t.Parallel()
+	for _, rows := range []*fakeRows{{scanErr: errScan}, {endErr: errEnd}} {
+		r := indexed(t, &rowPool{fakePool: &fakePool{}, rows: rows, row: []any{testAMd, "s"}})
+		_, err := r.store.linkedMentions(bg, testAMd, "a")
+		if err == nil {
 			t.Fatal("a failed cursor answered linked mentions")
 		}
 	}
@@ -360,22 +401,38 @@ func TestLinkedMentionsReportAFailedScanOrCursor(t *testing.T) {
 // ftsOf runs the full-text query over a pool answering rows.
 func ftsOf(t *testing.T, pool *fakePool, rows *fakeRows) ([]search.SearchHit, error) {
 	t.Helper()
-	r := indexed(t, &rowPool{fakePool: pool, rows: rows, row: []any{"a.md", 1.0, "s"}})
+	r := indexed(t, &rowPool{fakePool: pool, rows: rows, row: []any{testAMd, 1.0, "s"}})
+
 	return r.store.ftsHits(bg, "q", "", 10)
 }
 
 // rowPool answers every Query with one cursor.
 type rowPool struct {
 	*fakePool
+
 	rows *fakeRows
 	row  []any
 }
 
 func (p *rowPool) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
-	if err := p.record(sql, args); err != nil {
+	err := p.record(sql, args)
+	if err != nil {
 		return nil, err
 	}
 	rows := *p.rows
 	rows.rows = [][]any{p.row}
+
 	return &rows, nil
 }
+
+const testIdeasTreesMd = "Ideas/trees.md"
+
+const testTsRank = "ts_rank"
+
+const testIdeasBlobsMd = "Ideas/blobs.md"
+
+const testFromLocalLinks = "FROM local_links"
+
+var errScan = errors.New("scan")
+
+var errEnd = errors.New("end")

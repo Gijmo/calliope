@@ -22,9 +22,11 @@ func killEngineChild(t *testing.T, root string) {
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(string(raw)))
 		pid = n
+
 		return err == nil && n > 0
 	})
-	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+	err := syscall.Kill(pid, syscall.SIGKILL)
+	if err != nil {
 		t.Fatal(err)
 	}
 }

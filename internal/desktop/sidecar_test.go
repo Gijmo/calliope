@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -23,23 +24,24 @@ import (
 )
 
 func TestParseArgsReadsRootPortAndTheParentGuard(t *testing.T) {
-	for _, tc := range []struct {
+	t.Parallel()
+	for _, testCase := range []struct {
 		in   []string
 		want Args
 	}{
-		{[]string{"--root", "/x", "--port", "8321"}, Args{Root: "/x", Port: 8321}},
-		{[]string{"--root", "/x", "--parent-guard"}, Args{Root: "/x", ParentGuard: true}},
+		{[]string{root2, "/x", port2, "8321"}, Args{Root: "/x", Port: 8321}},
+		{[]string{root2, "/x", "--parent-guard"}, Args{Root: "/x", ParentGuard: true}},
 		{nil, Args{}},
-		{[]string{"--port", "70000"}, Args{}},
-		{[]string{"--port", "-1"}, Args{}},
-		{[]string{"--port", "abc"}, Args{}},
-		{[]string{"--port", "0"}, Args{}},
-		{[]string{"--root"}, Args{}},
-		{[]string{"--port"}, Args{}},
-		{[]string{"stray", "--root", "/y"}, Args{Root: "/y"}},
+		{[]string{port2, "70000"}, Args{}},
+		{[]string{port2, "-1"}, Args{}},
+		{[]string{port2, "abc"}, Args{}},
+		{[]string{port2, "0"}, Args{}},
+		{[]string{root2}, Args{}},
+		{[]string{port2}, Args{}},
+		{[]string{"stray", root2, "/y"}, Args{Root: "/y"}},
 	} {
-		if got := ParseArgs(tc.in); got != tc.want {
-			t.Errorf("ParseArgs(%q) = %+v, want %+v", tc.in, got, tc.want)
+		if got := ParseArgs(testCase.in); got != testCase.want {
+			t.Errorf("ParseArgs(%q) = %+v, want %+v", testCase.in, got, testCase.want)
 		}
 	}
 }
@@ -53,12 +55,14 @@ type syncBuffer struct {
 func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return b.buf.Write(p)
 }
 
 func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return b.buf.String()
 }
 
@@ -93,7 +97,7 @@ func launch(t *testing.T, root string, tw tweaks) *sidecar {
 	}
 	stdinR, stdinW := io.Pipe()
 	ctx, cancel := context.WithCancel(bg)
-	s := &sidecar{
+	text := &sidecar{
 		stdout: &syncBuffer{}, stderr: &syncBuffer{}, stdin: stdinW, cancel: cancel,
 		exited: make(chan struct{}), closed: make(chan struct{}),
 	}
@@ -103,18 +107,19 @@ func launch(t *testing.T, root string, tw tweaks) *sidecar {
 	}
 	args := tw.args
 	if args == nil {
-		args = []string{"--root", root, "--port", "0", "--parent-guard"}
+		args = []string{root2, root, port2, "0", "--parent-guard"}
 	}
 	go func() {
-		defer close(s.exited)
-		s.code = Run(ctx, Config{
+		defer close(text.exited)
+		text.code = Run(ctx, Config{
 			Args: args, Env: lookupOf(map[string]string{EnvPayloadDir: base}),
-			Stdin: stdinR, Stdout: s.stdout, Stderr: s.stderr, Boot: boot,
+			Stdin: stdinR, Stdout: text.stdout, Stderr: text.stderr, Boot: boot,
 			OpenPool: func(context.Context, string) (pgdb.DB, func(), error) {
 				if tw.openErr != nil {
 					return nil, nil, tw.openErr
 				}
-				return pool, func() { close(s.closed) }, nil
+
+				return pool, func() { close(text.closed) }, nil
 			},
 			Dial: dial,
 		})
@@ -122,12 +127,13 @@ func launch(t *testing.T, root string, tw tweaks) *sidecar {
 	t.Cleanup(func() {
 		cancel()
 		select {
-		case <-s.exited:
+		case <-text.exited:
 		case <-time.After(10 * time.Second):
 			t.Error("the sidecar did not stop")
 		}
 	})
-	return s
+
+	return text
 }
 
 // handshake waits for the one stdout line and answers its port.
@@ -136,22 +142,26 @@ func (s *sidecar) handshake(t *testing.T) int {
 	var line string
 	eventually(t, "the handshake line", func() bool {
 		out := s.stdout.String()
-		if i := strings.Index(out, "\n"); i >= 0 {
-			line = out[:i]
+		if before, _, ok := strings.Cut(out, "\n"); ok {
+			line = before
+
 			return true
 		}
+
 		return false
 	})
 	var hello struct {
 		Event string `json:"event"`
 		Port  int    `json:"port"`
 	}
-	if err := json.Unmarshal([]byte(line), &hello); err != nil || hello.Port == 0 || line != fmt.Sprintf(`{"event":"listening","port":%d}`, hello.Port) {
+	err := json.Unmarshal([]byte(line), &hello)
+	if err != nil || hello.Port == 0 || line != fmt.Sprintf(`{"event":"listening","port":%d}`, hello.Port) {
 		t.Fatalf("handshake = %q (%v)", line, err)
 	}
 	if strings.Count(s.stdout.String(), "\n") != 1 {
 		t.Fatalf("stdout carries more than the handshake: %q", s.stdout.String())
 	}
+
 	return hello.Port
 }
 
@@ -164,6 +174,7 @@ func (s *sidecar) get(t *testing.T, port int, path string) map[string]any {
 	defer resp.Body.Close()
 	var out map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&out)
+
 	return out
 }
 
@@ -181,6 +192,7 @@ func (s *sidecar) post(t *testing.T, port int, body string) (int, map[string]any
 	defer resp.Body.Close()
 	var out map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&out)
+
 	return resp.StatusCode, out
 }
 
@@ -191,16 +203,17 @@ func (s *sidecar) exit(t *testing.T) int {
 		return s.code
 	case <-time.After(15 * time.Second):
 		t.Fatal("the sidecar never exited")
+
 		return -1
 	}
 }
 
 func TestTheSidecarBootsServesAndStopsOnItsSignal(t *testing.T) {
 	root := t.TempDir()
-	s := launch(t, root, tweaks{})
-	port := s.handshake(t)
-	s.engine(t, port, "ready")
-	health := s.get(t, port, "/health")
+	sidecar := launch(t, root, tweaks{})
+	port := sidecar.handshake(t)
+	sidecar.engine(t, port, "ready")
+	health := sidecar.get(t, port, "/health")
 	if health["ok"] != true || health["backend"] != "engine" || health["root"] != root {
 		t.Fatalf("health = %v", health)
 	}
@@ -208,27 +221,32 @@ func TestTheSidecarBootsServesAndStopsOnItsSignal(t *testing.T) {
 	if ports["pg"].(float64) == 0 || ports["chaos"].(float64) == 0 {
 		t.Fatalf("ports = %v", ports)
 	}
-	status, body := s.post(t, port, `{"verb":"write_body","args":{"node_id":"note.md","sections":[{"text":"served"}]}}`)
+	status, body := sidecar.post(
+		t,
+		port,
+		`{"verb":"write_body","args":{"node_id":"note.md","sections":[{"text":"served"}]}}`,
+	)
 	if status != 200 || body["ok"] != true {
 		t.Fatalf("write = %d %v", status, body)
 	}
-	if raw, err := os.ReadFile(filepath.Join(root, "note.md")); err != nil || string(raw) != "served" {
+	raw, err := os.ReadFile(filepath.Join(root, testNoteMd))
+	if err != nil || string(raw) != "served" {
 		t.Fatalf("file = %q, %v", raw, err)
 	}
-	if status, _ := s.post(t, port, `{}`); status != 400 {
+	if status, _ := sidecar.post(t, port, `{}`); status != 400 {
 		t.Fatalf("an empty envelope = %d", status)
 	}
-	s.cancel()
-	if code := s.exit(t); code != 0 {
+	sidecar.cancel()
+	if code := sidecar.exit(t); code != 0 {
 		t.Fatalf("exit = %d", code)
 	}
 	select {
-	case <-s.closed:
+	case <-sidecar.closed:
 	default:
 		t.Fatal("the database pool was not closed")
 	}
-	if !strings.Contains(s.stderr.String(), "engine ready (pg 127.0.0.1:") {
-		t.Fatalf("stderr = %s", s.stderr.String())
+	if !strings.Contains(sidecar.stderr.String(), "engine ready (pg 127.0.0.1:") {
+		t.Fatalf("stderr = %s", sidecar.stderr.String())
 	}
 }
 
@@ -237,7 +255,7 @@ func TestTheHandshakeComesBeforeTheEngineIsReady(t *testing.T) {
 	t.Setenv("DESKTOP_TEST_INITDB_SLEEP_MS", "300")
 	s := launch(t, t.TempDir(), tweaks{boot: slow})
 	port := s.handshake(t)
-	if state := s.get(t, port, "/health")["engine"]; state != "booting" {
+	if state := s.get(t, port, "/health")["engine"]; state != testBooting {
 		t.Fatalf("engine = %v right after the handshake", state)
 	}
 	s.engine(t, port, "ready")
@@ -255,7 +273,7 @@ func TestClosingStdinUnderTheParentGuardStopsTheSidecar(t *testing.T) {
 
 func TestWithoutTheParentGuardClosedStdinChangesNothing(t *testing.T) {
 	root := t.TempDir()
-	s := launch(t, root, tweaks{args: []string{"--root", root}})
+	s := launch(t, root, tweaks{args: []string{root2, root}})
 	port := s.handshake(t)
 	_ = s.stdin.Close()
 	time.Sleep(100 * time.Millisecond)
@@ -265,28 +283,28 @@ func TestWithoutTheParentGuardClosedStdinChangesNothing(t *testing.T) {
 }
 
 func TestAFailedEngineBootReportsFailedAndRefusesEveryBodyVerb(t *testing.T) {
-	s := launch(t, t.TempDir(), tweaks{openErr: errors.New("refused")})
-	port := s.handshake(t)
-	s.engine(t, port, "failed")
-	if s.get(t, port, "/health")["ok"] != false {
+	sidecar := launch(t, t.TempDir(), tweaks{openErr: errRefused})
+	port := sidecar.handshake(t)
+	sidecar.engine(t, port, "failed")
+	if sidecar.get(t, port, "/health")["ok"] != false {
 		t.Fatal("a failed engine reported ok")
 	}
-	status, body := s.post(t, port, `{"verb":"read_body","args":{"node_id":"a.md"}}`)
+	status, body := sidecar.post(t, port, `{"verb":"read_body","args":{"node_id":"a.md"}}`)
 	if status != 500 || body["error"] != "store_error: the engine failed to boot: refused" {
 		t.Fatalf("read = %d %v", status, body)
 	}
-	if !strings.Contains(s.stderr.String(), "engine boot failed: refused") {
-		t.Fatalf("stderr = %s", s.stderr.String())
+	if !strings.Contains(sidecar.stderr.String(), "engine boot failed: refused") {
+		t.Fatalf("stderr = %s", sidecar.stderr.String())
 	}
 }
 
 type unregisterable struct{ *chaosdial.Fixture }
 
-func (unregisterable) RegisterGraph(context.Context, string) error { return errors.New("no graph") }
+func (unregisterable) RegisterGraph(context.Context, string) error { return errNoGraph }
 
 func TestAnEngineWhoseBlobSchemaOrGraphsCannotBeSetUpFails(t *testing.T) {
 	for name, tw := range map[string]tweaks{
-		"blob schema": {pool: &fakePool{fail: map[string]error{"blob": errors.New("no schema")}}},
+		"blob schema": {pool: &fakePool{fail: map[string]error{"blob": errNoSchema}}},
 		"graphs":      {dial: func(string) chaosdial.Dial { return unregisterable{chaosdial.NewFixture()} }},
 	} {
 		s := launch(t, t.TempDir(), tw)
@@ -300,38 +318,40 @@ func TestAnEngineWhoseBlobSchemaOrGraphsCannotBeSetUpFails(t *testing.T) {
 
 func TestACrashedEngineChildIsACrashOnlyExit(t *testing.T) {
 	root := t.TempDir()
-	s := launch(t, root, tweaks{})
-	port := s.handshake(t)
-	s.engine(t, port, "ready")
+	sidecar := launch(t, root, tweaks{})
+	port := sidecar.handshake(t)
+	sidecar.engine(t, port, "ready")
 	killEngineChild(t, root)
-	if code := s.exit(t); code != 1 {
+	if code := sidecar.exit(t); code != 1 {
 		t.Fatalf("exit = %d", code)
 	}
-	if !strings.Contains(s.stderr.String(), "crash-only exit") {
-		t.Fatalf("stderr = %s", s.stderr.String())
+	if !strings.Contains(sidecar.stderr.String(), "crash-only exit") {
+		t.Fatalf("stderr = %s", sidecar.stderr.String())
 	}
 }
 
 func TestRunRefusesWhatItCannotServe(t *testing.T) {
+	t.Parallel()
 	base, _ := payloadOf(t, "1")
 	file := filepath.Join(t.TempDir(), "a-file")
-	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+	err := os.WriteFile(file, []byte("x"), 0o644)
+	if err != nil {
 		t.Fatal(err)
 	}
 	env := lookupOf(map[string]string{EnvPayloadDir: base})
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		cfg  Config
 		want string
 	}{
 		"no root":    {Config{Env: env}, "--root <directory> is required"},
-		"bad root":   {Config{Env: env, Args: []string{"--root", filepath.Join(t.TempDir(), "nope")}}, "bad root:"},
-		"root file":  {Config{Env: env, Args: []string{"--root", file}}, "bad root:"},
-		"no payload": {Config{Env: lookupOf(nil), Args: []string{"--root", t.TempDir()}}, "no engine payload"},
+		"bad root":   {Config{Env: env, Args: []string{root2, filepath.Join(t.TempDir(), "nope")}}, "bad root:"},
+		"root file":  {Config{Env: env, Args: []string{root2, file}}, "bad root:"},
+		"no payload": {Config{Env: lookupOf(nil), Args: []string{root2, t.TempDir()}}, "no engine payload"},
 	} {
 		stderr := &syncBuffer{}
-		cfg := tc.cfg
+		cfg := testCase.cfg
 		cfg.Stderr, cfg.Stdout = stderr, &syncBuffer{}
-		if code := Run(bg, cfg); code != 1 || !strings.Contains(stderr.String(), tc.want) {
+		if code := Run(bg, cfg); code != 1 || !strings.Contains(stderr.String(), testCase.want) {
 			t.Errorf("%s: exit %d, stderr %q", name, code, stderr.String())
 		}
 	}
@@ -345,7 +365,7 @@ func TestRunExitsWhenItsPortIsTaken(t *testing.T) {
 	defer taken.Close()
 	root := t.TempDir()
 	port := taken.Addr().(*net.TCPAddr).Port
-	s := launch(t, root, tweaks{args: []string{"--root", root, "--port", fmt.Sprint(port)}})
+	s := launch(t, root, tweaks{args: []string{root2, root, port2, strconv.Itoa(port)}})
 	if code := s.exit(t); code != 1 {
 		t.Fatalf("exit = %d", code)
 	}
@@ -355,14 +375,18 @@ func TestRunExitsWhenItsPortIsTaken(t *testing.T) {
 }
 
 func TestTheDefaultPoolOpenerRefusesAnEmptyDSN(t *testing.T) {
-	if _, _, err := openPool(bg, ""); err == nil {
+	t.Parallel()
+	_, _, err := openPool(bg, "")
+	if err == nil {
 		t.Fatal("an empty DSN opened")
 	}
 }
 
 func TestProductionConfigWiresTheRealProcess(t *testing.T) {
-	cfg := ProductionConfig([]string{"--root", "/x"}, "/bin")
-	if cfg.Env == nil || cfg.OpenPool == nil || cfg.Dial == nil || cfg.Stdout != os.Stdout || cfg.ExeDir != "/bin" || len(cfg.Args) != 2 {
+	t.Parallel()
+	cfg := ProductionConfig([]string{root2, "/x"}, "/bin")
+	if cfg.Env == nil || cfg.OpenPool == nil || cfg.Dial == nil || cfg.Stdout != os.Stdout || cfg.ExeDir != "/bin" ||
+		len(cfg.Args) != 2 {
 		t.Fatalf("config = %+v", cfg)
 	}
 	if cfg.Dial("http://127.0.0.1:1") == nil {
@@ -371,10 +395,16 @@ func TestProductionConfigWiresTheRealProcess(t *testing.T) {
 }
 
 func TestReadyGivesUpWhenItsRequestDoes(t *testing.T) {
+	t.Parallel()
 	state := &bootState{ready: make(chan struct{})}
 	ctx, cancel := context.WithCancel(bg)
 	cancel()
-	if _, err := state.Ready(ctx); !errors.Is(err, context.Canceled) {
+	_, err := state.Ready(ctx)
+	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+var errNoGraph = errors.New("no graph")
+
+var errNoSchema = errors.New("no schema")

@@ -60,6 +60,7 @@ func (r RefusalLike) Body() RefusalBody {
 	if len(r.Violations) > 0 {
 		detail += " (violations: " + compactJSON(r.Violations) + ")"
 	}
+
 	return RefusalBody{Code: r.Code, Detail: detail}
 }
 
@@ -67,6 +68,7 @@ func (r RefusalLike) Body() RefusalBody {
 // folded body.
 func (r RefusalLike) Err() error {
 	b := r.Body()
+
 	return result.Refusal{Code: b.Code, Detail: b.Detail}
 }
 
@@ -76,12 +78,14 @@ func Refuse(code, detail string) error {
 	return RefusalLike{Code: code, Detail: detail}.Err()
 }
 
-func compactJSON(v any) string {
+func compactJSON(val any) string {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return fmt.Sprint(v)
+	err := enc.Encode(val)
+	if err != nil {
+		return fmt.Sprint(val)
 	}
+
 	return strings.TrimRight(buf.String(), "\n")
 }

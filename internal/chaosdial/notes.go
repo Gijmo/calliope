@@ -21,15 +21,15 @@ const (
 // tenant split; the others are registered idempotently at first use. threads is
 // the seventh: each signed thread segment is a Block slot under the Thread's
 // node, its metadata facts on the slot, scoped to graph:threads.
-var Tenants = []string{"notes", "documents", "comments", "governance", "issues", "threads"}
+var Tenants = []string{notes, "documents", "comments", "governance", issues2, "threads"}
 
 // tenantEnv is the environment knob that overrides each tenant's scope.
 var tenantEnv = map[string]string{
-	"notes":      "CALLIOPE_NOTES_SCOPE",
+	notes:        "CALLIOPE_NOTES_SCOPE",
 	"documents":  "CALLIOPE_DOCUMENTS_SCOPE",
 	"comments":   "CALLIOPE_COMMENTS_SCOPE",
 	"governance": "CALLIOPE_GOVERNANCE_SCOPE",
-	"issues":     "CALLIOPE_ISSUES_SCOPE",
+	issues2:      "CALLIOPE_ISSUES_SCOPE",
 	"threads":    "CALLIOPE_THREADS_SCOPE",
 }
 
@@ -45,11 +45,12 @@ func TenantScope(tenant string, lookup func(string) (string, bool)) string {
 			return v
 		}
 	}
+
 	return tenant
 }
 
 // NotesScope is the notes tenant's scope.
-func NotesScope(lookup func(string) (string, bool)) string { return TenantScope("notes", lookup) }
+func NotesScope(lookup func(string) (string, bool)) string { return TenantScope(notes, lookup) }
 
 // lowest is the deterministic pick when a mint race twins a node: the lowest
 // token wins. tokens is not empty.
@@ -72,6 +73,7 @@ func EnsureNotesRoot(ctx context.Context, dial Dial, scope string, log func(stri
 		if len(standing) > 1 {
 			log(fmt.Sprintf("ensureNotesRoot: %d root twins on the dictionary — using lowest %s", len(standing), winner))
 		}
+
 		return winner, nil
 	}
 	mint, err := dial.Admit(ctx, []Op{OpCreate(NoteRootKind, NoteRootLabel)}, scope, nil)
@@ -86,7 +88,7 @@ func EnsureNotesRoot(ctx context.Context, dial Dial, scope string, log func(stri
 		return "", newError(CodeBadResult, "ensureNotesRoot: no minted token")
 	}
 	edges, err := dial.Admit(ctx, []Op{
-		OpAdd(token, "hasName", Literal(NoteRootLabel)),
+		OpAdd(token, hasname, Literal(NoteRootLabel)),
 		OpAdd(token, AnchorsRole, Literal(NoteRootLabel)),
 	}, scope, nil)
 	if err != nil {
@@ -106,5 +108,6 @@ func EnsureNotesRoot(ctx context.Context, dial Dial, scope string, log func(stri
 	if len(settled) > 1 {
 		log(fmt.Sprintf("ensureNotesRoot: mint race — %d twins; winner %s, this mint %s", len(settled), winner, token))
 	}
+
 	return winner, nil
 }
