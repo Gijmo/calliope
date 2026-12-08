@@ -68,7 +68,7 @@ Command calliope\-payload assembles the babychaos payload the desktop sidecar bo
 
 ## Index
 
-- [func Assemble\(ctx context.Context, o Options\) \(err error\)](<#Assemble>)
+- [func Assemble\(ctx context.Context, options Options\) \(err error\)](<#Assemble>)
 - [type Options](<#Options>)
 - [type Platform](<#Platform>)
 - [type Runner](<#Runner>)
@@ -78,7 +78,7 @@ Command calliope\-payload assembles the babychaos payload the desktop sidecar bo
 ## func Assemble
 
 ```go
-func Assemble(ctx context.Context, o Options) (err error)
+func Assemble(ctx context.Context, options Options) (err error)
 ```
 
 Assemble fetches the Postgres binaries into Out/pg and builds chaosstore from the chaos repository beside them.

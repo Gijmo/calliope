@@ -17,7 +17,7 @@ The exported identifiers of every package of `git.notusmi.com/rob/calliope`, ren
 
 [Reference](api.md) — Command calliope-payload assembles the babychaos payload the desktop sidecar boots beside its executable: the embedded Postgres binaries under pg/ and a chaosstore binary built from the chaos repository.
 
-- `func Assemble(ctx context.Context, o Options) (err error)`
+- `func Assemble(ctx context.Context, options Options) (err error)`
 - `type Options`
 - `type Platform`
     - `const Linux`
@@ -726,5 +726,5 @@ No exported identifiers.
 [Reference](internal/verbs.md) — Package verbs is calliope's MCP surface: every verb the star serves on its REST door, each registered only when the facets it reads are wired.
 
 - `const Star`
-- `func NewServer(version string, d Deps) *mcp.Server`
+- `func NewServer(version string, deps Deps) *mcp.Server`
 - `type Deps`

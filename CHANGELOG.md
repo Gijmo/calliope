@@ -9,6 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
+## [0.21.7] - 2026-12-08
+
+### Changed
+
+- **lint** — Calliope verbs and cmd `65677320`
+
 ## [0.21.6] - 2026-12-08
 
 ### Changed
