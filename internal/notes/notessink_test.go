@@ -421,9 +421,9 @@ func TestSinkRefusedAttributeBatchIsNotWitnessed(t *testing.T) {
 func TestSinkLegacyModeNeverCallsTheCore(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, legacy)
 	witness := NewConverger()
-	r, bodies := newBRig(t), newMemBodies()
+	rig, bodies := newBRig(t), newMemBodies()
 	opts := SinkOptions{Converge: witness}
-	_, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, bPaths("W/l.md", "v1"), nil, opts)
+	_, err := SinkNoteVersion(bg(), bodies, rig.fx, scope, rig.tags, bPaths("W/l.md", "v1"), nil, opts)
 	asserts.NoErr(t, err)
 	bEq(t, "calls", witness.Metrics()["calliope_converge_core_calls_total"], int64(0))
 }
