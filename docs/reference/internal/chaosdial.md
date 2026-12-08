@@ -99,7 +99,7 @@ Package chaosdial is calliope's dial onto the chaos graph: the Dial interface th
 - [type Options](<#Options>)
 - [type PlacedEdge](<#PlacedEdge>)
 - [type PlacedReader](<#PlacedReader>)
-  - [func AsPlaced\(d Dial\) \(PlacedReader, bool\)](<#AsPlaced>)
+  - [func AsPlaced\(dial Dial\) \(PlacedReader, bool\)](<#AsPlaced>)
 - [type QuadRow](<#QuadRow>)
 - [type RefsEcho](<#RefsEcho>)
 - [type RefusalBody](<#RefusalBody>)
@@ -204,7 +204,7 @@ var (
 <a name="Tenants"></a>Tenants are the graphs calliope owns, one per tenant. Notes predates the tenant split; the others are registered idempotently at first use. threads is the seventh: each signed thread segment is a Block slot under the Thread's node, its metadata facts on the slot, scoped to graph:threads.
 
 ```go
-var Tenants = []string{"notes", "documents", "comments", "governance", "issues", "threads"}
+var Tenants = []string{notes, "documents", "comments", "governance", issues2, "threads"}
 ```
 
 <a name="CanonicalOps"></a>
@@ -515,7 +515,13 @@ type Dial interface {
     // QuadsFrom answers rows in wire form: s, p and g 64-hex, o 64-hex (node
     // token or scalar content-hash by the row's predicate) or blob:<id>. A nil
     // predicateNames asks every predicate; an empty graph asks every graph.
-    QuadsFrom(ctx context.Context, subjects []string, asOfTx *int64, predicateNames []string, graph string) ([]QuadRow, error)
+    QuadsFrom(
+        ctx context.Context,
+        subjects []string,
+        asOfTx *int64,
+        predicateNames []string,
+        graph string,
+    ) ([]QuadRow, error)
     // ResolveScalars maps scalar content-hashes back to their interned values.
     ResolveScalars(ctx context.Context, hashes []string) (map[string]string, error)
     // History is the distinct transactions touching subjects and the node
@@ -1157,7 +1163,7 @@ type PlacedReader interface {
 ### func AsPlaced
 
 ```go
-func AsPlaced(d Dial) (PlacedReader, bool)
+func AsPlaced(dial Dial) (PlacedReader, bool)
 ```
 
 AsPlaced finds the PlacedReader a dial offers, looking through wrappers.

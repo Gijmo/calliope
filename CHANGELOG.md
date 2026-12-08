@@ -9,6 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
+## [0.21.6] - 2026-12-08
+
+### Changed
+
+- **lint** — Calliope chaosdial and desktop `3d5cd05d`
+
 ## [0.21.5] - 2026-12-08
 
 ### Changed
