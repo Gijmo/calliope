@@ -143,7 +143,7 @@ func cellsOf(rows []chaosdial.QuadRow, onPosition func(hash string)) map[string]
 			client.positionHash = row.O
 			onPosition(row.O)
 		case row.P == contentHash && isBlob:
-			client.blobID = new(strings.TrimPrefix(row.O, blobPrefix))
+			client.blobID = Str(strings.TrimPrefix(row.O, blobPrefix))
 		case row.P == refHash && !isBlob:
 			client.ref = row.O
 		}
