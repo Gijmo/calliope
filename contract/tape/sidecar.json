@@ -338,7 +338,7 @@
                 {
                   "id": "0000000000000000000000000000000000000000000000000000000000000002",
                   "text": "alpha",
-                  "orderKey": "5"
+                  "order_key": "5"
                 }
               ]
             }
@@ -425,15 +425,15 @@
                 {
                   "revision": "4",
                   "kind": "save",
-                  "authoredBy": "fixture",
-                  "kafkaOffset": null,
+                  "authored_by": "fixture",
+                  "kafka_offset": null,
                   "sections": 1
                 },
                 {
                   "revision": "2",
                   "kind": "save",
-                  "authoredBy": "fixture",
-                  "kafkaOffset": null,
+                  "authored_by": "fixture",
+                  "kafka_offset": null,
                   "sections": 1
                 }
               ]
@@ -466,8 +466,8 @@
                 {
                   "revision": "4",
                   "kind": "save",
-                  "authoredBy": "fixture",
-                  "kafkaOffset": null,
+                  "authored_by": "fixture",
+                  "kafka_offset": null,
                   "sections": 1
                 }
               ]
@@ -598,18 +598,18 @@
                 {
                   "id": "0000000000000000000000000000000000000000000000000000000000000002",
                   "text": "alpha",
-                  "orderKey": "5"
+                  "order_key": "5"
                 },
                 {
                   "id": "0000000000000000000000000000000000000000000000000000000000000003",
                   "text": "beta",
-                  "orderKey": "zz"
+                  "order_key": "zz"
                 }
               ],
               "applied": [
                 {
                   "id": "0000000000000000000000000000000000000000000000000000000000000003",
-                  "orderKey": "zz"
+                  "order_key": "zz"
                 }
               ]
             }
@@ -795,12 +795,12 @@
                 {
                   "id": "0000000000000000000000000000000000000000000000000000000000000002",
                   "text": "alpha",
-                  "orderKey": "5"
+                  "order_key": "5"
                 },
                 {
                   "id": "0000000000000000000000000000000000000000000000000000000000000003",
                   "text": "beta",
-                  "orderKey": "zz"
+                  "order_key": "zz"
                 }
               ]
             }
@@ -1199,8 +1199,8 @@
             },
             "body": {
               "hits": [],
-              "armsQueried": [],
-              "armsDark": ["fts", "semantic"]
+              "arms_queried": [],
+              "arms_dark": ["fts", "semantic"]
             }
           }
         },

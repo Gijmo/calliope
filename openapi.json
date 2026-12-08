@@ -1960,11 +1960,11 @@
                 "text": {
                   "type": "string"
                 },
-                "orderKey": {
+                "order_key": {
                   "type": "string"
                 }
               },
-              "required": ["id", "text", "orderKey"],
+              "required": ["id", "text", "order_key"],
               "additionalProperties": {}
             }
           },
@@ -2097,7 +2097,7 @@
     "read_container": {
       "name": "read_container",
       "title": "Read a container (ordered blocks, optionally as-of)",
-      "description": "042 F5 (Git for Ideas): resolve a container's tree and fetch its prose in ONE batched blob lookup \u2014 blocks in position order. as_of_tx reads the container as it stood at that transaction (members since removed included). A tree fact naming an absent blob surfaces as dangling (text null) \u2014 reported, never fabricated. A placement block (one that references another slot) carries ref {slot, container} and reads its origin's blobId and text, as of the same transaction; an orphaned placement is dangling with ref kept.",
+      "description": "042 F5 (Git for Ideas): resolve a container's tree and fetch its prose in ONE batched blob lookup \u2014 blocks in position order. as_of_tx reads the container as it stood at that transaction (members since removed included). A tree fact naming an absent blob surfaces as dangling (text null) \u2014 reported, never fabricated. A placement block (one that references another slot) carries ref {slot, container} and reads its origin's blob_id and text, as of the same transaction; an orphaned placement is dangling with ref kept.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -2150,7 +2150,7 @@
                 "position": {
                   "type": "string"
                 },
-                "blobId": {
+                "blob_id": {
                   "type": ["string", "null"]
                 },
                 "text": {
@@ -2192,7 +2192,7 @@
                   },
                   "required": ["slot"],
                   "additionalProperties": {},
-                  "description": "Present only on a placement (a slot that places another slot): the origin slot it resolves through, and the container holding that origin. container is present on current reads only, never on an as_of_tx read. blobId and text are the origin's; an orphaned placement keeps its ref and reads dangling. Absent on every blob slot."
+                  "description": "Present only on a placement (a slot that places another slot): the origin slot it resolves through, and the container holding that origin. container is present on current reads only, never on an as_of_tx read. blob_id and text are the origin's; an orphaned placement keeps its ref and reads dangling. Absent on every blob slot."
                 },
                 "placements": {
                   "type": "array",
@@ -2213,11 +2213,11 @@
                   "description": "Present only on a placements read: the slots placing this one (empty on an ordinary block)."
                 }
               },
-              "required": ["slot", "position", "blobId", "text", "dangling"],
+              "required": ["slot", "position", "blob_id", "text", "dangling"],
               "additionalProperties": {}
             }
           },
-          "asOfTx": {
+          "as_of_tx": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -2227,7 +2227,7 @@
         "additionalProperties": {},
         "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_read_container/v1",
         "title": "calliope_read_container \u2014 the answer",
-        "description": "A container's blocks in position order; a block whose prose is absent is dangling with null text. asOfTx echoes an as-of read. A placement block also carries ref {slot, container}; a placements read adds placements to each block; an orphaned placement reads dangling with ref kept. An unknown container answers an empty block list. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+        "description": "A container's blocks in position order; a block whose prose is absent is dangling with null text. as_of_tx echoes an as-of read. A placement block also carries ref {slot, container}; a placements read adds placements to each block; an orphaned placement reads dangling with ref kept. An unknown container answers an empty block list. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
       }
     },
     "read_containers": {
@@ -2300,7 +2300,7 @@
                       "position": {
                         "type": "string"
                       },
-                      "blobId": {
+                      "blob_id": {
                         "type": ["string", "null"]
                       },
                       "text": {
@@ -2342,13 +2342,13 @@
                         },
                         "required": ["slot"],
                         "additionalProperties": {},
-                        "description": "Present only on a placement (a slot that places another slot): the origin slot it resolves through and the container holding that origin. blobId is the origin's; an orphaned placement keeps its ref and reads dangling. Absent on every blob slot."
+                        "description": "Present only on a placement (a slot that places another slot): the origin slot it resolves through and the container holding that origin. blob_id is the origin's; an orphaned placement keeps its ref and reads dangling. Absent on every blob slot."
                       }
                     },
                     "required": [
                       "slot",
                       "position",
-                      "blobId",
+                      "blob_id",
                       "text",
                       "dangling"
                     ],
@@ -2548,7 +2548,7 @@
     "search": {
       "name": "search",
       "title": "Search bodies",
-      "description": "Findability F2: search(query, scope) \u2014 ranked hits with snippets over the backend's corpus, RRF-fused across the available arms (full-text, semantic, remote). Returns { hits: [{ id, snippet, score, arms }], armsQueried, armsDark } \u2014 a dark arm is NAMED, never hidden; no arms queried + arms dark means the backend has no search provider (or no index yet), distinct from zero matches.",
+      "description": "Findability F2: search(query, scope) \u2014 ranked hits with snippets over the backend's corpus, RRF-fused across the available arms (full-text, semantic, remote). Returns { hits: [{ id, snippet, score, arms }], arms_queried, arms_dark } \u2014 a dark arm is NAMED, never hidden; no arms queried + arms dark means the backend has no search provider (or no index yet), distinct from zero matches.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -2609,24 +2609,24 @@
               "additionalProperties": {}
             }
           },
-          "armsQueried": {
+          "arms_queried": {
             "type": "array",
             "items": {
               "type": "string"
             }
           },
-          "armsDark": {
+          "arms_dark": {
             "type": "array",
             "items": {
               "type": "string"
             }
           }
         },
-        "required": ["hits", "armsQueried", "armsDark"],
+        "required": ["hits", "arms_queried", "arms_dark"],
         "additionalProperties": {},
         "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_search/v1",
         "title": "calliope_search \u2014 the answer",
-        "description": "Ranked hits with snippets, fused across the arms that answered; a dark arm is named in armsDark, never hidden. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+        "description": "Ranked hits with snippets, fused across the arms that answered; a dark arm is named in arms_dark, never hidden. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
       }
     },
     "set_properties": {
@@ -2939,10 +2939,15 @@
                       "pattern": "^[0-9a-f]{64}$",
                       "description": "The block slot's 64-hex token."
                     },
-                    "oldBlobId": {
+                    "old_blob_id": {
                       "type": "string",
                       "minLength": 1,
                       "description": "The blob the slot holds now (compare-before-write)."
+                    },
+                    "oldBlobId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The blob the slot holds now (compare-before-write). Legacy spelling of old_blob_id; send one of the two."
                     },
                     "text": {
                       "type": "string",
@@ -2980,8 +2985,9 @@
                       }
                     }
                   },
-                  "required": ["op", "slot", "oldBlobId", "text"],
-                  "additionalProperties": false
+                  "required": ["op", "slot", "text"],
+                  "additionalProperties": false,
+                  "x-requiredOneOf": [["old_blob_id"], ["oldBlobId"]]
                 },
                 {
                   "type": "object",
@@ -2996,10 +3002,15 @@
                       "pattern": "^[0-9a-f]{64}$",
                       "description": "The block slot's 64-hex token."
                     },
-                    "oldPosition": {
+                    "old_position": {
                       "type": "string",
                       "minLength": 1,
                       "description": "The slot's position now (compare-before-write)."
+                    },
+                    "oldPosition": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The slot's position now (compare-before-write). Legacy spelling of old_position; send one of the two."
                     },
                     "position": {
                       "type": "string",
@@ -3007,8 +3018,9 @@
                       "description": "The new fractional order key."
                     }
                   },
-                  "required": ["op", "slot", "oldPosition", "position"],
-                  "additionalProperties": false
+                  "required": ["op", "slot", "position"],
+                  "additionalProperties": false,
+                  "x-requiredOneOf": [["old_position"], ["oldPosition"]]
                 },
                 {
                   "type": "object",
@@ -3028,9 +3040,13 @@
                       "minLength": 1,
                       "description": "The slot's position now."
                     },
-                    "blobId": {
+                    "blob_id": {
                       "type": "string",
                       "description": "The blob the slot holds now (a placement: its origin's, as read; \"\" for a dangling placement)."
+                    },
+                    "blobId": {
+                      "type": "string",
+                      "description": "The blob the slot holds now (a placement: its origin's, as read; \"\" for a dangling placement). Legacy spelling of blob_id; send one of the two."
                     },
                     "placements": {
                       "description": "Removing an origin with placements: leave them dangling (each keeps its ref and reads dangling).",
@@ -3038,8 +3054,9 @@
                       "const": "orphan"
                     }
                   },
-                  "required": ["op", "slot", "position", "blobId"],
-                  "additionalProperties": false
+                  "required": ["op", "slot", "position"],
+                  "additionalProperties": false,
+                  "x-requiredOneOf": [["blob_id"], ["blobId"]]
                 }
               ],
               "type": "object",
@@ -3134,7 +3151,7 @@
               "type": "string"
             }
           },
-          "blobIds": {
+          "blob_ids": {
             "type": "object",
             "properties": {},
             "additionalProperties": {
@@ -3225,7 +3242,7 @@
         "additionalProperties": {},
         "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_write_container/v1",
         "title": "calliope_write_container \u2014 the answer",
-        "description": "One container save. noop says nothing was written. An ops save also answers applied, minted and blobIds; a replacements save answers container, counts and slots_changed; an ops save may add routed (edits sent to the origin of a placement) and orphaned (placements left dangling by removing their origin); a notes-tenant save adds the inline-tag outcome (tags, or tags_error when the reconcile failed). A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
+        "description": "One container save. noop says nothing was written. An ops save also answers applied, minted and blob_ids; a replacements save answers container, counts and slots_changed; an ops save may add routed (edits sent to the origin of a placement) and orphaned (placements left dangling by removing their origin); a notes-tenant save adds the inline-tag outcome (tags, or tags_error when the reconcile failed). A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml."
       },
       "x-rob-tier": [
         {

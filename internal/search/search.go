@@ -25,8 +25,8 @@ type SearchHit struct {
 // that were dark.
 type SearchResponse struct {
 	Hits        []SearchHit `json:"hits"`
-	ArmsQueried []SearchArm `json:"armsQueried"`
-	ArmsDark    []SearchArm `json:"armsDark"`
+	ArmsQueried []SearchArm `json:"arms_queried"`
+	ArmsDark    []SearchArm `json:"arms_dark"`
 }
 
 // Mention is one mention (linked or an unlinked candidate).

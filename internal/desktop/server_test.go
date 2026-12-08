@@ -280,7 +280,7 @@ func TestTagsAndSearchRideTheFerry(t *testing.T) {
 		t.Fatalf("by tag = %s", by.raw)
 	}
 	search := ferry(t, srv, "search", map[string]any{"query": "anything", "scope": "a", "k": 3})
-	if search.raw != `{"hits":[],"armsQueried":[],"armsDark":["fts","semantic"]}` {
+	if search.raw != `{"hits":[],"arms_queried":[],"arms_dark":["fts","semantic"]}` {
 		t.Fatalf("search = %s", search.raw)
 	}
 	mentions := ferry(t, srv, "mentions", map[string]any{"id": testAMd})

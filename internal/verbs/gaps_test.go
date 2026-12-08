@@ -77,7 +77,7 @@ func TestAnEditRepublishesTheContainersThatPlaceIt(t *testing.T) {
 	world := newWorld()
 	origin, placer := world.mint(t, "Alpha"), world.mint(t, "Beta")
 	block := world.firstBlock(t, origin)
-	slot, blob := asserts.Str(t, block["slot"]), asserts.Str(t, block["blobId"])
+	slot, blob := asserts.Str(t, block["slot"]), asserts.Str(t, block["blob_id"])
 	world.add(t, placer, map[string]any{"op": testAdd, "ref": slot, testPosition: "a1"})
 	world.producer.Reset()
 	saved := world.add(t, origin, map[string]any{"op": "update", "slot": slot, "oldBlobId": blob, testText: "changed"})

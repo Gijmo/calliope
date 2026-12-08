@@ -30,7 +30,7 @@ type SectionOp struct {
 // key).
 type AppliedOp struct {
 	ID       string `json:"id"`
-	OrderKey string `json:"orderKey"`
+	OrderKey string `json:"order_key"`
 }
 
 // ApplyResult is the full body after an apply plus the per-op alignment.
@@ -43,8 +43,8 @@ type ApplyResult struct {
 type RevisionMeta struct {
 	Revision    string `json:"revision"`
 	Kind        string `json:"kind"`
-	AuthoredBy  string `json:"authoredBy"`
-	KafkaOffset *int64 `json:"kafkaOffset"`
+	AuthoredBy  string `json:"authored_by"`
+	KafkaOffset *int64 `json:"kafka_offset"`
 	Sections    int    `json:"sections"`
 }
 

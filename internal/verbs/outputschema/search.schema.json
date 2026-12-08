@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://foundry.notusmi.com/schema/tool-output/calliope_search/v1",
   "title": "calliope_search \u2014 the answer",
-  "description": "Ranked hits with snippets, fused across the arms that answered; a dark arm is named in armsDark, never hidden. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
+  "description": "Ranked hits with snippets, fused across the arms that answered; a dark arm is named in arms_dark, never hidden. A refusal is NOT described here: it is an isError result {code, detail} (refusal.schema.json), and its code is in contracts/refusal-codes.toml.",
   "type": "object",
   "properties": {
     "hits": {
@@ -34,13 +34,13 @@
         ]
       }
     },
-    "armsQueried": {
+    "arms_queried": {
       "type": "array",
       "items": {
         "type": "string"
       }
     },
-    "armsDark": {
+    "arms_dark": {
       "type": "array",
       "items": {
         "type": "string"
@@ -49,7 +49,7 @@
   },
   "required": [
     "hits",
-    "armsQueried",
-    "armsDark"
+    "arms_queried",
+    "arms_dark"
   ]
 }

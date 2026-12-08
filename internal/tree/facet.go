@@ -106,7 +106,7 @@ type WriteResult struct {
 	// Minted is op index to minted slot token, adds only.
 	Minted map[int]string `json:"minted"`
 	// BlobIDs is op index to blob id, adds and updates.
-	BlobIDs map[int]string `json:"blobIds"`
+	BlobIDs map[int]string `json:"blob_ids"`
 	// Tx is the graph transaction the batch landed as: nil on a noop, or when
 	// the gate answered none.
 	Tx *int64 `json:"tx,omitempty"`
@@ -127,9 +127,9 @@ type WireOp struct {
 	Ref         *string    `json:"ref,omitempty"`
 	Position    string     `json:"position,omitempty"`
 	Slot        string     `json:"slot,omitempty"`
-	OldBlobID   string     `json:"oldBlobId,omitempty"`
-	OldPosition string     `json:"oldPosition,omitempty"`
-	BlobID      string     `json:"blobId,omitempty"`
+	OldBlobID   string     `json:"old_blob_id,omitempty"`
+	OldPosition string     `json:"old_position,omitempty"`
+	BlobID      string     `json:"blob_id,omitempty"`
 	Facts       []SlotFact `json:"facts,omitempty"`
 	Placements  string     `json:"placements,omitempty"`
 }
