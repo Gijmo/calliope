@@ -561,7 +561,7 @@ No exported identifiers.
     - `func ListTags(ctx context.Context, store TagStore, hidden IDSet) (TagList, error)`
 - `type TagNext`
 - `type TagReconcile`
-    - `func MaybeReconcileInlineTags( ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, store TagStore, nodeID string, ) (*TagReconcile, error)`
+    - `func MaybeReconcileInlineTags( ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, store TagStore, nodeID string, ) (TagReconcile, bool, error)`
     - `func ReconcileNoteTags( ctx context.Context, dial chaosdial.Dial, scope string, store TagStore, nodeID string, next TagNext, ) (TagReconcile, error)`
 - `type TagRow`
 - `type TagStore`
