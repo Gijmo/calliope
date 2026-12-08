@@ -14,7 +14,7 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
 - [Variables](<#variables>)
 - [func ArchivedEdges\(edges \[\]chaosdial.NodeEdge\) bool](<#ArchivedEdges>)
 - [func AssertAdditiveAttrs\(ctx context.Context, dial chaosdial.Dial, scope, nodeID string, pairs \[\]Attr\) error](<#AssertAdditiveAttrs>)
-- [func BuildQuery\(o Observation\) converge.FactsQuery](<#BuildQuery>)
+- [func BuildQuery\(observation Observation\) converge.FactsQuery](<#BuildQuery>)
 - [func Collate\(a, b string\) int](<#Collate>)
 - [func ConvergeMetrics\(\) map\[string\]int64](<#ConvergeMetrics>)
 - [func ConvergeMode\(getenv func\(string\) string\) string](<#ConvergeMode>)
@@ -23,7 +23,7 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
 - [func IsJunkTag\(normalized string\) bool](<#IsJunkTag>)
 - [func MaskCode\(text string\) string](<#MaskCode>)
 - [func NormalizeTag\(raw string\) string](<#NormalizeTag>)
-- [func Observe\(ctx context.Context, o Observation, getenv func\(string\) string\)](<#Observe>)
+- [func Observe\(ctx context.Context, observation Observation, getenv func\(string\) string\)](<#Observe>)
 - [func ReconcileAttrs\(ctx context.Context, dial chaosdial.Dial, scope, nodeID string, next \*Attrs\) error](<#ReconcileAttrs>)
 - [func ResetConvergeMetrics\(\)](<#ResetConvergeMetrics>)
 - [func Visible\[T any\]\(items \[\]T, hidden IDSet, idOf func\(T\) string\) \[\]T](<#Visible>)
@@ -50,7 +50,7 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
 - [type DeleteRefusal](<#DeleteRefusal>)
 - [type DeleteTotals](<#DeleteTotals>)
 - [type Disagreement](<#Disagreement>)
-  - [func Classify\(o Observation, r \*converge.Receipt, refusal \*converge.Refusal\) \*Disagreement](<#Classify>)
+  - [func Classify\(observation Observation, receipt \*converge.Receipt, refusal \*converge.Refusal\) \*Disagreement](<#Classify>)
 - [type DissolveContainerInput](<#DissolveContainerInput>)
 - [type FactOp](<#FactOp>)
   - [func FactOps\(ops \[\]chaosdial.Op\) \[\]FactOp](<#FactOps>)
@@ -63,7 +63,7 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
   - [func \(s \*FixtureRevisionStore\) ImportDelta\(\_ context.Context, r RevisionDeltaRow\) error](<#FixtureRevisionStore.ImportDelta>)
   - [func \(s \*FixtureRevisionStore\) ImportRevision\(\_ context.Context, r RevisionRow\) error](<#FixtureRevisionStore.ImportRevision>)
   - [func \(s \*FixtureRevisionStore\) RecordAuthorship\(\_ context.Context, r chaosdial.Authorship\) error](<#FixtureRevisionStore.RecordAuthorship>)
-  - [func \(s \*FixtureRevisionStore\) Revisions\(\_ context.Context, q RevisionQuery\) \(\[\]RevisionRow, error\)](<#FixtureRevisionStore.Revisions>)
+  - [func \(s \*FixtureRevisionStore\) Revisions\(\_ context.Context, revisionQuery RevisionQuery\) \(\[\]RevisionRow, error\)](<#FixtureRevisionStore.Revisions>)
 - [type FixtureTagStore](<#FixtureTagStore>)
   - [func NewFixtureTagStore\(\) \*FixtureTagStore](<#NewFixtureTagStore>)
   - [func \(s \*FixtureTagStore\) ByNode\(\_ context.Context, nodeID string\) \(\[\]TagRow, error\)](<#FixtureTagStore.ByNode>)
@@ -97,8 +97,8 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
   - [func \(s \*PgRevisionStore\) EnsureSchema\(ctx context.Context\) error](<#PgRevisionStore.EnsureSchema>)
   - [func \(s \*PgRevisionStore\) ImportDelta\(ctx context.Context, r RevisionDeltaRow\) error](<#PgRevisionStore.ImportDelta>)
   - [func \(s \*PgRevisionStore\) ImportRevision\(ctx context.Context, r RevisionRow\) error](<#PgRevisionStore.ImportRevision>)
-  - [func \(s \*PgRevisionStore\) RecordAuthorship\(ctx context.Context, r chaosdial.Authorship\) error](<#PgRevisionStore.RecordAuthorship>)
-  - [func \(s \*PgRevisionStore\) Revisions\(ctx context.Context, q RevisionQuery\) \(\[\]RevisionRow, error\)](<#PgRevisionStore.Revisions>)
+  - [func \(s \*PgRevisionStore\) RecordAuthorship\(ctx context.Context, authorship chaosdial.Authorship\) error](<#PgRevisionStore.RecordAuthorship>)
+  - [func \(s \*PgRevisionStore\) Revisions\(ctx context.Context, revisionQuery RevisionQuery\) \(\[\]RevisionRow, error\)](<#PgRevisionStore.Revisions>)
 - [type PgTagStore](<#PgTagStore>)
   - [func NewPgTagStore\(db pgdb.DB\) \*PgTagStore](<#NewPgTagStore>)
   - [func \(s \*PgTagStore\) ByNode\(ctx context.Context, nodeID string\) \(\[\]TagRow, error\)](<#PgTagStore.ByNode>)
@@ -339,19 +339,20 @@ var NoteTypes = NoteTypeSet{NoteKind}
 
 ```go
 var ReservedPredicates = map[string]struct{}{
-    "hasName": {}, "hasType": {}, "parent": {}, "kind": {}, HasTag: {}, Frontmatter: {},
-    "tree_member": {}, "tree_position": {}, "tree_content": {}, "anchorsRole": {},
-    "source_path": {}, "raw_hash": {}, "source_kind": {}, "mtime": {}, "ctime": {},
-    "title": {}, "schema_type": {}, "file_path": {}, "dissolved_at": {}, "document_id": {},
+    "kind": {}, HasTag: {}, Frontmatter: {},
+    "tree_position": {}, "tree_content": {}, "anchorsRole": {},
+
+    "file_path": {}, "dissolved_at": {},
     "sections_migrated": {}, "migration_provenance": {}, "migrated_from_section": {},
-    "migrated_container_id": {}, "comments_on": {}, IsArchived: {}, "ownedBy": {}, SuppressedPredicate: {},
+    "migrated_container_id": {}, "comments_on": {}, IsArchived: {}, SuppressedPredicate: {},
+    // contains filtered or unexported fields
 }
 ```
 
 <a name="SystemPredicates"></a>SystemPredicates are the edges chaos writes itself: never retracted, never evidence of a note.
 
 ```go
-var SystemPredicates = IDSet{"ownedBy": {}, "hasKind": {}}
+var SystemPredicates = IDSet{"hasKind": {}, /* contains filtered or unexported fields */}
 ```
 
 <a name="WriteVerbPaths"></a>WriteVerbPaths are the REST paths an assertion may ride: the six body\-write verbs, plus delete\_note's live face. The adapter spells dry\_run:false as the /live path suffix; calliope's other verbs have no dry\_run, force or confirm, so they have no suffixed path.
@@ -390,7 +391,7 @@ AssertAdditiveAttrs asserts additive attribute edges: missing pairs only, never 
 ## func BuildQuery
 
 ```go
-func BuildQuery(o Observation) converge.FactsQuery
+func BuildQuery(observation Observation) converge.FactsQuery
 ```
 
 BuildQuery is the core's query for one observation.
@@ -471,7 +472,7 @@ NormalizeTag is the canonical stored form of a tag: \#lowercase, trailing slashe
 ## func Observe
 
 ```go
-func Observe(ctx context.Context, o Observation, getenv func(string) string)
+func Observe(ctx context.Context, observation Observation, getenv func(string) string)
 ```
 
 Observe asks the core and compares. It never changes the caller's answer and never fails: a core that cannot answer is a counted fault.
@@ -790,7 +791,7 @@ type Disagreement struct {
 ### func Classify
 
 ```go
-func Classify(o Observation, r *converge.Receipt, refusal *converge.Refusal) *Disagreement
+func Classify(observation Observation, receipt *converge.Receipt, refusal *converge.Refusal) *Disagreement
 ```
 
 Classify names the disagreement between the legacy observation and the core's answer \(a receipt, or a refusal\), or nil when they agree.
@@ -928,7 +929,7 @@ RecordAuthorship implements RevisionStore.
 ### func \(\*FixtureRevisionStore\) Revisions
 
 ```go
-func (s *FixtureRevisionStore) Revisions(_ context.Context, q RevisionQuery) ([]RevisionRow, error)
+func (s *FixtureRevisionStore) Revisions(_ context.Context, revisionQuery RevisionQuery) ([]RevisionRow, error)
 ```
 
 Revisions implements RevisionStore.
@@ -1299,7 +1300,7 @@ ImportRevision implements RevisionStore: a repeated id is ignored.
 ### func \(\*PgRevisionStore\) RecordAuthorship
 
 ```go
-func (s *PgRevisionStore) RecordAuthorship(ctx context.Context, r chaosdial.Authorship) error
+func (s *PgRevisionStore) RecordAuthorship(ctx context.Context, authorship chaosdial.Authorship) error
 ```
 
 RecordAuthorship implements RevisionStore: the first row of a \(scope, tx\) is kept.
@@ -1308,7 +1309,7 @@ RecordAuthorship implements RevisionStore: the first row of a \(scope, tx\) is k
 ### func \(\*PgRevisionStore\) Revisions
 
 ```go
-func (s *PgRevisionStore) Revisions(ctx context.Context, q RevisionQuery) ([]RevisionRow, error)
+func (s *PgRevisionStore) Revisions(ctx context.Context, revisionQuery RevisionQuery) ([]RevisionRow, error)
 ```
 
 Revisions implements RevisionStore.
