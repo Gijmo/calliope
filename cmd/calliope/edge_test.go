@@ -205,7 +205,8 @@ func TestServeRefusesToStartWhenABootStepFails(t *testing.T) {
 func TestMountDoorRefusesWhatCannotBeServed(t *testing.T) {
 	backend := fixtureBackend(func(string) string { return "" })
 	server := verbs.NewServer("t", verbs.Deps{Chaos: backend.chaos})
-	err := mountDoor(context.Background(), http.NewServeMux(), server, nil, nil, func(string) string { return "" }, nil, nil)
+	noEnv := func(string) string { return "" }
+	err := mountDoor(context.Background(), http.NewServeMux(), server, nil, nil, noEnv, nil, nil)
 	if err == nil {
 		t.Error("a door with no registry must refuse")
 	}
