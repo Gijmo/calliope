@@ -131,6 +131,7 @@ No exported identifiers.
 - `type AglaiaRefusalError`
     - `func (r *AglaiaRefusalError) Error() string`
 - `type BodyPointer`
+    - `func (p *BodyPointer) UnmarshalJSON(raw []byte) error`
 - `type Caller`
 - `type ConsciousnessPublisher`
     - `func MakeConsciousnessPublisher( getenv func(string) string, open func(bootstrap, clientID string) (Producer, error), log *slog.Logger, ) (*ConsciousnessPublisher, error)`
