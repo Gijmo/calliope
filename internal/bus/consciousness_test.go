@@ -74,6 +74,12 @@ func TestNoteEventCarriesEveryDocumentedKey(t *testing.T) {
 	if event.SourceID != 3541846425442797356 {
 		t.Errorf("SourceID = %d", event.SourceID)
 	}
+}
+
+func TestNoteEventCarriesEveryDocumentedMetadataKey(t *testing.T) {
+	t.Parallel()
+	event, err := NoteEvent(fullNote(), fixedAt())
+	asserts.NoErr(t, err)
 	want := map[string]any{
 		title: "Idea", "date_sent": test20260904t0000, "source_path": "Brain Soup/Idea.md",
 		"tags": []string{testAlpha, "beta"}, "container": nodeAB(), "revision": 3, "author_kind": "human",
@@ -344,7 +350,16 @@ func TestMakeConsciousnessPublisher(t *testing.T) {
 	if len(opened) != 0 {
 		t.Fatalf("opened = %v, want none", opened)
 	}
+}
 
+func TestMakeConsciousnessPublisherOpensTheProducerOnTheTrimmedBootstrap(t *testing.T) {
+	t.Parallel()
+	var opened []string
+	open := func(bootstrap, clientID string) (Producer, error) {
+		opened = append(opened, bootstrap+"|"+clientID)
+
+		return &MemoryProducer{}, nil
+	}
 	logger, buf := captureLogger()
 	publisher, err := MakeConsciousnessPublisher(env(map[string]string{kafkaBootstrap: " redpanda:29092 "}), open, logger)
 	if err != nil || publisher == nil {

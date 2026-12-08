@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -182,6 +181,11 @@ func (b *logBuffer) reset() {
 	b.buf.Reset()
 }
 
+// tapeFaultError is a failure whose text the tape recorded.
+type tapeFaultError string
+
+func (f tapeFaultError) Error() string { return string(f) }
+
 type jtiFault struct {
 	notes.JtiStore
 
@@ -190,7 +194,7 @@ type jtiFault struct {
 
 func (j *jtiFault) ClaimJti(ctx context.Context, jti string, exp int64) (bool, error) {
 	if *j.message != "" {
-		return false, errors.New(*j.message)
+		return false, tapeFaultError(*j.message)
 	}
 
 	return j.JtiStore.ClaimJti(ctx, jti, exp)
@@ -238,7 +242,7 @@ func startDoor(t *testing.T, client tapeCase, logs *logBuffer) *running {
 	focus := &bus.FocusRegister{}
 	var telemetry bus.Producer = emitted
 	if client.Setup.Faults.Telemetry != nil {
-		telemetry = &capture{fault: errors.New(*client.Setup.Faults.Telemetry)}
+		telemetry = &capture{fault: tapeFaultError(*client.Setup.Faults.Telemetry)}
 	}
 	deps := verbs.Deps{
 		Revisions: backend.revisions, Chaos: backend.chaos, Tags: backend.tags, Containers: backend.containers,
@@ -395,25 +399,12 @@ func (r *running) observe(t *testing.T, req *tapeRequest) observed {
 	if strings.HasPrefix(req.Path, "/v1/_ops/<<op>>") && r.opID != "" {
 		r.settle(t)
 	}
-	var body io.Reader
-	hasType := false
-	for k := range req.Headers {
-		if strings.EqualFold(k, "content-type") {
-			hasType = true
-		}
-	}
-	switch {
-	case req.RawBody != nil:
-		body = strings.NewReader(*req.RawBody)
-	case len(req.Body) > 0:
-		body = bytes.NewReader(req.Body)
-	}
-	httpReq, err := http.NewRequestWithContext(t.Context(), req.Method, target, body)
+	httpReq, err := http.NewRequestWithContext(t.Context(), req.Method, target, requestBody(req))
 	asserts.NoErr(t, err)
 	for k, v := range req.Headers {
 		httpReq.Header.Set(k, v)
 	}
-	if req.RawBody == nil && len(req.Body) > 0 && !hasType {
+	if req.RawBody == nil && len(req.Body) > 0 && !hasContentType(req.Headers) {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := http.DefaultClient.Do(httpReq)
@@ -421,6 +412,32 @@ func (r *running) observe(t *testing.T, req *tapeRequest) observed {
 		t.Fatalf("%s %s: %v", req.Method, req.Path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+
+	return observedOf(resp)
+}
+
+func hasContentType(headers map[string]string) bool {
+	for k := range headers {
+		if strings.EqualFold(k, "content-type") {
+			return true
+		}
+	}
+
+	return false
+}
+
+func requestBody(req *tapeRequest) io.Reader {
+	switch {
+	case req.RawBody != nil:
+		return strings.NewReader(*req.RawBody)
+	case len(req.Body) > 0:
+		return bytes.NewReader(req.Body)
+	}
+
+	return nil
+}
+
+func observedOf(resp *http.Response) observed {
 	raw, _ := io.ReadAll(resp.Body)
 	mediaType := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
 	seen := map[string]any{}
@@ -555,18 +572,7 @@ func (r *running) fault(t *testing.T, f map[string]json.RawMessage) {
 	for name, raw := range f {
 		switch name {
 		case "chaos_admit":
-			var recorded []json.RawMessage
-			err := json.Unmarshal(raw, &recorded)
-			if err != nil || recorded == nil {
-				r.be.fixture.AcceptAll()
-
-				break
-			}
-			violations := make([]any, len(recorded))
-			for i, v := range recorded {
-				violations[i] = v
-			}
-			r.be.fixture.RefuseAll(violations)
+			r.chaosAdmitFault(raw)
 		case "held_blobs":
 			r.be.fixture.FailHeldBlobs = string(raw) == `"fail"`
 		case "jti":
@@ -584,6 +590,21 @@ func (r *running) fault(t *testing.T, f map[string]json.RawMessage) {
 			t.Fatalf("unknown fault knob %q", name)
 		}
 	}
+}
+
+func (r *running) chaosAdmitFault(raw json.RawMessage) {
+	var recorded []json.RawMessage
+	err := json.Unmarshal(raw, &recorded)
+	if err != nil || recorded == nil {
+		r.be.fixture.AcceptAll()
+
+		return
+	}
+	violations := make([]any, len(recorded))
+	for i, v := range recorded {
+		violations[i] = v
+	}
+	r.be.fixture.RefuseAll(violations)
 }
 
 func TestContractTape(t *testing.T) {
@@ -653,6 +674,44 @@ func TestHeldStepsExist(t *testing.T) {
 	}
 }
 
+func replayRequest(t *testing.T, running *running, caseID string, idx int, step tapeStep, logs *logBuffer) {
+	t.Helper()
+	running.emitted.take()
+	logs.reset()
+	got := running.observe(t, step.Request)
+	if h, ok := unreproducible()[fmt.Sprintf("%s#%d", caseID, idx)]; ok {
+		if h.status != 0 && got.Status != h.status {
+			t.Errorf("step %d answered %d, want %d", idx, got.Status, h.status)
+		}
+
+		return
+	}
+	issues := responseDiff(step.Response, got)
+	if step.Emits == nil {
+		issues = append(issues, "emits: the step carries none: unrecorded")
+	} else {
+		issues = append(issues, emitsDiff(*step.Emits, running.emits())...)
+	}
+	if got.Status == http.StatusAccepted {
+		running.opID = opIDOf(got.Body, running.opID)
+	}
+	if len(issues) > 0 {
+		t.Errorf("step %d (%s %s): %s\n  observed: %s", idx, step.Request.Method, step.Request.Path,
+			strings.Join(issues, "\n  "),
+			render(map[string]any{testStatus: got.Status, testContentType: got.ContentType, testBody: got.Body}))
+	}
+}
+
+func opIDOf(body any, current string) string {
+	if m, ok := body.(map[string]any); ok {
+		if id, ok := m["id"].(string); ok {
+			return id
+		}
+	}
+
+	return current
+}
+
 func replay(t *testing.T, client tapeCase, logs *logBuffer) {
 	t.Helper()
 	running := startDoor(t, client, logs)
@@ -672,36 +731,7 @@ func replay(t *testing.T, client tapeCase, logs *logBuffer) {
 				t.Fatalf("step %d: chaos admit: %v", idx, err)
 			}
 		case step.Request != nil:
-			running.emitted.take()
-			logs.reset()
-			got := running.observe(t, step.Request)
-			if h, ok := unreproducible()[fmt.Sprintf("%s#%d", client.ID, idx)]; ok {
-				if h.status != 0 && got.Status != h.status {
-					t.Errorf("step %d answered %d, want %d", idx, got.Status, h.status)
-				}
-
-				continue
-			}
-			issues := responseDiff(step.Response, got)
-			if step.Emits == nil {
-				issues = append(issues, "emits: the step carries none: unrecorded")
-			} else {
-				issues = append(issues, emitsDiff(*step.Emits, running.emits())...)
-			}
-			if got.Status == http.StatusAccepted {
-				if m, ok := got.Body.(map[string]any); ok {
-					if id, ok := m["id"].(string); ok {
-						running.opID = id
-					}
-				}
-			}
-			if len(issues) > 0 {
-				t.Errorf("step %d (%s %s): %s\n  observed: %s", idx, step.Request.Method, step.Request.Path,
-					strings.Join(
-						issues,
-						"\n  ",
-					), render(map[string]any{testStatus: got.Status, testContentType: got.ContentType, testBody: got.Body}))
-			}
+			replayRequest(t, running, client.ID, idx, step, logs)
 		default:
 			t.Fatalf("step %d is none of request, focus_message, fault or chaos", idx)
 		}

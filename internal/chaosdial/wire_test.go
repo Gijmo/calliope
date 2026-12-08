@@ -168,6 +168,10 @@ func TestRetractTargets(t *testing.T) {
 	if len(wall) != 2 || wall[1].Dtype != testWallclock || *wall[1].ToLiteral != test20261017t18112 {
 		t.Errorf("wallclock retract targets = %+v", wall)
 	}
+}
+
+func TestRetractTargetsOfAnUntypedPredicateIsOneAsRead(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][2]string{{"created", "2026-10-17"}, {testStatus, test20261017t18113}} {
 		once := RetractTargets(c[0], c[1])
 		if len(once) != 1 || *once[0].ToLiteral != c[1] || once[0].Dtype != "" {

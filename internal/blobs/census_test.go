@@ -3,6 +3,7 @@ package blobs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -252,9 +253,11 @@ func (g failingGc) Reap(ctx context.Context, ids []string) (int, error) {
 	return g.GcStore.Reap(ctx, ids)
 }
 
+var errGcFault = errors.New("gc")
+
 func (g failingGc) err(op string) error {
 	if g.fail == op {
-		return errors.New("gc " + op)
+		return fmt.Errorf("%w %s", errGcFault, op)
 	}
 
 	return nil
