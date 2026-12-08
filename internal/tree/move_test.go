@@ -122,7 +122,8 @@ func TestTheCrossTenantFenceRefusesASourceHomedInAnotherTenantsGraph(t *testing.
 		err,
 		CodeNotFound,
 		"move_blocks: "+
-			"source "+world.from+" holds "+sorted(world.slots(world.src))[0]+" in another tenant's graph (not threads); cross-tenant "+
+			"source "+world.from+" holds "+sorted(world.slots(world.src))[0]+" in another tenant's graph (not threads); "+
+			"cross-tenant "+
 			"moves are refused",
 	)
 	eq(t, world.dial.lastScope(t), testNotes, "scope of the last admit")
@@ -150,7 +151,8 @@ func TestTheFenceRefusesADestinationHomedElsewhereAndSaysDestination(t *testing.
 		t,
 		err,
 		CodeNotFound,
-		"move_blocks: destination "+world.to+" holds "+data+" in another tenant's graph (not notes); cross-tenant moves are refused",
+		"move_blocks: "+
+			"destination "+world.to+" holds "+data+" in another tenant's graph (not notes); cross-tenant moves are refused",
 	)
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -139,7 +140,7 @@ func (p *ErosSearchProvider) call(ctx context.Context, query string, k int) ([]e
 		"query": query, "k": k, "source": ErosNotesSource, "since": sinceAll,
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("bus.Caller.CallReply: %w", err)
 	}
 	body := bytes.TrimSpace(reply.Structured)
 	if len(body) == 0 || string(body) == "null" {
@@ -156,7 +157,7 @@ func (p *ErosSearchProvider) call(ctx context.Context, query string, k int) ([]e
 	}
 	err = json.Unmarshal(body, &parsed)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("json.Unmarshal: %w", err)
 	}
 
 	return parsed.Results, nil

@@ -778,3 +778,15 @@ func TestContainerRevisionEscapesLikeJSONStringify(t *testing.T) {
 	sum := sha256.Sum256([]byte("[[],\"<a> &     \\\"q\\\"\"]"))
 	eq(t, got, hex.EncodeToString(sum[:]), "revision")
 }
+
+func TestMarshalWireNamesTheShapeItCouldNotEncode(t *testing.T) {
+	t.Parallel()
+	_, err := marshalWire(make(chan int))
+	if err == nil || !strings.Contains(err.Error(), "marshal chan int") {
+		t.Fatalf("err = %v", err)
+	}
+	out, err := marshalWire(map[string]int{"a": 1})
+	if err != nil || string(out) != `{"a":1}` {
+		t.Fatalf("out = %s, err = %v", out, err)
+	}
+}

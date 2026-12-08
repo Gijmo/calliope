@@ -110,7 +110,7 @@ var (
 	newProducer    = func(bootstrap, clientID string) (producer, error) {
 		p, err := bus.NewKafkaProducer(bootstrap, clientID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("bus.NewKafkaProducer: %w", err)
 		}
 
 		return p, nil
@@ -222,7 +222,7 @@ func busDeps(cfg Config, be *backend) (verbs.Deps, func(), error) {
 		return producer, nil
 	})
 	if err != nil {
-		return deps, closeAll, err
+		return deps, closeAll, fmt.Errorf("bus.MakeConsciousnessPublisher: %w", err)
 	}
 	if publisher != nil {
 		deps.Consciousness = publisher

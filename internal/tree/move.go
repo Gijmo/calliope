@@ -2,6 +2,7 @@ package tree
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -72,7 +73,7 @@ func assertSameTenant(
 	}
 	edges, err := placed.PlacedEdges(ctx, container)
 	if err != nil {
-		return err
+		return fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 	}
 	home := []string{chaosdial.ScopeHash(scope), chaosdial.GraphToken(scope)}
 	for _, placedEdge := range edges {
@@ -255,7 +256,7 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 		}
 	}
 	if err != nil {
-		return MoveResult{}, err
+		return MoveResult{}, fmt.Errorf("%w", err)
 	}
 	if !res.Admitted {
 		return MoveResult{}, &chaosdial.Error{

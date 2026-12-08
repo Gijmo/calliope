@@ -83,7 +83,12 @@ func NewKafkaProducer(bootstrap, clientID string) (*KafkaProducer, error) {
 
 // Produce implements Producer.
 func (p *KafkaProducer) Produce(ctx context.Context, records ...*kgo.Record) error {
-	return p.client.ProduceSync(ctx, records...).FirstErr()
+	err := p.client.ProduceSync(ctx, records...).FirstErr()
+	if err != nil {
+		return fmt.Errorf("produce: %w", err)
+	}
+
+	return nil
 }
 
 // Close ends the client.

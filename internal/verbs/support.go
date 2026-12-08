@@ -3,6 +3,7 @@ package verbs
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sort"
@@ -34,7 +35,12 @@ func (r *registry) hidden(ctx context.Context) (notes.IDSet, error) {
 		return notes.IDSet{}, nil
 	}
 
-	return notes.SuppressedNotes(ctx, r.deps.Chaos.Dial, r.deps.Chaos.Scope)
+	set, err := notes.SuppressedNotes(ctx, r.deps.Chaos.Dial, r.deps.Chaos.Scope)
+	if err != nil {
+		return set, fmt.Errorf("suppressed notes: %w", err)
+	}
+
+	return set, nil
 }
 
 // publishNote projects a note and publishes it, or retracts it when it is
@@ -55,7 +61,13 @@ func (r *registry) publishNote(ctx context.Context, node, authorKind string) {
 		projection, err = projectNote(ctx, r.deps.Containers, node, authorKind)
 	}
 	if err != nil {
-		slog.Warn("calliope-consciousness: could not project note", "node", node[:min(nodeLogWidth, len(node))], "err", err.Error())
+		slog.Warn(
+			"calliope-consciousness: could not project note",
+			"node",
+			node[:min(nodeLogWidth, len(node))],
+			"err",
+			err.Error(),
+		)
 
 		return
 	}
@@ -78,7 +90,7 @@ var attributeKeys = []string{title2, "source_path", "mtime", "ctime", "schema_ty
 func projectNote(ctx context.Context, facet *tree.Facet, node, authorKind string) (*bus.NoteProjection, error) {
 	read, err := tree.ReadContainer(ctx, facet, node, tree.ReadOpts{})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("tree.ReadContainer: %w", err)
 	}
 	var texts []string
 	for _, b := range read.Blocks {
@@ -92,7 +104,7 @@ func projectNote(ctx context.Context, facet *tree.Facet, node, authorKind string
 	}
 	edges, err := facet.Dial.Edges(ctx, node)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
 	attrs := map[string]string{}
 	tags := map[string]struct{}{}
@@ -112,7 +124,7 @@ func projectNote(ctx context.Context, facet *tree.Facet, node, authorKind string
 	}
 	history, err := tree.ContainerHistory(ctx, facet, node)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("tree.ContainerHistory: %w", err)
 	}
 	noteProjection := &bus.NoteProjection{Node: node, Body: body, Lifecycle: "active", AuthorKind: authorKind}
 	if attrs["isArchived"] == true2 {
@@ -145,17 +157,7 @@ func projectNote(ctx context.Context, facet *tree.Facet, node, authorKind string
 }
 
 func joinBlocks(texts []string) string {
-	out := ""
-	var outSb142 strings.Builder
-	for i, t := range texts {
-		if i > 0 {
-			outSb142.WriteString("\n\n")
-		}
-		outSb142.WriteString(t)
-	}
-	out += outSb142.String()
-
-	return out
+	return strings.Join(texts, "\n\n")
 }
 
 func trimmed(text string) string {

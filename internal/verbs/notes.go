@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
@@ -60,8 +59,11 @@ func (r *registry) resolveNote(ctx context.Context, id, path string) (string, er
 		return id, nil
 	}
 	hits, err := r.deps.Chaos.Dial.FindByName(ctx, "Note", path)
-	if err != nil || len(hits) == 0 {
-		return "", err
+	if err != nil {
+		return "", fmt.Errorf("chaosdial.Dial.FindByName: %w", err)
+	}
+	if len(hits) == 0 {
+		return "", nil
 	}
 
 	return hits[0], nil
@@ -98,15 +100,11 @@ func (r *registry) exportNote() {
 		if err != nil {
 			return failure(err)
 		}
-		text := ""
-		var textSb98 strings.Builder
+		texts := make([]string, len(body))
 		for i, s := range body {
-			if i > 0 {
-				textSb98.WriteString("\n\n")
-			}
-			textSb98.WriteString(s.Text)
+			texts[i] = s.Text
 		}
-		text += textSb98.String()
+		text := joinBlocks(texts)
 		var yaml *string
 		if fm, ok := notes.FrontmatterOf(edges); ok {
 			yaml = &fm

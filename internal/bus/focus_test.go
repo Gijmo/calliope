@@ -194,7 +194,11 @@ func TestFoldAcceptsPointerPinsAndIgnoresMalformedOnes(t *testing.T) {
 		),
 		foldNow,
 	)
-	HandleTelemetryMessage(focusRegister, wireMsg(t, map[string]any{testType: pointerPin, testPointer: pointerOf(nil)}), foldNow)
+	HandleTelemetryMessage(
+		focusRegister,
+		wireMsg(t, map[string]any{testType: pointerPin, testPointer: pointerOf(nil)}),
+		foldNow,
+	)
 	HandleTelemetryMessage(
 		focusRegister,
 		wireMsg(t, map[string]any{testType: pointerPin, testPinid: "", testPointer: pointerOf(nil)}),
@@ -347,6 +351,7 @@ func serving(s *fakeStream) func() (FocusStream, error) {
 
 func selection(t *testing.T, text string) []byte {
 	t.Helper()
+
 	return wireMsg(
 		t,
 		map[string]any{

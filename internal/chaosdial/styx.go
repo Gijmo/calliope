@@ -2,6 +2,7 @@ package chaosdial
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 )
@@ -46,7 +47,7 @@ func ResolveStyx(ctx context.Context, dial Dial, refs []string) (Resolved, error
 	}
 	echo, err := dial.ResolveRefsEcho(ctx, asked)
 	if err != nil {
-		return out, err
+		return out, fmt.Errorf("chaosdial.Dial.ResolveRefsEcho: %w", err)
 	}
 	out.Missing = append(out.Missing, echo.Missing...)
 	var found []string
@@ -60,7 +61,7 @@ func ResolveStyx(ctx context.Context, dial Dial, refs []string) (Resolved, error
 	}
 	byToken, err := dial.ResolveNodeRefs(ctx, found)
 	if err != nil {
-		return out, err
+		return out, fmt.Errorf("chaosdial.Dial.ResolveNodeRefs: %w", err)
 	}
 	tokenOf := map[string]string{}
 	for token, row := range byToken {
@@ -73,7 +74,7 @@ func ResolveStyx(ctx context.Context, dial Dial, refs []string) (Resolved, error
 		if !found {
 			single, err := dial.ResolveNodeRefs(ctx, []string{ref})
 			if err != nil {
-				return out, err
+				return out, fmt.Errorf("chaosdial.Dial.ResolveNodeRefs: %w", err)
 			}
 			for t := range single {
 				token, found = t, true

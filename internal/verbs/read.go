@@ -152,7 +152,7 @@ func (r *registry) resolve(
 ) (resolvedPointer, error) {
 	sections, err := bodies.ReadBody(ctx, bodyPointer.Node)
 	if err != nil {
-		return resolvedPointer{}, err
+		return resolvedPointer{}, fmt.Errorf("%w", err)
 	}
 	for _, section := range sections {
 		if section.ID != bodyPointer.Section {

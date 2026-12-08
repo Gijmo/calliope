@@ -4,6 +4,7 @@
 package instant
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -206,7 +207,12 @@ func CompareTimes(arg, buf string) int {
 // RenderEastern is how chaos answers a stored instant: America/New_York
 // RFC 3339 with an explicit offset, the fraction six digits or absent.
 func RenderEastern(micros int64) (string, error) {
-	return timefmt.RenderMicros(micros)
+	out, err := timefmt.RenderMicros(micros)
+	if err != nil {
+		return "", fmt.Errorf("render micros: %w", err)
+	}
+
+	return out, nil
 }
 
 var dateTimeFormatRE = regexp.MustCompile(

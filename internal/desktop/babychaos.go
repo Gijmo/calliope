@@ -120,7 +120,7 @@ func (b Boot) Start(ctx context.Context, payload Payload, root string, onExit fu
 	home := filepath.Join(root, ".grace", "babychaos")
 	dataDir := filepath.Join(home, "pgdata")
 	if err := os.MkdirAll(home, dirMode); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("os.MkdirAll: %w", err)
 	}
 	if _, err := os.Stat(filepath.Join(dataDir, "PG_VERSION")); err != nil {
 		err := InitCluster(ctx, filepath.Join(payload.PGBin, exeName("initdb")), dataDir)
@@ -162,7 +162,7 @@ func (b Boot) connect(ctx context.Context, url string) (pgdb.DB, func(), error) 
 	}
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("pgx.Connect: %w", err)
 	}
 
 	return conn, func() { _ = conn.Close(context.Background()) }, nil
@@ -179,7 +179,7 @@ func (b Boot) await(ctx context.Context, what string, probe func(context.Context
 	err := retry.Do(ctx, policy, probe)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return fmt.Errorf("babychaos: probe: %w", ctx.Err())
 		}
 
 		return fmt.Errorf("%w: %s never became ready", errBabychaos, what)
@@ -192,11 +192,11 @@ func probeChaos(url string) func(context.Context) error {
 	return func(ctx context.Context) error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/openapi.json", nil)
 		if err != nil {
-			return err
+			return fmt.Errorf("http.NewRequestWithContext: %w", err)
 		}
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			return err
+			return fmt.Errorf("http.Client.Do: %w", err)
 		}
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {
@@ -228,7 +228,12 @@ func InitCluster(ctx context.Context, initdb, dataDir string) error {
 		return fmt.Errorf("babychaos: initdb: %w", err)
 	}
 
-	return os.Rename(building, dataDir)
+	err = os.Rename(building, dataDir)
+	if err != nil {
+		return fmt.Errorf("babychaos: publish data dir: %w", err)
+	}
+
+	return nil
 }
 
 // children tracks the engine's processes: which are expected to die and which
@@ -376,7 +381,7 @@ func (b Boot) ensureDatabases(ctx context.Context, adminURL string, names ...str
 			_, err = db.Exec(ctx, "CREATE DATABASE "+name)
 		}
 		if err != nil {
-			return err
+			return fmt.Errorf("pgdb.DB.Exec: %w", err)
 		}
 	}
 

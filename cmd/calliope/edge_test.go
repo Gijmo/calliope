@@ -354,3 +354,23 @@ var errLate = errors.New("late")
 var errDown = errors.New("down")
 
 var errNoBroker = errors.New("no broker")
+
+func TestOpenPoolNamesAnUnparsableDSNAndOpensAReachableDatabase(t *testing.T) {
+	t.Parallel()
+	_, _, err := openPool(t.Context(), "postgres://[bad", nil)
+	if err == nil || !strings.Contains(err.Error(), "pgdb.Open") {
+		t.Fatalf("err = %v", err)
+	}
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	db, closeDB, err := openPool(t.Context(), url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB()
+	if db == nil {
+		t.Fatal("a reachable database answered no pool")
+	}
+}

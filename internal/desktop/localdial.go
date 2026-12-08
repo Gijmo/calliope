@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
@@ -96,7 +97,7 @@ func (d *LocalDial) Admit(
 	if err != nil {
 		var tool *mcpclient.ToolError
 		if !errors.As(err, &tool) {
-			return chaosdial.AdmitResult{}, err
+			return chaosdial.AdmitResult{}, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
 		}
 		if tool.Code == chaosdial.CodeConflict {
 			return chaosdial.AdmitResult{}, &chaosdial.Error{
@@ -163,7 +164,7 @@ func captureBody(reply mcpclient.Reply) (map[string]any, error) {
 		dec.UseNumber()
 		err := dec.Decode(&val)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("json.Decoder.Decode: %w", err)
 		}
 	}
 	obj, _ := val.(map[string]any)

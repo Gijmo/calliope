@@ -8,6 +8,7 @@ package tree
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -122,11 +123,11 @@ func HeldGraphs(
 	}
 	own, err := placed.PlacedEdges(ctx, slot)
 	if err != nil {
-		return SlotHeld{}, err
+		return SlotHeld{}, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 	}
 	box, err := placed.PlacedEdges(ctx, container)
 	if err != nil {
-		return SlotHeld{}, err
+		return SlotHeld{}, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 	}
 
 	return SlotHeld{
@@ -144,7 +145,7 @@ func ContentHeldGraphs(ctx context.Context, dial chaosdial.Dial, slot, blobID st
 	}
 	own, err := placed.PlacedEdges(ctx, slot)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 	}
 
 	return graphsHolding(own, PredContent, chaosdial.DomainBlob, blobID), nil
@@ -244,7 +245,7 @@ func sortSlots(slots []Slot) {
 func ReadTree(ctx context.Context, dial chaosdial.Dial, container string, withFacts bool) ([]Slot, error) {
 	memberEdges, err := dial.Edges(ctx, container)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
 	out := []Slot{}
 	for _, nodeEdge := range memberEdges {
@@ -253,7 +254,7 @@ func ReadTree(ctx context.Context, dial chaosdial.Dial, container string, withFa
 		}
 		edges, err := dial.Edges(ctx, nodeEdge.Value)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 		}
 		position, ok := firstOf(edges, PredPosition, chaosdial.DomainScalar)
 		if !ok {

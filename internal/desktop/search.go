@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -139,7 +140,7 @@ func (s *Store) ensureSearch(ctx context.Context) error {
 	}
 	_, err := s.pool.Exec(ctx, searchSQL)
 	if err != nil {
-		return err
+		return fmt.Errorf("pgdb.DB.Exec: %w", err)
 	}
 	s.searchReady = true
 
@@ -211,16 +212,16 @@ func (s *Store) ftsHits(ctx context.Context, query, scope string, limit int) ([]
           WHERE tsv @@ q AND ($2::text IS NULL OR path LIKE $2 || '%')
           ORDER BY rank DESC LIMIT $3`, query, scoped, limit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pgdb.DB.Query: %w", err)
 	}
 	defer rows.Close()
 	hits := []search.SearchHit{}
 	for rows.Next() {
 		var path, snippet string
 		var rank float64
-		err := rows.Scan(&path, &rank, &snippet)
+		err = rows.Scan(&path, &rank, &snippet)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pgx.Rows.Scan: %w", err)
 		}
 		hits = append(
 			hits,
@@ -228,7 +229,12 @@ func (s *Store) ftsHits(ctx context.Context, query, scope string, limit int) ([]
 		)
 	}
 
-	return hits, rows.Err()
+	err = rows.Err()
+	if err != nil {
+		return hits, fmt.Errorf("search rows: %w", err)
+	}
+
+	return hits, nil
 }
 
 func (s *Store) linkedMentions(ctx context.Context, nodeID, title string) ([]search.Mention, error) {
@@ -236,18 +242,23 @@ func (s *Store) linkedMentions(ctx context.Context, nodeID, title string) ([]sea
            JOIN local_search s ON s.path = l.path
           WHERE l.target = $1 AND l.path <> $2 ORDER BY s.path`, strings.ToLower(title), nodeID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pgdb.DB.Query: %w", err)
 	}
 	defer rows.Close()
 	linked := []search.Mention{}
 	for rows.Next() {
 		var path, body string
-		err := rows.Scan(&path, &body)
+		err = rows.Scan(&path, &body)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pgx.Rows.Scan: %w", err)
 		}
 		linked = append(linked, search.Mention{ID: path, Snippet: clip(body)})
 	}
 
-	return linked, rows.Err()
+	err = rows.Err()
+	if err != nil {
+		return linked, fmt.Errorf("linked rows: %w", err)
+	}
+
+	return linked, nil
 }

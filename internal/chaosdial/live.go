@@ -152,7 +152,7 @@ func decode(raw []byte) (any, error) {
 	var val any
 	err := dec.Decode(&val)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("json.Decoder.Decode: %w", err)
 	}
 
 	return val, nil
@@ -221,7 +221,7 @@ func (l *Live) Admit(ctx context.Context, ops []Op, scope string, expect []Expec
 			return AdmitResult{}, newError(CodeWireError, "admit: "+tool.Text)
 		}
 
-		return AdmitResult{}, err
+		return AdmitResult{}, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
 	}
 	body, err := replyBody(reply)
 	if err != nil {
@@ -699,7 +699,7 @@ func (l *Live) chaosRPC(ctx context.Context, verb string, args map[string]any) (
 			return nil, newError(CodeWireError, fmt.Sprintf("%s: %s", verb, tool.Text))
 		}
 
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
 	}
 	if len(reply.Structured) == 0 {
 		return ShapeFromTexts(reply.Texts)
@@ -739,7 +739,7 @@ func (l *Live) admitDirect(ctx context.Context, ops []Op, scope string, expect [
 	if err != nil {
 		tool, ok := refusal(err)
 		if !ok {
-			return AdmitResult{}, err
+			return AdmitResult{}, fmt.Errorf("chaosdial.Caller.CallReply: %w", err)
 		}
 		if tool.Code == CodeConflict {
 			return AdmitResult{}, newError(CodeConflict, "capture: conflict: "+tool.Detail)

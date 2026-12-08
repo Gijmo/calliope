@@ -68,14 +68,14 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 		case KindAdd:
 			blobID, err := facet.Blobs.Mint(ctx, op.Text)
 			if err != nil {
-				return WriteResult{}, err
+				return WriteResult{}, fmt.Errorf("blobs.ProseStore.Mint: %w", err)
 			}
 			blobIDs[index] = blobID
 			surviving = append(surviving, survivor{index: index, op: op, blobID: blobID, facts: checked[index]})
 		case KindUpdate:
 			blobID, err := facet.Blobs.Mint(ctx, op.Text)
 			if err != nil {
-				return WriteResult{}, err
+				return WriteResult{}, fmt.Errorf("blobs.ProseStore.Mint: %w", err)
 			}
 			blobIDs[index] = blobID
 			facts := checked[index]
@@ -118,7 +118,7 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 		return WriteResult{}, conflictError(err, expects)
 	}
 	if err != nil {
-		return WriteResult{}, err
+		return WriteResult{}, fmt.Errorf("%w", err)
 	}
 	if !res.Admitted {
 		return WriteResult{}, &chaosdial.Error{
@@ -172,7 +172,12 @@ func expectRef(slot, origin string) chaosdial.Expect {
 // to the plain edges, which carry none, on a dial that cannot say.
 func placedOrPlain(ctx context.Context, dial chaosdial.Dial, slot string) ([]chaosdial.PlacedEdge, error) {
 	if placed, ok := chaosdial.AsPlaced(dial); ok {
-		return placed.PlacedEdges(ctx, slot)
+		edges, err := placed.PlacedEdges(ctx, slot)
+		if err != nil {
+			return nil, fmt.Errorf("placed edges: %w", err)
+		}
+
+		return edges, nil
 	}
 	edges, err := dial.Edges(ctx, slot)
 	out := make([]chaosdial.PlacedEdge, 0, len(edges))
@@ -183,7 +188,11 @@ func placedOrPlain(ctx context.Context, dial chaosdial.Dial, slot string) ([]cha
 		)
 	}
 
-	return out, err
+	if err != nil {
+		return out, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
+	}
+
+	return out, nil
 }
 
 // composeOp is the admit ops and expectations of one surviving op; isAdd marks
@@ -285,7 +294,7 @@ func composeUpdate(
 	if slices.ContainsFunc(carried, func(f SlotFact) bool { return f.Predicate == spanfrom || f.Predicate == spanto }) {
 		edges, err := dial.Edges(ctx, target)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 		}
 		ops = append(ops, RetractSpanOps(target, edges, carried)...)
 		same := HeldSpanFacts(edges, carried)

@@ -195,7 +195,7 @@ func guard(
 	if len(owners) > 0 {
 		labels, err := dial.ResolveNodes(ctx, owners)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("chaosdial.Dial.ResolveNodes: %w", err)
 		}
 		for _, owner := range owners {
 			label, known := labels[owner]
@@ -237,7 +237,7 @@ func checkNote(
 ) (*checked, *DeleteRefusal, error) {
 	all, err := dial.PlacedEdges(ctx, ident)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 	}
 	out := semantic(all)
 	if len(out) == 0 {
@@ -249,7 +249,7 @@ func checkNote(
 	}
 	referrers, err := dial.Referrers(ctx, ident)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("chaosdial.PlacedReader.Referrers: %w", err)
 	}
 	inbound := semantic(referrers)
 	strays := []string{}
@@ -319,7 +319,7 @@ func planDeletion(
 	for _, slot := range slots {
 		referrers, err := dial.Referrers(ctx, slot)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("chaosdial.PlacedReader.Referrers: %w", err)
 		}
 		holders := semantic(referrers)
 		if slices.ContainsFunc(holders, func(e chaosdial.PlacedEdge) bool {
@@ -332,7 +332,7 @@ func planDeletion(
 		deletion.Blocks++
 		placements, err := tree.PlacementsOf(ctx, dial, slot)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("tree.PlacementsOf: %w", err)
 		}
 		outside := []tree.Placement{}
 		for _, p := range placements {
@@ -360,7 +360,7 @@ func planDeletion(
 		}
 		slotEdges, err := dial.PlacedEdges(ctx, slot)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 		}
 		for _, e := range semantic(slotEdges) {
 			retract = append(retract, e)
@@ -520,7 +520,7 @@ func DeleteNotes(
 			}
 			rows, err := tags.ByNode(ctx, pool.deletion.NodeID)
 			if err != nil {
-				return DeleteNotesResult{}, err
+				return DeleteNotesResult{}, fmt.Errorf("notes.TagStore.ByNode: %w", err)
 			}
 			for _, r := range rows {
 				pool.deletion.Tags = append(pool.deletion.Tags, r.Tag)
@@ -549,7 +549,7 @@ func DeleteNotes(
 		if len(ops) > 0 {
 			res, err := dial.Admit(ctx, ops, scope, nil)
 			if err != nil {
-				return DeleteNotesResult{}, err
+				return DeleteNotesResult{}, fmt.Errorf("%w", err)
 			}
 			if !res.Admitted {
 				return DeleteNotesResult{}, &DeleteNotesError{
@@ -569,7 +569,7 @@ func DeleteNotes(
 		if len(plan.origins) > 0 {
 			found, err := tree.OrphanedPlacements(ctx, dial, plan.origins)
 			if err != nil {
-				return DeleteNotesResult{}, err
+				return DeleteNotesResult{}, fmt.Errorf("tree.OrphanedPlacements: %w", err)
 			}
 			deletion.Orphaned = nil
 			for _, o := range found {
@@ -582,7 +582,7 @@ func DeleteNotes(
 			for _, t := range deletion.Tags {
 				err := tags.Remove(ctx, deletion.NodeID, t)
 				if err != nil {
-					return DeleteNotesResult{}, err
+					return DeleteNotesResult{}, fmt.Errorf("notes.TagStore.Remove: %w", err)
 				}
 			}
 		}

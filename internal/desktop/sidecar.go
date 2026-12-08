@@ -89,7 +89,7 @@ func ProductionConfig(args []string, exeDir string) Config {
 func openPool(ctx context.Context, dsn string) (pgdb.DB, func(), error) {
 	pool, err := pgdb.Open(ctx, dsn, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("pgdb.Open: %w", err)
 	}
 
 	return pool, pool.Close, nil
@@ -133,7 +133,7 @@ func (b *bootState) Ready(ctx context.Context) (*Store, error) {
 
 		return b.store, b.failed
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, fmt.Errorf("sidecar wait: %w", ctx.Err())
 	}
 }
 
@@ -303,13 +303,13 @@ func (cfg Config) bring(
 	store := blobs.NewStore(pool)
 	err = store.EnsureSchema(ctx)
 	if err != nil {
-		return engine, nil, err
+		return engine, nil, fmt.Errorf("blobs.Store.EnsureSchema: %w", err)
 	}
 	dial := cfg.Dial(engine.ChaosURL)
 	for _, tenant := range chaosdial.Tenants {
 		err := dial.RegisterGraph(ctx, chaosdial.TenantScope(tenant, nil))
 		if err != nil {
-			return engine, nil, err
+			return engine, nil, fmt.Errorf("chaosdial.Dial.RegisterGraph: %w", err)
 		}
 	}
 	facet := &tree.Facet{Blobs: store, Dial: dial}

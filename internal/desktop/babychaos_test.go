@@ -606,3 +606,21 @@ var errNoPorts = errors.New("no ports")
 var errNoInotify = errors.New("no inotify")
 
 var errAdminRefused = errors.New("admin refused")
+
+func TestInitClusterNamesAPublishThatCannotRename(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	dataDir := filepath.Join(dir, "pgdata")
+	err := os.MkdirAll(dataDir, 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = os.WriteFile(filepath.Join(dataDir, "occupied"), []byte("x"), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = InitCluster(bg, fakeInitdb(t, dir, "true"), dataDir)
+	if err == nil || !strings.Contains(err.Error(), "publish data dir") {
+		t.Fatalf("err = %v", err)
+	}
+}

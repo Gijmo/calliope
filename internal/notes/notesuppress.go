@@ -2,6 +2,7 @@ package notes
 
 import (
 	"context"
+	"fmt"
 
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
@@ -19,7 +20,7 @@ const (
 func SuppressedNotes(ctx context.Context, dial chaosdial.Dial, scope string) (IDSet, error) {
 	ids, err := dial.FindByValue(ctx, scope, SuppressedPredicate, SuppressedValue)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("chaosdial.Dial.FindByValue: %w", err)
 	}
 	set := make(IDSet, len(ids))
 	for _, id := range ids {
@@ -134,7 +135,7 @@ func SuppressNotes(
 		}
 		res, err := dial.Admit(ctx, ops, scope, nil)
 		if err != nil {
-			return SuppressNotesResult{}, err
+			return SuppressNotesResult{}, fmt.Errorf("%w", err)
 		}
 		if !res.Admitted {
 			return SuppressNotesResult{}, &DeleteNotesError{
@@ -219,7 +220,7 @@ func RestoreNotes(
 	for _, ident := range ids {
 		all, err := placed.PlacedEdges(ctx, ident)
 		if err != nil {
-			return RestoreNotesResult{}, err
+			return RestoreNotesResult{}, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
 		}
 		out := semantic(all)
 		if len(out) == 0 {
@@ -251,7 +252,7 @@ func RestoreNotes(
 	if len(ops) > 0 {
 		res, err := dial.Admit(ctx, ops, scope, nil)
 		if err != nil {
-			return RestoreNotesResult{}, err
+			return RestoreNotesResult{}, fmt.Errorf("%w", err)
 		}
 		if !res.Admitted {
 			return RestoreNotesResult{}, &DeleteNotesError{

@@ -137,7 +137,7 @@ func reset(dirs ...string) error {
 func download(ctx context.Context, client *http.Client, url, dest string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("http.NewRequestWithContext: %w", err)
 	}
 	req.Header.Set("User-Agent", userAgent)
 	res, err := client.Do(req)
@@ -150,7 +150,7 @@ func download(ctx context.Context, client *http.Client, url, dest string) error 
 	}
 	file, err := os.Create(dest)
 	if err != nil {
-		return err
+		return fmt.Errorf("os.Create: %w", err)
 	}
 	_, err = io.Copy(file, res.Body)
 
@@ -161,7 +161,7 @@ func download(ctx context.Context, client *http.Client, url, dest string) error 
 func extractTxz(jar, dir string) (string, error) {
 	zr, err := zip.OpenReader(jar)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("zip.OpenReader: %w", err)
 	}
 	defer func() { _ = zr.Close() }()
 	for _, file := range zr.File {
@@ -180,7 +180,7 @@ func extractTxz(jar, dir string) (string, error) {
 func copyEntry(f *zip.File, dest string) error {
 	readCloser, err := f.Open()
 	if err != nil {
-		return err
+		return fmt.Errorf("zip.File.Open: %w", err)
 	}
 	out, err := os.Create(dest)
 	if err != nil {

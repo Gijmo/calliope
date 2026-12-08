@@ -277,7 +277,7 @@ func StartFocusConsumer(register *FocusRegister, opts FocusOptions) *FocusConsum
 				return errStreamEnded
 			}
 			if err != nil {
-				return err
+				return fmt.Errorf("bus.FocusStream.Next: %w", err)
 			}
 			HandleTelemetryMessage(register, value, opts.Now)
 		}
@@ -364,7 +364,7 @@ func KafkaSubscribe(bootstrap string) Subscribe {
 	return func(context.Context) (FocusStream, error) {
 		client, err := kgo.NewClient(focusOpts(bootstrap)...)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("kgo.NewClient: %w", err)
 		}
 
 		return &kafkaStream{client: client}, nil

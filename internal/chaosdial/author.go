@@ -93,7 +93,7 @@ func (a *attributing) Unwrap() Dial { return a.Dial }
 func (a *attributing) Admit(ctx context.Context, ops []Op, scope string, expect []Expect) (AdmitResult, error) {
 	res, err := a.Dial.Admit(ctx, ops, scope, expect)
 	if err != nil {
-		return res, err
+		return res, fmt.Errorf("%w", err)
 	}
 	author, ok := AuthorFrom(ctx)
 	if !ok || !res.Admitted || res.Tx == nil {

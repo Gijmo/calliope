@@ -56,7 +56,7 @@ func parseSchema(raw json.RawMessage) (*schema, error) {
 	var fields map[string]json.RawMessage
 	err := json.Unmarshal(raw, &fields)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("json.Unmarshal: %w", err)
 	}
 	text := &schema{}
 	if tester, ok := fields["type"]; ok {
@@ -74,7 +74,7 @@ func parseSchema(raw json.RawMessage) (*schema, error) {
 		var children map[string]json.RawMessage
 		err := json.Unmarshal(pool, &children)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("json.Unmarshal: %w", err)
 		}
 		names, _ := orderedKeys(pool)
 		text.hasProps = true
@@ -181,20 +181,20 @@ func orderedKeys(raw json.RawMessage) ([]string, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	_, err := dec.Token()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("json.Decoder.Token: %w", err)
 	}
 	var keys []string
 	for dec.More() {
 		tok, err := dec.Token()
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("json.Decoder.Token: %w", err)
 		}
 		name, _ := tok.(string)
 		keys = append(keys, name)
 		var skip json.RawMessage
 		err = dec.Decode(&skip)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("json.Decoder.Decode: %w", err)
 		}
 	}
 

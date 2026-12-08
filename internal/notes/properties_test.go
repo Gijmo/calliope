@@ -146,7 +146,12 @@ func TestSetPropertiesAnUpgradedLinkSwapsItsLiteral(t *testing.T) {
 	fixture := chaosdial.NewFixture()
 	ident := mintNote(t, fixture, "N", nil)
 	target := mintNote(t, fixture, "T", nil)
-	setProps(t, fixture, nil, SetPropertiesInput{ContainerID: ident, Properties: []Property{prop(testChildof, lit("[[T]]"))}})
+	setProps(
+		t,
+		fixture,
+		nil,
+		SetPropertiesInput{ContainerID: ident, Properties: []Property{prop(testChildof, lit("[[T]]"))}},
+	)
 	setPropertiesResult := setProps(
 		t,
 		fixture,

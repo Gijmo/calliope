@@ -253,14 +253,13 @@ func (r *rig) call(t *testing.T, verb string, args map[string]any) map[string]an
 	if err != nil {
 		t.Fatalf("%s: %v", verb, err)
 	}
-	text := ""
-	var textSb246 strings.Builder
+	var joined strings.Builder
 	for _, c := range res.Content {
 		if tc, ok := c.(*mcp.TextContent); ok {
-			textSb246.WriteString(tc.Text)
+			joined.WriteString(tc.Text)
 		}
 	}
-	text += textSb246.String()
+	text := joined.String()
 	raw, _ := json.Marshal(res.StructuredContent)
 	var structured any
 	_ = json.Unmarshal(raw, &structured)
