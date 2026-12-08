@@ -84,6 +84,16 @@ linters:
           - gosec
           - errchkjson
           - wrapcheck
+      # Kubernetes and OCI field names follow their upstream specs, not the snake_case rule.
+      - path: (^|/)api/.+_types\.go$
+        linters:
+          - tagliatelle
+      - path: (^|/)(k8s|kube|oci)[a-z0-9_]*(/|\.go$)
+        linters:
+          - tagliatelle
+      - source: ^\s*//\s*\+(kubebuilder|groupName|k8s:)
+        linters:
+          - lll
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
