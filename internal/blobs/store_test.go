@@ -17,6 +17,7 @@ func TestSchemaSQLIsTheBlobsDDL(t *testing.T) {
 		"CREATE OR REPLACE FUNCTION blob_content_hash(t text) RETURNS bytea",
 		"CREATE TABLE IF NOT EXISTS blobs (",
 		"id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY",
+		"text TEXT NOT NULL",
 		"CREATE UNIQUE INDEX IF NOT EXISTS blobs_content_key",
 		"ON blobs (blob_content_hash(text));",
 		"CREATE INDEX IF NOT EXISTS blobs_text_fts",
