@@ -59,12 +59,46 @@ type BodyPointer struct {
 	Section string `json:"section"`
 	// OffsetFrom and OffsetTo are the UTF-16 code-unit offset range into the
 	// section's plain text.
-	OffsetFrom int `json:"offsetFrom"`
-	OffsetTo   int `json:"offsetTo"`
+	OffsetFrom int `json:"offset_from"`
+	OffsetTo   int `json:"offset_to"`
 	// Text is the excerpt as resolved at capture: the drift witness.
 	Text string `json:"text"`
 	// TS is the ISO-8601 UTC capture moment, as the editor spelled it.
 	TS string `json:"ts"`
+}
+
+// UnmarshalJSON reads a pointer under offset_from and offset_to or under the
+// offsetFrom and offsetTo spellings the editor still produces; the snake_case
+// key wins when both are present.
+func (p *BodyPointer) UnmarshalJSON(raw []byte) error {
+	type plain BodyPointer
+	err := json.Unmarshal(raw, (*plain)(p))
+	if err != nil {
+		return fmt.Errorf("decoding a body pointer: %w", err)
+	}
+	var keys map[string]json.RawMessage
+	err = json.Unmarshal(raw, &keys)
+	if err != nil {
+		return fmt.Errorf("decoding a body pointer: %w", err)
+	}
+	for _, legacy := range []struct {
+		camel, snake string
+		into         *int
+	}{
+		{"offsetFrom", "offset_from", &p.OffsetFrom},
+		{"offsetTo", "offset_to", &p.OffsetTo},
+	} {
+		value, has := keys[legacy.camel]
+		if _, snake := keys[legacy.snake]; !has || snake {
+			continue
+		}
+		err = json.Unmarshal(value, legacy.into)
+		if err != nil {
+			return fmt.Errorf("decoding a body pointer's %s: %w", legacy.camel, err)
+		}
+	}
+
+	return nil
 }
 
 // FocusEntry is what the register holds: the pointer and when this star
@@ -151,8 +185,33 @@ func (r *FocusRegister) Pins() []PinEntry {
 // as the editor spelled it (the contract's own type would re-render its ts).
 type writingDelta struct {
 	Type    string       `json:"type"`
-	PinID   *string      `json:"pinId"`
+	PinID   *string      `json:"pin_id"`
 	Pointer *BodyPointer `json:"pointer"`
+}
+
+// UnmarshalJSON reads the pin id under pin_id or the pinId spelling the editor
+// still produces; the snake_case key wins when both are present.
+func (d *writingDelta) UnmarshalJSON(raw []byte) error {
+	type plain writingDelta
+	err := json.Unmarshal(raw, (*plain)(d))
+	if err != nil {
+		return fmt.Errorf("decoding a writing delta: %w", err)
+	}
+	var keys map[string]json.RawMessage
+	err = json.Unmarshal(raw, &keys)
+	if err != nil {
+		return fmt.Errorf("decoding a writing delta: %w", err)
+	}
+	value, has := keys["pinId"]
+	if _, snake := keys["pin_id"]; !has || snake {
+		return nil
+	}
+	err = json.Unmarshal(value, &d.PinID)
+	if err != nil {
+		return fmt.Errorf("decoding a writing delta's pinId: %w", err)
+	}
+
+	return nil
 }
 
 func (d writingDelta) usable() bool {

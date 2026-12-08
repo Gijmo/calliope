@@ -1791,12 +1791,12 @@
                       "section": {
                         "type": "string"
                       },
-                      "offsetFrom": {
+                      "offset_from": {
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 9007199254740991
                       },
-                      "offsetTo": {
+                      "offset_to": {
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 9007199254740991
@@ -1813,8 +1813,8 @@
                       "kind",
                       "node",
                       "section",
-                      "offsetFrom",
-                      "offsetTo",
+                      "offset_from",
+                      "offset_to",
                       "text",
                       "ts"
                     ],
@@ -1855,12 +1855,12 @@
                     "section": {
                       "type": "string"
                     },
-                    "offsetFrom": {
+                    "offset_from": {
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
                     },
-                    "offsetTo": {
+                    "offset_to": {
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
@@ -1877,8 +1877,8 @@
                     "kind",
                     "node",
                     "section",
-                    "offsetFrom",
-                    "offsetTo",
+                    "offset_from",
+                    "offset_to",
                     "text",
                     "ts"
                   ],

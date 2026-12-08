@@ -318,8 +318,8 @@ type BodyPointer struct {
     Section string `json:"section"`
     // OffsetFrom and OffsetTo are the UTF-16 code-unit offset range into the
     // section's plain text.
-    OffsetFrom int `json:"offsetFrom"`
-    OffsetTo   int `json:"offsetTo"`
+    OffsetFrom int `json:"offset_from"`
+    OffsetTo   int `json:"offset_to"`
     // Text is the excerpt as resolved at capture: the drift witness.
     Text string `json:"text"`
     // TS is the ISO-8601 UTC capture moment, as the editor spelled it.

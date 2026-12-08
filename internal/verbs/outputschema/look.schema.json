@@ -25,11 +25,11 @@
                 "section": {
                   "type": "string"
                 },
-                "offsetFrom": {
+                "offset_from": {
                   "type": "integer",
                   "minimum": 0
                 },
-                "offsetTo": {
+                "offset_to": {
                   "type": "integer",
                   "minimum": 0
                 },
@@ -45,8 +45,8 @@
                 "kind",
                 "node",
                 "section",
-                "offsetFrom",
-                "offsetTo",
+                "offset_from",
+                "offset_to",
                 "text",
                 "ts"
               ]
@@ -91,11 +91,11 @@
               "section": {
                 "type": "string"
               },
-              "offsetFrom": {
+              "offset_from": {
                 "type": "integer",
                 "minimum": 0
               },
-              "offsetTo": {
+              "offset_to": {
                 "type": "integer",
                 "minimum": 0
               },
@@ -111,8 +111,8 @@
               "kind",
               "node",
               "section",
-              "offsetFrom",
-              "offsetTo",
+              "offset_from",
+              "offset_to",
               "text",
               "ts"
             ]
