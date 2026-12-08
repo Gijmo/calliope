@@ -75,6 +75,7 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 		if err != nil {
 			report.Reporters = append(report.Reporters, Reporter{Graph: graph, Error: err.Error()})
 			report.Complete = false
+
 			continue
 		}
 		report.Reporters = append(report.Reporters, Reporter{Graph: graph, OK: true, Count: len(heldIDs)})
@@ -125,7 +126,8 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 	}
 
 	if opts.Execute {
-		if _, err := deps.GC.Reap(ctx, reapable); err != nil {
+		_, err := deps.GC.Reap(ctx, reapable)
+		if err != nil {
 			return report, err
 		}
 		report.Reaped = reapable
@@ -136,5 +138,6 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 			report.Marked = append(report.Marked, id)
 		}
 	}
+
 	return report, deps.GC.WriteMarks(ctx, report.Marked)
 }

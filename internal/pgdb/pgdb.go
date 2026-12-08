@@ -4,7 +4,6 @@ package pgdb
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/exaring/otelpgx"
@@ -29,7 +28,7 @@ type DB interface {
 // present the star's current SVID. The ping is what proves the DSN.
 func Open(ctx context.Context, dsn string, src dbauth.SVIDSource) (*pgxpool.Pool, error) {
 	if dsn == "" {
-		return nil, errors.New("pgdb: the database url is empty")
+		return nil, errPgdbTheDatabaseURLIs
 	}
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
@@ -49,5 +48,6 @@ func Open(ctx context.Context, dsn string, src dbauth.SVIDSource) (*pgxpool.Pool
 	if err != nil {
 		err = fmt.Errorf("pgdb: connect: %w", err)
 	}
+
 	return pool, err
 }

@@ -13,10 +13,12 @@ func mustBetween(t *testing.T, a, b *string) string {
 	if err != nil {
 		t.Fatalf("Between(%v, %v): %v", a, b, err)
 	}
+
 	return key
 }
 
 func TestCompareIsByteWise(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		a, b string
 		want int
@@ -28,6 +30,7 @@ func TestCompareIsByteWise(t *testing.T) {
 }
 
 func TestSequence(t *testing.T) {
+	t.Parallel()
 	keys := Sequence(5)
 	if len(keys) != 5 {
 		t.Fatalf("Sequence(5) = %v", keys)
@@ -48,6 +51,7 @@ func TestSequence(t *testing.T) {
 }
 
 func TestBetweenBounded(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][2]string{{"02", "04"}, {"2", "3"}} {
 		mid := mustBetween(t, &c[0], &c[1])
 		if Compare(c[0], mid) != -1 || Compare(mid, c[1]) != -1 {
@@ -57,6 +61,7 @@ func TestBetweenBounded(t *testing.T) {
 }
 
 func TestBetweenUnbounded(t *testing.T) {
+	t.Parallel()
 	five := "5"
 	if first := mustBetween(t, nil, &five); Compare(first, "5") != -1 {
 		t.Errorf("Between(nil, 5) = %q", first)
@@ -70,16 +75,20 @@ func TestBetweenUnbounded(t *testing.T) {
 }
 
 func TestBetweenMisordered(t *testing.T) {
+	t.Parallel()
 	five, three := "5", "3"
-	if _, err := Between(&five, &three); !errors.Is(err, ErrOutOfOrder) {
+	_, err := Between(&five, &three)
+	if !errors.Is(err, ErrOutOfOrder) {
 		t.Errorf("Between(5, 3) err = %v", err)
 	}
-	if _, err := Between(&five, &five); !errors.Is(err, ErrOutOfOrder) {
+	_, err = Between(&five, &five)
+	if !errors.Is(err, ErrOutOfOrder) {
 		t.Errorf("Between(5, 5) err = %v", err)
 	}
 }
 
 func TestBetweenBelowSequenceKeys(t *testing.T) {
+	t.Parallel()
 	for _, b := range []string{"01", "02", "001", "0100", "10"} {
 		if k := mustBetween(t, nil, &b); Compare(k, b) != -1 {
 			t.Errorf("Between(nil, %q) = %q", b, k)
@@ -92,6 +101,7 @@ func TestBetweenBelowSequenceKeys(t *testing.T) {
 }
 
 func TestBetweenFloor(t *testing.T) {
+	t.Parallel()
 	zeros, zero := "00", "0"
 	if k := mustBetween(t, nil, &zeros); Compare(k, "00") != -1 {
 		t.Errorf("Between(nil, 00) = %q", k)
@@ -103,6 +113,7 @@ func TestBetweenFloor(t *testing.T) {
 }
 
 func TestKeyAboveStepsPastTheCeiling(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][2]string{{"9", "95"}, {"95", "96"}, {"99", "995"}} {
 		if got := mustBetween(t, &c[0], nil); got != c[1] {
 			t.Errorf("Between(%q, nil) = %q, want %q", c[0], got, c[1])
@@ -111,6 +122,7 @@ func TestKeyAboveStepsPastTheCeiling(t *testing.T) {
 }
 
 func TestMintRun(t *testing.T) {
+	t.Parallel()
 	nine9, zero, one := "9999", "0", "01"
 	if got, ok := MintRun(&nine9, nil, 1); ok {
 		t.Errorf("MintRun past the cap = %v", got)
@@ -125,6 +137,7 @@ func TestMintRun(t *testing.T) {
 }
 
 func TestAppendKeepsKeysBoundedAndOrdered(t *testing.T) {
+	t.Parallel()
 	var prev *string
 	longest := 0
 	keys := []string{}
@@ -133,6 +146,7 @@ func TestAppendKeepsKeysBoundedAndOrdered(t *testing.T) {
 		if !ok {
 			keys = Sequence(len(keys) + 1)
 			prev = &keys[len(keys)-1]
+
 			continue
 		}
 		keys = append(keys, next[0])
@@ -148,20 +162,22 @@ func TestAppendKeepsKeysBoundedAndOrdered(t *testing.T) {
 }
 
 func TestBetweenWhenTheLowerBoundIsAPrefixOfTheUpper(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][2]string{{"1", "11"}, {"1", "101"}, {"5", "501"}} {
-		got := mustBetween(t, Key(c[0]), Key(c[1]))
+		got := mustBetween(t, new(c[0]), new(c[1]))
 		if Compare(c[0], got) != -1 || Compare(got, c[1]) != -1 {
 			t.Errorf("Between(%q, %q) = %q is not strictly between", c[0], c[1], got)
 		}
 	}
-	if got := mustBetween(t, Key("1"), Key("11")); got != "105" {
+	if got := mustBetween(t, new("1"), new("11")); got != "105" {
 		t.Errorf("Between(1, 11) = %q, want 105", got)
 	}
 }
 
 func TestBetweenBelowALongKeyWithANonZeroTail(t *testing.T) {
+	t.Parallel()
 	for _, b := range []string{"0001", "0010", "0501"} {
-		if got := mustBetween(t, nil, Key(b)); Compare(got, b) != -1 {
+		if got := mustBetween(t, nil, new(b)); Compare(got, b) != -1 {
 			t.Errorf("Between(nil, %q) = %q", b, got)
 		}
 	}

@@ -7,6 +7,7 @@ package ordkey
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -30,71 +31,78 @@ var ErrOutOfOrder = errors.New("ordkey: keys not strictly ordered")
 func Compare(a, b string) int { return strings.Compare(a, b) }
 
 // Key returns a pointer to key, for the bounds of Between and MintRun.
-func Key(key string) *string { return &key }
+//
+//go:fix inline
+func Key(key string) *string { return new(key) }
 
 // Between is a key strictly between a and b in byte order. A nil bound is
 // unbounded: Between(nil, b) is a key below b, Between(a, nil) a key above a,
 // Between(nil, nil) the canonical first key. It fails with ErrOutOfOrder when
 // both bounds are set and a >= b, and with ErrFloor when nothing sorts below
 // b.
-func Between(a, b *string) (string, error) {
+func Between(arg, buf *string) (string, error) {
 	switch {
-	case a == nil && b == nil:
+	case arg == nil && buf == nil:
 		return mid, nil
-	case a == nil:
-		return keyBelow(*b)
-	case b == nil:
-		return keyAbove(*a), nil
+	case arg == nil:
+		return keyBelow(*buf)
+	case buf == nil:
+		return keyAbove(*arg), nil
 	}
-	if Compare(*a, *b) >= 0 {
-		return "", fmt.Errorf("%w: %s >= %s", ErrOutOfOrder, *a, *b)
+	if Compare(*arg, *buf) >= 0 {
+		return "", fmt.Errorf("%w: %s >= %s", ErrOutOfOrder, *arg, *buf)
 	}
-	return midpoint(*a, *b), nil
+
+	return midpoint(*arg, *buf), nil
 }
 
-func keyBelow(b string) (string, error) {
+func keyBelow(buf string) (string, error) {
 	head := byte(last)
-	if b != "" {
-		head = b[0]
+	if buf != "" {
+		head = buf[0]
 	}
 	if head > '0' {
 		return string(head - 1), nil
 	}
-	tail := b[1:]
+	tail := buf[1:]
 	if tail == "" || strings.Trim(tail, "0") == "" {
-		if len(b) <= 1 {
-			return "", fmt.Errorf("%w %q", ErrFloor, b)
+		if len(buf) <= 1 {
+			return "", fmt.Errorf("%w %q", ErrFloor, buf)
 		}
-		return b[:len(b)-1], nil
+
+		return buf[:len(buf)-1], nil
 	}
 	below, _ := keyBelow(tail)
+
 	return "0" + below, nil
 }
 
-func keyAbove(a string) string {
-	if a == "" {
+func keyAbove(arg string) string {
+	if arg == "" {
 		return mid
 	}
-	head := a[0]
+	head := arg[0]
 	if head < last {
 		return string(head + 1)
 	}
-	return string(rune(last)) + keyAbove(a[1:])
+
+	return string(rune(last)) + keyAbove(arg[1:])
 }
 
 // midpoint is a key strictly between two ordered keys, by digit-wise descent.
-func midpoint(a, b string) string {
+func midpoint(a, buf string) string {
 	var prefix strings.Builder
-	for i := 0; ; i++ {
+	for idx := 0; ; idx++ {
 		lo, hi := int(first)-1, int(last)+1
-		if i < len(a) {
-			lo = int(a[i])
+		if idx < len(a) {
+			lo = int(a[idx])
 		}
-		if i < len(b) {
-			hi = int(b[i])
+		if idx < len(buf) {
+			hi = int(buf[idx])
 		}
 		if hi-lo > 1 {
 			prefix.WriteByte(byte((lo + hi) / 2))
+
 			return prefix.String()
 		}
 		prefix.WriteByte(byte(lo))
@@ -104,15 +112,16 @@ func midpoint(a, b string) string {
 // Sequence is n evenly spaced ascending keys, zero-padded to a fixed width so
 // they stay byte-sortable as the count grows. A coarse save, which rewrites the
 // whole body, lays its keys with it.
-func Sequence(n int) []string {
-	if n <= 0 {
+func Sequence(count int) []string {
+	if count <= 0 {
 		return []string{}
 	}
-	width := max(2, len(fmt.Sprint(n+1)))
-	keys := make([]string, 0, n)
-	for i := 1; i <= n; i++ {
+	width := max(2, len(strconv.Itoa(count+1)))
+	keys := make([]string, 0, count)
+	for i := 1; i <= count; i++ {
 		keys = append(keys, fmt.Sprintf("%0*d", width, i))
 	}
+
 	return keys
 }
 
@@ -131,5 +140,6 @@ func MintRun(lo, hi *string, n int) ([]string, bool) {
 		keys = append(keys, key)
 		prev = &key
 	}
+
 	return keys, true
 }

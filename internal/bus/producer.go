@@ -33,6 +33,7 @@ func (p *MemoryProducer) Produce(_ context.Context, records ...*kgo.Record) erro
 		return p.Err
 	}
 	p.records = append(p.records, records...)
+
 	return nil
 }
 
@@ -40,6 +41,7 @@ func (p *MemoryProducer) Produce(_ context.Context, records ...*kgo.Record) erro
 func (p *MemoryProducer) Records() []*kgo.Record {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+
 	return append([]*kgo.Record(nil), p.records...)
 }
 
@@ -75,6 +77,7 @@ func NewKafkaProducer(bootstrap, clientID string) (*KafkaProducer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bus: kafka client for %s: %w", clientID, err)
 	}
+
 	return &KafkaProducer{client: client}, nil
 }
 

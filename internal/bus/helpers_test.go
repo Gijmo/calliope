@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +30,7 @@ func captureLog(t *testing.T) *syncBuffer {
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(prev) })
+
 	return buf
 }
 
@@ -41,12 +43,14 @@ type syncBuffer struct {
 func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return b.buf.Write(p)
 }
 
 func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return b.buf.String()
 }
 
@@ -61,6 +65,7 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
+
 	return raw
 }
 
@@ -78,20 +83,28 @@ func eventually(t *testing.T, what string, cond func() bool) {
 
 // pointerOf is a well-formed body pointer; over edits it.
 func pointerOf(over func(*BodyPointer)) BodyPointer {
-	p := BodyPointer{Kind: "body", Node: "n1", Section: "s1", OffsetFrom: 0, OffsetTo: 6, Text: "stable", Ts: "2026-08-13T00:00:00.000Z"}
-	if over != nil {
-		over(&p)
+	bodyPointer := BodyPointer{
+		Kind:       "body",
+		Node:       "n1",
+		Section:    "s1",
+		OffsetFrom: 0,
+		OffsetTo:   6,
+		Text:       "stable",
+		Ts:         test20260813t0000,
 	}
-	return p
+	if over != nil {
+		over(&bodyPointer)
+	}
+
+	return bodyPointer
 }
 
 // wireMsg is one complete telemetry envelope, extended by over.
 func wireMsg(t *testing.T, over map[string]any) []byte {
 	t.Helper()
-	m := map[string]any{"v": 1, "ts": "2026-08-13T00:00:00.000Z", "nodeId": "n1", "eventId": "e1"}
-	for k, v := range over {
-		m[k] = v
-	}
+	m := map[string]any{"v": 1, "ts": test20260813t0000, testNodeid: "n1", testEventid: "e1"}
+	maps.Copy(m, over)
+
 	return mustJSON(t, m)
 }
 

@@ -19,18 +19,28 @@ type fakeCaller struct {
 
 func (c *fakeCaller) CallReply(_ context.Context, verb string, args map[string]any) (mcpclient.Reply, error) {
 	c.verb, c.args = verb, args
+
 	return c.reply, c.err
 }
 
 func structuredReply(t *testing.T, body any) mcpclient.Reply {
 	t.Helper()
+
 	return mcpclient.Reply{Structured: mustJSON(t, body)}
 }
 
 func TestErosHitsMapToTheRuledEnvelopeWithTheSourceFilterOnTheWire(t *testing.T) {
-	caller := &fakeCaller{reply: structuredReply(t, map[string]any{"results": []map[string]any{
-		{"doc_id": 1, "source_id": 42, "title": "The Note", "snippet": "matched text", "score": 0.031, "source_table": "calliope_documents"},
-		{"doc_id": 2, "source_id": 43, "title": nil, "snippet": "bare", "score": 0.02},
+	t.Parallel()
+	caller := &fakeCaller{reply: structuredReply(t, map[string]any{testResults: []map[string]any{
+		{
+			testDocID:      1,
+			testSourceID:   42,
+			title:          "The Note",
+			testSnippet:    "matched text",
+			testScore:      0.031,
+			"source_table": "calliope_documents",
+		},
+		{testDocID: 2, testSourceID: 43, title: nil, testSnippet: "bare", testScore: 0.02},
 	}})}
 	res, err := NewErosSearchProvider(caller).Search(bg, "heron", "ignored", 7)
 	if err != nil {
@@ -54,7 +64,8 @@ func TestErosHitsMapToTheRuledEnvelopeWithTheSourceFilterOnTheWire(t *testing.T)
 }
 
 func TestErosAsksForTheDefaultKWhenGivenNone(t *testing.T) {
-	caller := &fakeCaller{reply: structuredReply(t, map[string]any{"results": []any{}})}
+	t.Parallel()
+	caller := &fakeCaller{reply: structuredReply(t, map[string]any{testResults: []any{}})}
 	res, _ := NewErosSearchProvider(caller).Search(bg, "x", "", 0)
 	if caller.args["k"] != DefaultK || len(res.Hits) != 0 || len(res.ArmsDark) != 0 {
 		t.Errorf("k = %v, response = %+v", caller.args["k"], res)
@@ -62,9 +73,13 @@ func TestErosAsksForTheDefaultKWhenGivenNone(t *testing.T) {
 }
 
 func TestErosReadsTheTextWhenNoStructuredBodyRode(t *testing.T) {
+	t.Parallel()
 	for name, reply := range map[string]mcpclient.Reply{
-		"texts":     {Texts: []string{`{"results":[{"source_id":9,"title":"T","snippet":"s","score":0.5}]}`}},
-		"null body": {Structured: []byte("null"), Texts: []string{`{"results":[{"source_id":9,"title":"T","snippet":"s","score":0.5}]}`}},
+		"texts": {Texts: []string{`{"results":[{"source_id":9,"title":"T","snippet":"s","score":0.5}]}`}},
+		"null body": {
+			Structured: []byte("null"),
+			Texts:      []string{`{"results":[{"source_id":9,"title":"T","snippet":"s","score":0.5}]}`},
+		},
 	} {
 		res, _ := NewErosSearchProvider(&fakeCaller{reply: reply}).Search(bg, "x", "", 0)
 		want := []search.SearchHit{{ID: "9", Snippet: "T — s", Score: 0.5, Arms: []search.SearchArm{search.ArmEros}}}
@@ -75,8 +90,9 @@ func TestErosReadsTheTextWhenNoStructuredBodyRode(t *testing.T) {
 }
 
 func TestErosReportsADarkArmNotZeroHits(t *testing.T) {
+	t.Parallel()
 	cases := map[string]*fakeCaller{
-		"not json":        {reply: mcpclient.Reply{Texts: []string{"<html>not json</html>"}}},
+		testNotJSON:       {reply: mcpclient.Reply{Texts: []string{"<html>not json</html>"}}},
 		"no content":      {reply: mcpclient.Reply{}},
 		"null text":       {reply: mcpclient.Reply{Texts: []string{"null"}}},
 		"array body":      {reply: mcpclient.Reply{Structured: []byte("[]")}},
@@ -88,7 +104,11 @@ func TestErosReportsADarkArmNotZeroHits(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: error = %v", name, err)
 		}
-		want := search.SearchResponse{Hits: []search.SearchHit{}, ArmsQueried: []search.SearchArm{}, ArmsDark: []search.SearchArm{search.ArmEros}}
+		want := search.SearchResponse{
+			Hits:        []search.SearchHit{},
+			ArmsQueried: []search.SearchArm{},
+			ArmsDark:    []search.SearchArm{search.ArmEros},
+		}
 		if !reflect.DeepEqual(res, want) {
 			t.Errorf("%s: response = %+v, want %+v", name, res, want)
 		}
@@ -96,13 +116,14 @@ func TestErosReportsADarkArmNotZeroHits(t *testing.T) {
 }
 
 func TestErosChunkIdentitiesArriveAsNumbersOrStrings(t *testing.T) {
-	caller := &fakeCaller{reply: structuredReply(t, map[string]any{"results": []map[string]any{
-		{"source_id": "abc"},
-		{"source_id": "", "doc_id": 9},
-		{"source_id": true, "doc_id": "d"},
-		{"source_id": map[string]any{}, "doc_id": true},
+	t.Parallel()
+	caller := &fakeCaller{reply: structuredReply(t, map[string]any{testResults: []map[string]any{
+		{testSourceID: "abc"},
+		{testSourceID: "", testDocID: 9},
+		{testSourceID: true, testDocID: "d"},
+		{testSourceID: map[string]any{}, testDocID: true},
 		{},
-		{"source_id": nil, "doc_id": nil, "title": 5, "snippet": 6, "score": "high"},
+		{testSourceID: nil, testDocID: nil, title: 5, testSnippet: 6, testScore: "high"},
 	}})}
 	res, _ := NewErosSearchProvider(caller).Search(bg, "x", "", 0)
 	ids := []string{}
@@ -119,16 +140,27 @@ func TestErosChunkIdentitiesArriveAsNumbersOrStrings(t *testing.T) {
 }
 
 func TestErosConfiguration(t *testing.T) {
+	t.Parallel()
 	if got := ErosURL(env(map[string]string{})); got != "" {
 		t.Errorf("ErosURL(unset) = %q", got)
 	}
-	if got := ErosURL(env(map[string]string{"CALLIOPE_EROS_URL": "http://eros:8080/"})); got != "http://eros:8080" {
+	if got := ErosURL(env(map[string]string{calliopeErosURL: "http://eros:8080/"})); got != "http://eros:8080" {
 		t.Errorf("ErosURL = %q", got)
 	}
-	if MakeErosProvider(env(map[string]string{"CALLIOPE_EROS_URL": ""})) != nil {
+	if MakeErosProvider(env(map[string]string{calliopeErosURL: ""})) != nil {
 		t.Error("an unset URL made an arm")
 	}
-	if p := MakeErosProvider(env(map[string]string{"CALLIOPE_EROS_URL": "http://eros:8080"})); p == nil || p.caller == nil {
+	if p := MakeErosProvider(env(map[string]string{calliopeErosURL: "http://eros:8080"})); p == nil || p.caller == nil {
 		t.Errorf("a set URL made no arm: %v", p)
 	}
 }
+
+const testResults = "results"
+
+const testDocID = "doc_id"
+
+const testSourceID = "source_id"
+
+const testSnippet = "snippet"
+
+const testScore = "score"

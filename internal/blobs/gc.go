@@ -52,12 +52,14 @@ func NewGc(db pgdb.DB) *Gc { return &Gc{db: db} }
 // MaxID reads max(id) as text.
 func (g *Gc) MaxID(ctx context.Context) (string, bool, error) {
 	var top *string
-	if err := g.db.QueryRow(ctx, maxIDSQL).Scan(&top); err != nil {
+	err := g.db.QueryRow(ctx, maxIDSQL).Scan(&top)
+	if err != nil {
 		return "", false, fmt.Errorf(gcErrorPattern, "max id", err)
 	}
 	if top == nil {
 		return "", false, nil
 	}
+
 	return *top, true, nil
 }
 
@@ -67,14 +69,17 @@ func ids(rows pgx.Rows, op string) ([]string, error) {
 	out := []string{}
 	for rows.Next() {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
+		err := rows.Scan(&id)
+		if err != nil {
 			return nil, fmt.Errorf(gcErrorPattern, op, err)
 		}
 		out = append(out, strconv.FormatInt(id, 10))
 	}
-	if err := rows.Err(); err != nil {
+	err := rows.Err()
+	if err != nil {
 		return nil, fmt.Errorf(gcErrorPattern, op, err)
 	}
+
 	return out, nil
 }
 
@@ -88,6 +93,7 @@ func (g *Gc) ListIDsUpTo(ctx context.Context, upTo string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf(gcErrorPattern, "list ids", err)
 	}
+
 	return ids(rows, "list ids")
 }
 
@@ -97,6 +103,7 @@ func (g *Gc) ReadMarks(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf(gcErrorPattern, "read marks", err)
 	}
+
 	return ids(rows, "read marks")
 }
 
@@ -112,9 +119,11 @@ func (g *Gc) WriteMarks(ctx context.Context, marks []string) error {
 	if err != nil {
 		return fmt.Errorf(gcErrorPattern, "write marks", err)
 	}
-	if _, err := g.db.Exec(ctx, writeMarksSQL, nums); err != nil {
+	_, err = g.db.Exec(ctx, writeMarksSQL, nums)
+	if err != nil {
 		return fmt.Errorf(gcErrorPattern, "write marks", err)
 	}
+
 	return nil
 }
 
@@ -131,9 +140,11 @@ func (g *Gc) Reap(ctx context.Context, reaped []string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf(gcErrorPattern, "reap", err)
 	}
-	if _, err := g.db.Exec(ctx, reapMarksSQL, nums); err != nil {
+	_, err = g.db.Exec(ctx, reapMarksSQL, nums)
+	if err != nil {
 		return 0, fmt.Errorf(gcErrorPattern, "reap", err)
 	}
+
 	return int(tag.RowsAffected()), nil
 }
 
@@ -153,6 +164,7 @@ func (g *FixtureGc) MaxID(_ context.Context) (string, bool, error) {
 	if len(all) == 0 {
 		return "", false, nil
 	}
+
 	return all[len(all)-1], true, nil
 }
 
@@ -164,6 +176,7 @@ func (g *FixtureGc) ListIDsUpTo(_ context.Context, upTo string) ([]string, error
 			out = append(out, id)
 		}
 	}
+
 	return out, nil
 }
 
@@ -171,6 +184,7 @@ func (g *FixtureGc) ListIDsUpTo(_ context.Context, upTo string) ([]string, error
 func (g *FixtureGc) ReadMarks(_ context.Context) ([]string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+
 	return slices.Clone(g.marks), nil
 }
 
@@ -179,6 +193,7 @@ func (g *FixtureGc) WriteMarks(_ context.Context, ids []string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.marks = slices.Clone(ids)
+
 	return nil
 }
 
@@ -188,6 +203,7 @@ func (g *FixtureGc) Reap(_ context.Context, ids []string) (int, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.marks = slices.DeleteFunc(g.marks, func(id string) bool { return slices.Contains(ids, id) })
+
 	return n, nil
 }
 
