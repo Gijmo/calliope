@@ -9,6 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
+## [0.21.10] - 2026-12-08
+
+### Changed
+
+- **lint** — Calliope hand fixes (mnd, errcheck, thelper, shadows of Str) `17af03de`
+
 ## [0.21.9] - 2026-12-08
 
 ### Fixed
