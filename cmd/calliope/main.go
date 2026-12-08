@@ -173,7 +173,7 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 	probes(mux, ready)
 	mux.Handle("/metrics", unvaried(ops.HandlerForRegistry(reg)))
 	gate := &actGate{jti: backing.revisions, trustDomain: notes.ActConfigFromEnv(cfg.Getenv).TrustDomain}
-	err = mountDoor(ctx, mux, server, reg, cfg.Brokers, cfg.Getenv, gate)
+	err = mountDoor(ctx, mux, server, reg, cfg.Brokers, cfg.Getenv, gate, nil)
 	if err != nil {
 		return err
 	}

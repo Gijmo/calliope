@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -26,7 +27,8 @@ func doorOptions() rest.Options {
 // mountDoor arms the server (the witness on the dispatcher, the coverage gauge
 // on the registry /metrics serves) and serves its verbs over REST on the REST
 // door, STELLAR_REST_PLAINTEXT_PORT, calliope's only listener. wrap, when set,
-// runs every request first: the authorship gate. An error means calliope
+// runs every request first: the authorship gate. logger, when set, takes the
+// door's stdout request records in place of slog.Default(). An error means calliope
 // refuses to start. The closer runs when ctx ends.
 func mountDoor(
 	ctx context.Context,
@@ -36,10 +38,11 @@ func mountDoor(
 	brokers []string,
 	getenv func(string) string,
 	gate *actGate,
+	logger *slog.Logger,
 ) error {
 	declarePersonalHistory()
 	err := mcpserve.Arm(ctx, server, mcpserve.DoorOpts{
-		Star: Star, Brokers: brokers, Registerer: reg, InputSchemaMode: mcpserve.InputSchemaOff,
+		Star: Star, Brokers: brokers, Registerer: reg, InputSchemaMode: mcpserve.InputSchemaOff, Logger: logger,
 	})
 	if err != nil {
 		return fmt.Errorf("mcpserve.Arm: %w", err)
@@ -54,7 +57,7 @@ func mountDoor(
 		}
 	}
 	closeREST, err := rest.MountWitnessed(ctx, mux, server, nil, reg, rest.WitnessedOptions{
-		Options: withWrap(opts, wrap), Brokers: brokers,
+		Options: withWrap(opts, wrap), Brokers: brokers, Logger: logger,
 	})
 	if err != nil {
 		return fmt.Errorf("rest.MountWitnessed: %w", err)
