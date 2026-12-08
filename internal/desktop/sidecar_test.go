@@ -98,7 +98,7 @@ func launch(t *testing.T, root string, twoWay tweaks) *sidecar {
 		boot = fastBoot(&fakePool{})
 	}
 	stdinR, stdinW := io.Pipe()
-	ctx, cancel := context.WithCancel(bg)
+	ctx, cancel := context.WithCancel(bg())
 	text := &sidecar{
 		stdout: &syncBuffer{}, stderr: &syncBuffer{}, stdin: stdinW, cancel: cancel,
 		exited: make(chan struct{}), closed: make(chan struct{}),
@@ -167,12 +167,10 @@ func (s *sidecar) handshake(t *testing.T) int {
 	return hello.Port
 }
 
-func (s *sidecar) get(t *testing.T, port int, path string) map[string]any {
+func (s *sidecar) get(t *testing.T, port int) map[string]any {
 	t.Helper()
-	resp, err := httpGet(t, fmt.Sprintf("http://127.0.0.1:%d%s", port, path))
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp, err := httpGet(t, fmt.Sprintf("http://127.0.0.1:%d/health", port))
+	asserts.NoErr(t, err)
 	defer func() { _ = resp.Body.Close() }()
 	var out map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&out)
@@ -182,15 +180,13 @@ func (s *sidecar) get(t *testing.T, port int, path string) map[string]any {
 
 func (s *sidecar) engine(t *testing.T, port int, state string) {
 	t.Helper()
-	eventually(t, "engine "+state, func() bool { return s.get(t, port, "/health")["engine"] == state })
+	eventually(t, "engine "+state, func() bool { return s.get(t, port)["engine"] == state })
 }
 
 func (s *sidecar) post(t *testing.T, port int, body string) (int, map[string]any) {
 	t.Helper()
 	resp, err := httpPost(t, fmt.Sprintf("http://127.0.0.1:%d/body", port), strings.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	defer func() { _ = resp.Body.Close() }()
 	var out map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&out)
@@ -211,11 +207,12 @@ func (s *sidecar) exit(t *testing.T) int {
 }
 
 func TestTheSidecarBootsServesAndStopsOnItsSignal(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	sidecar := launch(t, root, tweaks{})
 	port := sidecar.handshake(t)
 	sidecar.engine(t, port, "ready")
-	health := sidecar.get(t, port, "/health")
+	health := sidecar.get(t, port)
 	if health["ok"] != true || health["backend"] != "engine" || health["root"] != root {
 		t.Fatalf("health = %v", health)
 	}
@@ -257,13 +254,14 @@ func TestTheHandshakeComesBeforeTheEngineIsReady(t *testing.T) {
 	t.Setenv("DESKTOP_TEST_INITDB_SLEEP_MS", "300")
 	s := launch(t, t.TempDir(), tweaks{boot: slow})
 	port := s.handshake(t)
-	if state := s.get(t, port, "/health")["engine"]; state != testBooting {
+	if state := s.get(t, port)["engine"]; state != testBooting {
 		t.Fatalf("engine = %v right after the handshake", state)
 	}
 	s.engine(t, port, "ready")
 }
 
 func TestClosingStdinUnderTheParentGuardStopsTheSidecar(t *testing.T) {
+	t.Parallel()
 	s := launch(t, t.TempDir(), tweaks{})
 	port := s.handshake(t)
 	s.engine(t, port, "ready")
@@ -274,21 +272,23 @@ func TestClosingStdinUnderTheParentGuardStopsTheSidecar(t *testing.T) {
 }
 
 func TestWithoutTheParentGuardClosedStdinChangesNothing(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	s := launch(t, root, tweaks{args: []string{root2, root}})
 	port := s.handshake(t)
 	_ = s.stdin.Close()
 	time.Sleep(100 * time.Millisecond)
-	if s.get(t, port, "/health") == nil {
+	if s.get(t, port) == nil {
 		t.Fatal("the sidecar stopped serving")
 	}
 }
 
 func TestAFailedEngineBootReportsFailedAndRefusesEveryBodyVerb(t *testing.T) {
+	t.Parallel()
 	sidecar := launch(t, t.TempDir(), tweaks{openErr: errRefused})
 	port := sidecar.handshake(t)
 	sidecar.engine(t, port, "failed")
-	if sidecar.get(t, port, "/health")["ok"] != false {
+	if sidecar.get(t, port)["ok"] != false {
 		t.Fatal("a failed engine reported ok")
 	}
 	status, body := sidecar.post(t, port, `{"verb":"read_body","args":{"node_id":"a.md"}}`)
@@ -305,6 +305,7 @@ type unregisterable struct{ *chaosdial.Fixture }
 func (unregisterable) RegisterGraph(context.Context, string) error { return errNoGraph }
 
 func TestAnEngineWhoseBlobSchemaOrGraphsCannotBeSetUpFails(t *testing.T) {
+	t.Parallel()
 	for name, tw := range map[string]tweaks{
 		"blob schema": {pool: &fakePool{fail: map[string]error{"blob": errNoSchema}}},
 		"graphs":      {dial: func(string) chaosdial.Dial { return unregisterable{chaosdial.NewFixture()} }},
@@ -319,6 +320,7 @@ func TestAnEngineWhoseBlobSchemaOrGraphsCannotBeSetUpFails(t *testing.T) {
 }
 
 func TestACrashedEngineChildIsACrashOnlyExit(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	sidecar := launch(t, root, tweaks{})
 	port := sidecar.handshake(t)
@@ -337,9 +339,7 @@ func TestRunRefusesWhatItCannotServe(t *testing.T) {
 	base, _ := payloadOf(t, "1")
 	file := filepath.Join(t.TempDir(), "a-file")
 	err := os.WriteFile(file, []byte("x"), 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	env := lookupOf(map[string]string{EnvPayloadDir: base})
 	for name, testCase := range map[string]struct {
 		cfg  Config
@@ -353,17 +353,16 @@ func TestRunRefusesWhatItCannotServe(t *testing.T) {
 		stderr := &syncBuffer{}
 		cfg := testCase.cfg
 		cfg.Stderr, cfg.Stdout = stderr, &syncBuffer{}
-		if code := Run(bg, cfg); code != 1 || !strings.Contains(stderr.String(), testCase.want) {
+		if code := Run(bg(), cfg); code != 1 || !strings.Contains(stderr.String(), testCase.want) {
 			t.Errorf("%s: exit %d, stderr %q", name, code, stderr.String())
 		}
 	}
 }
 
 func TestRunExitsWhenItsPortIsTaken(t *testing.T) {
+	t.Parallel()
 	taken, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	defer func() { _ = taken.Close() }()
 	root := t.TempDir()
 	port := asserts.As[*net.TCPAddr](t, taken.Addr()).Port
@@ -378,7 +377,7 @@ func TestRunExitsWhenItsPortIsTaken(t *testing.T) {
 
 func TestTheDefaultPoolOpenerRefusesAnEmptyDSN(t *testing.T) {
 	t.Parallel()
-	_, _, err := openPool(bg, "")
+	_, _, err := openPool(bg(), "")
 	if err == nil {
 		t.Fatal("an empty DSN opened")
 	}
@@ -399,7 +398,7 @@ func TestProductionConfigWiresTheRealProcess(t *testing.T) {
 func TestReadyGivesUpWhenItsRequestDoes(t *testing.T) {
 	t.Parallel()
 	state := &bootState{ready: make(chan struct{})}
-	ctx, cancel := context.WithCancel(bg)
+	ctx, cancel := context.WithCancel(bg())
 	cancel()
 	_, err := state.Ready(ctx)
 	if !errors.Is(err, context.Canceled) {
@@ -414,9 +413,7 @@ var errNoSchema = errors.New("no schema")
 func httpGet(t *testing.T, url string) (*http.Response, error) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return http.DefaultClient.Do(req)
 }
@@ -424,9 +421,7 @@ func httpGet(t *testing.T, url string) (*http.Response, error) {
 func httpPost(t *testing.T, url string, body io.Reader) (*http.Response, error) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	req.Header.Set("Content-Type", "application/json")
 
 	return http.DefaultClient.Do(req)

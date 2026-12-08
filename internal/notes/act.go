@@ -18,17 +18,19 @@ const LeewayS = 5
 // verbs, plus delete_note's live face. The adapter spells dry_run:false as the
 // /live path suffix; calliope's other verbs have no dry_run, force or confirm,
 // so they have no suffixed path.
-var WriteVerbPaths = IDSet{
-	"/v1/write_container":  {},
-	"/v1/create_note":      {},
-	"/v1/set_properties":   {},
-	"/v1/delete_note":      {},
-	"/v1/delete_note/live": {},
-	"/v1/restore_note":     {},
-	"/v1/move_blocks":      {},
+func WriteVerbPaths() IDSet {
+	return IDSet{
+		"/v1/write_container":  {},
+		"/v1/create_note":      {},
+		"/v1/set_properties":   {},
+		"/v1/delete_note":      {},
+		"/v1/delete_note/live": {},
+		"/v1/restore_note":     {},
+		"/v1/move_blocks":      {},
+	}
 }
 
-// The stable codes of an ActRefusal.
+// The stable codes of an ActRefusalError.
 const (
 	CodeActInvalid     = "act_assertion_invalid"
 	CodeActForbidden   = "act_assertion_forbidden"
@@ -36,15 +38,15 @@ const (
 	CodeActUnavailable = "act_assertion_unavailable"
 )
 
-// ActRefusal is why an assertion was not honoured: the HTTP status (401, 403,
+// ActRefusalError is why an assertion was not honoured: the HTTP status (401, 403,
 // 413 or 503) and a stable code.
-type ActRefusal struct {
+type ActRefusalError struct {
 	Status int
 	Code   string
 	Detail string
 }
 
-func (e *ActRefusal) Error() string { return e.Detail }
+func (e *ActRefusalError) Error() string { return e.Detail }
 
 // ActConfig is what the gate needs: the SPIFFE trust domain a caller's identity
 // lives in.

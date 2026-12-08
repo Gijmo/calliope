@@ -9,11 +9,13 @@ import (
 	"sync"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/blobs"
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
-var bg = context.Background()
+func bg() context.Context { return context.Background() }
 
 const fallback = "￿"
 
@@ -220,7 +222,7 @@ func (r *rig) note(label string, tenant ...string) string {
 	if len(tenant) > 0 {
 		scope = tenant[0]
 	}
-	res, err := r.dial.Admit(bg, []chaosdial.Op{chaosdial.OpCreate("Note", label)}, scope, nil)
+	res, err := r.dial.Admit(bg(), []chaosdial.Op{chaosdial.OpCreate("Note", label)}, scope, nil)
 	if err != nil || len(res.Minted) != 1 {
 		r.t.Fatalf("mint %s: %v %v", label, res, err)
 	}
@@ -234,7 +236,7 @@ func (r *rig) write(container string, ops []Op, tenant ...string) WriteResult {
 	if len(tenant) > 0 {
 		t = tenant[0]
 	}
-	res, err := WriteContainer(bg, r.facet, container, ops, t)
+	res, err := WriteContainer(bg(), r.facet, container, ops, t)
 	if err != nil {
 		r.t.Fatalf("WriteContainer: %v", err)
 	}
@@ -244,11 +246,11 @@ func (r *rig) write(container string, ops []Op, tenant ...string) WriteResult {
 
 // withBlock is a container holding one block of text at a0, and the block's
 // slot.
-func (r *rig) withBlock(label, text string, tenant ...string) (string, string) {
+func (r *rig) withBlock(label, text string) (string, string) {
 	r.t.Helper()
-	c := r.note(label, tenant...)
+	c := r.note(label)
 
-	return c, r.write(c, []Op{add(text, "a0")}, tenant...).Minted[0]
+	return c, r.write(c, []Op{add(text, "a0")}).Minted[0]
 }
 
 // place places origin in container and answers the placement slot.
@@ -260,7 +262,7 @@ func (r *rig) place(container, origin, position string, tenant ...string) string
 
 func (r *rig) read(container string, opts ReadOpts) ReadResult {
 	r.t.Helper()
-	res, err := ReadContainer(bg, r.facet, container, opts)
+	res, err := ReadContainer(bg(), r.facet, container, opts)
 	if err != nil {
 		r.t.Fatalf("ReadContainer: %v", err)
 	}
@@ -282,7 +284,7 @@ func (r *rig) block(container, slot string) Block {
 
 func (r *rig) tree(container string) []Slot {
 	r.t.Helper()
-	slots, err := ReadTree(bg, r.dial, container, false)
+	slots, err := ReadTree(bg(), r.dial, container, false)
 	if err != nil {
 		r.t.Fatalf("ReadTree: %v", err)
 	}
@@ -375,9 +377,7 @@ func eq(t *testing.T, got, want any, what string) {
 
 func noErr(t *testing.T, err error) {
 	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 }
 
 func hasSub(t *testing.T, err error, sub string) {
@@ -407,16 +407,16 @@ func placementCode(t *testing.T, err error, code string) *PlacementError {
 	return pe
 }
 
-func heldBlobExpect(s, predicate, blob string) chaosdial.Expect {
-	return chaosdial.ExpectHeldBlob(s, predicate, blob)
+func heldBlobExpect(s, blob string) chaosdial.Expect {
+	return chaosdial.ExpectHeldBlob(s, PredContent, blob)
 }
 
-func heldNodeExpect(s, predicate, node string) chaosdial.Expect {
-	return chaosdial.Expect{S: s, Predicate: predicate, Held: []chaosdial.Held{chaosdial.HeldNode(node)}}
+func heldNodeExpect(s, node string) chaosdial.Expect {
+	return chaosdial.Expect{S: s, Predicate: PredRef, Held: []chaosdial.Held{chaosdial.HeldNode(node)}}
 }
 
-func heldLiteralExpect(s, predicate, v string) chaosdial.Expect {
-	return chaosdial.Expect{S: s, Predicate: predicate, Held: []chaosdial.Held{chaosdial.HeldLiteral(v)}}
+func heldLiteralExpect(s, v string) chaosdial.Expect {
+	return chaosdial.Expect{S: s, Predicate: PredPosition, Held: []chaosdial.Held{chaosdial.HeldLiteral(v)}}
 }
 
 func sorted(xs []string) []string {

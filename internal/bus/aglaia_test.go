@@ -81,7 +81,7 @@ func TestIngestBatchSendsTheWholeBatchInOneCall(t *testing.T) {
 	t.Parallel()
 	producer := &MemoryProducer{}
 	events := mustJSON(t, []json.RawMessage{telemetryEvent(t, nil), telemetryEvent(t, map[string]any{testEventid: "e2"})})
-	answer, refusal := IngestBatch(bg, producer, events)
+	answer, refusal := IngestBatch(bg(), producer, events)
 	if refusal != nil || answer.Accepted != 2 || answer.Topic != TelemetryTopic {
 		t.Fatalf("answer = %+v, refusal = %v", answer, refusal)
 	}
@@ -106,7 +106,7 @@ func TestIngestBatchRefusesBadArgsBeforeTheBrokerIsAsked(t *testing.T) {
 		"oversize":  mustJSON(t, oversize),
 	}
 	for name, events := range cases {
-		_, refusal := IngestBatch(bg, down, events)
+		_, refusal := IngestBatch(bg(), down, events)
 		if refusal == nil || refusal.Code != badArgs {
 			t.Errorf("%s: refusal = %v, want bad_args", name, refusal)
 		}
@@ -114,11 +114,11 @@ func TestIngestBatchRefusesBadArgsBeforeTheBrokerIsAsked(t *testing.T) {
 	if len(down.Records()) != 0 {
 		t.Fatal("a refused batch reached the producer")
 	}
-	_, refusal := IngestBatch(bg, down, cases["oversize"])
+	_, refusal := IngestBatch(bg(), down, cases["oversize"])
 	if !strings.Contains(refusal.Detail, "exceeds 500") {
 		t.Errorf("detail = %q", refusal.Detail)
 	}
-	_, refusal = IngestBatch(bg, down, broken)
+	_, refusal = IngestBatch(bg(), down, broken)
 	if !strings.Contains(refusal.Detail, "event breaks "+TelemetryTopic) {
 		t.Errorf("detail = %q", refusal.Detail)
 	}
@@ -127,7 +127,7 @@ func TestIngestBatchRefusesBadArgsBeforeTheBrokerIsAsked(t *testing.T) {
 func TestIngestBatchAnswersABrokerFaultAsBackendUnavailable(t *testing.T) {
 	t.Parallel()
 	down := &MemoryProducer{Err: errBoom}
-	_, refusal := IngestBatch(bg, down, mustJSON(t, []json.RawMessage{telemetryEvent(t, nil)}))
+	_, refusal := IngestBatch(bg(), down, mustJSON(t, []json.RawMessage{telemetryEvent(t, nil)}))
 	if refusal == nil || refusal.Code != "backend_unavailable" || !strings.Contains(refusal.Detail, "broker down") {
 		t.Fatalf("refusal = %v", refusal)
 	}

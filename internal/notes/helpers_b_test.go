@@ -50,7 +50,7 @@ func newBRig(t *testing.T) *bRig {
 
 func (r *bRig) note(title string, tags []string, parent *string) string {
 	r.t.Helper()
-	res, err := CreateNote(bg, r.fx, scope, CreateNoteInput{Title: title, Parent: parent, Tags: tags}, r.tags, nil)
+	res, err := CreateNote(bg(), r.fx, scope, CreateNoteInput{Title: title, Parent: parent, Tags: tags}, r.tags, nil)
 	if err != nil {
 		r.t.Fatalf("create %s: %v", title, err)
 	}
@@ -60,7 +60,7 @@ func (r *bRig) note(title string, tags []string, parent *string) string {
 
 func (r *bRig) edge(from, predicate string, target chaosdial.Target) {
 	r.t.Helper()
-	res, err := r.fx.Admit(bg, []chaosdial.Op{chaosdial.OpAdd(from, predicate, target)}, scope, nil)
+	res, err := r.fx.Admit(bg(), []chaosdial.Op{chaosdial.OpAdd(from, predicate, target)}, scope, nil)
 	if err != nil || !res.Admitted {
 		r.t.Fatalf("edge %s %s: %v %+v", from, predicate, err, res)
 	}
@@ -68,7 +68,7 @@ func (r *bRig) edge(from, predicate string, target chaosdial.Target) {
 
 func (r *bRig) mintNode(kind, label string) string {
 	r.t.Helper()
-	res, err := r.fx.Admit(bg, []chaosdial.Op{chaosdial.OpCreate(kind, label)}, scope, nil)
+	res, err := r.fx.Admit(bg(), []chaosdial.Op{chaosdial.OpCreate(kind, label)}, scope, nil)
 	if err != nil || len(res.Minted) != 1 {
 		r.t.Fatalf("mint %s: %v %+v", kind, err, res)
 	}
@@ -77,14 +77,14 @@ func (r *bRig) mintNode(kind, label string) string {
 }
 
 // block gives container a slot holding text and answers the slot and its blob.
-func (r *bRig) block(container, text string) (slot, blob string) {
+func (r *bRig) block(container, text string) (string, string) {
 	r.t.Helper()
-	blob, err := r.mint.Mint(bg, text)
+	blob, err := r.mint.Mint(bg(), text)
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	position := "a" + strconv.Itoa(len(r.mint.ids))
-	res, err := r.fx.Admit(bg, tree.BirthOps(container, "slot-"+position, position, tree.ContentFact(blob)), scope, nil)
+	res, err := r.fx.Admit(bg(), tree.BirthOps(container, "slot-"+position, position, tree.ContentFact(blob)), scope, nil)
 	if err != nil || len(res.Minted) != 1 {
 		r.t.Fatalf("block: %v %+v", err, res)
 	}
@@ -95,7 +95,7 @@ func (r *bRig) block(container, text string) (slot, blob string) {
 func (r *bRig) live(ids ...string) bool {
 	r.t.Helper()
 	for _, id := range ids {
-		edges, err := r.fx.Edges(bg, id)
+		edges, err := r.fx.Edges(bg(), id)
 		if err != nil {
 			r.t.Fatal(err)
 		}
@@ -109,7 +109,7 @@ func (r *bRig) live(ids ...string) bool {
 
 func (r *bRig) suppressed() IDSet {
 	r.t.Helper()
-	set, err := SuppressedNotes(bg, r.fx, scope)
+	set, err := SuppressedNotes(bg(), r.fx, scope)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -229,14 +229,14 @@ func bEq(t *testing.T, what string, got, want any) {
 	}
 }
 
-// bRich is a note carrying every edge kind, in and out, plus a block and tags.
-type bRich struct {
+// bRichNote is a note carrying every edge kind, in and out, plus a block and tags.
+type bRichNote struct {
 	a, target, referrer, collection, slot, blob string
 }
 
 // rich builds that note; owned also claims it for calliope (a system edge that
 // stays after a purge).
-func (r *bRig) rich(owned bool) bRich {
+func (r *bRig) rich(owned bool) bRichNote {
 	r.t.Helper()
 	target := r.note("Target", nil, nil)
 	arg := r.note("Rich", []string{"Explicit/One", testInline}, nil)
@@ -254,7 +254,7 @@ func (r *bRig) rich(owned bool) bRich {
 		r.edge(arg, ownedby, chaosdial.Node(owner))
 	}
 
-	return bRich{a: arg, target: target, referrer: referrer, collection: collection, slot: slot, blob: blob}
+	return bRichNote{a: arg, target: target, referrer: referrer, collection: collection, slot: slot, blob: blob}
 }
 
 // placedPair is a note holding an origin block and another note holding a
@@ -268,7 +268,7 @@ func (r *bRig) placedPair() bPlaced {
 	arg := r.note("Holder", nil, nil)
 	buf := r.note("Placer", nil, nil)
 	origin, _ := r.block(arg, "origin text")
-	res, err := r.fx.Admit(bg, tree.BirthOps(buf, "place", "a1", tree.RefFact(origin)), scope, nil)
+	res, err := r.fx.Admit(bg(), tree.BirthOps(buf, "place", "a1", tree.RefFact(origin)), scope, nil)
 	if err != nil || len(res.Minted) != 1 {
 		r.t.Fatalf("placement: %v %+v", err, res)
 	}

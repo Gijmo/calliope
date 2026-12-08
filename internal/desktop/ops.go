@@ -87,9 +87,9 @@ func (s *Store) ApplySectionOps(ctx context.Context, nodeID string, ops []Sectio
 	}
 	var minted map[int]string
 	if len(containerOps) > 0 {
-		res, err := s.write(ctx, s.cached(nodeID), containerOps)
-		if err != nil {
-			return ApplyResult{}, err
+		res, writeErr := s.write(ctx, s.cached(nodeID), containerOps)
+		if writeErr != nil {
+			return ApplyResult{}, writeErr
 		}
 		minted = res.Minted
 	}

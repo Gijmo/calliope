@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -52,7 +54,8 @@ func TestLoadConfig(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{}
 	get := func(k string) string { return env[k] }
-	if _, err := LoadConfig(get); err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
+	_, err := LoadConfig(get)
+	if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
 		t.Errorf("pg without a DSN: %v, want a DATABASE_URL refusal", err)
 	}
 	env["CALLIOPE_MCP_BACKEND"] = fixture
@@ -106,22 +109,20 @@ func TestServeRunsTheFixtureStarUntilItsContextEnds(t *testing.T) {
 	t.Setenv("KAFKA_BOOTSTRAP", "")
 	t.Setenv("STELLAR_CALLS_SINK", "stdout")
 	cfg, err := LoadConfig(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, cfg, slog.New(slog.DiscardHandler)) }()
 	deadline := time.After(20 * time.Second)
 	for ready := false; !ready; {
 		select {
-		case err := <-done:
-			t.Fatalf("serve ended before it was ready: %v", err)
+		case ended := <-done:
+			t.Fatalf("serve ended before it was ready: %v", ended)
 		case <-deadline:
 			t.Fatal("serve never became ready")
 		case <-time.After(50 * time.Millisecond):
-			resp, err := httpGet(t, "http://127.0.0.1:"+port+"/ready")
-			if err == nil {
+			resp, getErr := httpGet(t, "http://127.0.0.1:"+port+"/ready")
+			if getErr == nil {
 				ready = resp.StatusCode == http.StatusOK
 				_ = resp.Body.Close()
 			}
@@ -162,19 +163,18 @@ func (r *recorder) WriteHeader(code int)        { r.code = code }
 func mustRequest(t *testing.T, path string) *http.Request {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return req
 }
 
 func TestNewProducerOpensNothingUntilAsked(t *testing.T) {
 	t.Parallel()
-	if _, err := newProducer("[bad", "calliope-test"); err == nil {
+	_, err := kafkaProducer("[bad", "calliope-test")
+	if err == nil {
 		t.Error("a bootstrap that is not an address must refuse")
 	}
-	p, err := newProducer("127.0.0.1:1", "calliope-test")
+	p, err := kafkaProducer("127.0.0.1:1", "calliope-test")
 	if err != nil {
 		t.Fatalf("a client dials nothing until its first batch: %v", err)
 	}
@@ -186,9 +186,7 @@ var errNoDsn = errors.New("no dsn")
 func httpGet(t *testing.T, url string) (*http.Response, error) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return http.DefaultClient.Do(req)
 }

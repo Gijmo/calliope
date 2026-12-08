@@ -8,10 +8,10 @@ import (
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
-var (
-	s1 = strings.Repeat("1", 64)
-	s2 = strings.Repeat("2", 64)
-	s3 = strings.Repeat("3", 64)
+const (
+	slotOne   = "1111111111111111111111111111111111111111111111111111111111111111"
+	slotTwo   = "2222222222222222222222222222222222222222222222222222222222222222"
+	slotThree = "3333333333333333333333333333333333333333333333333333333333333333"
 )
 
 func blk(slot string, text *string, blobID string) Block {
@@ -24,7 +24,11 @@ func blk(slot string, text *string, blobID string) Block {
 }
 
 func pblocks() []Block {
-	return []Block{blk(s1, new("one #a\ntwo #a"), "b-"+s1), blk(s2, new("three #a"), "b-"+s2), blk(s3, nil, "")}
+	return []Block{
+		blk(slotOne, new("one #a\ntwo #a"), "b-"+slotOne),
+		blk(slotTwo, new("three #a"), "b-"+slotTwo),
+		blk(slotThree, nil, ""),
+	}
 }
 
 func mustPlan(t *testing.T, blocks []Block, slot string, rs []Replacement) PatchPlan {
@@ -48,22 +52,25 @@ func TestCountLiteralCountsNonOverlappingOccurrencesLeftToRight(t *testing.T) {
 }
 
 func TestPlanPatchSumsCountsOverEveryBlockSkippingDanglingOnes(t *testing.T) {
+	t.Parallel()
 	plan := mustPlan(t, pblocks(), "", []Replacement{{Find: "#a", Replace: "`#a`", ExpectedCount: 3}})
 	eq(t, plan.Counts, []PatchCount{{Expected: 3, Found: 3}}, "counts")
 	eq(t, plan.Changed, []PatchChange{
-		{Slot: s1, BlobID: "b-" + s1, Text: "one `#a`\ntwo `#a`", From: "one #a\ntwo #a"},
-		{Slot: s2, BlobID: "b-" + s2, Text: "three `#a`", From: "three #a"},
+		{Slot: slotOne, BlobID: "b-" + slotOne, Text: "one `#a`\ntwo `#a`", From: "one #a\ntwo #a"},
+		{Slot: slotTwo, BlobID: "b-" + slotTwo, Text: "three `#a`", From: "three #a"},
 	}, "changed")
 }
 
 func TestPlanPatchTargetsOneSlotWhenNamed(t *testing.T) {
-	plan := mustPlan(t, pblocks(), s2, []Replacement{{Find: "#a", Replace: "#b", ExpectedCount: 1}})
+	t.Parallel()
+	plan := mustPlan(t, pblocks(), slotTwo, []Replacement{{Find: "#a", Replace: "#b", ExpectedCount: 1}})
 	eq(t, len(plan.Changed), 1, "changed")
-	eq(t, plan.Changed[0].Slot, s2, "slot")
+	eq(t, plan.Changed[0].Slot, slotTwo, "slot")
 }
 
 func TestPlanPatchRunsReplacementsInOrderEachOnTheTextTheEarlierOnesLeft(t *testing.T) {
-	plan := mustPlan(t, []Block{blk(s1, new("x"), "b")}, "", []Replacement{
+	t.Parallel()
+	plan := mustPlan(t, []Block{blk(slotOne, new("x"), "b")}, "", []Replacement{
 		{Find: "x", Replace: "yy", ExpectedCount: 1},
 		{Find: "y", Replace: "z", ExpectedCount: 2},
 	})
@@ -72,6 +79,7 @@ func TestPlanPatchRunsReplacementsInOrderEachOnTheTextTheEarlierOnesLeft(t *test
 }
 
 func TestPlanPatchRefusesTheWholeBatchOnAnyCountMissWithEveryTally(t *testing.T) {
+	t.Parallel()
 	_, refusal := PlanPatch(pblocks(), "", []Replacement{
 		{Find: testOne, Replace: "1", ExpectedCount: 1},
 		{Find: "#a", Replace: "#b", ExpectedCount: 2},
@@ -85,6 +93,7 @@ func TestPlanPatchRefusesTheWholeBatchOnAnyCountMissWithEveryTally(t *testing.T)
 }
 
 func TestPlanPatchAnExpectedCountOfZeroAssertsAbsenceAndAnIdentityChangesNothing(t *testing.T) {
+	t.Parallel()
 	eq(
 		t,
 		len(mustPlan(t, pblocks(), "", []Replacement{{Find: "absent", Replace: "x", ExpectedCount: 0}}).Changed),
@@ -100,24 +109,27 @@ func TestPlanPatchAnExpectedCountOfZeroAssertsAbsenceAndAnIdentityChangesNothing
 }
 
 func TestPlanPatchABlockWhoseBlobTheStoreLacksIsDanglingInBothModes(t *testing.T) {
-	gone := Block{Slot: s3, Position: "a3", BlobID: new("b-gone"), Dangling: true}
+	t.Parallel()
+	gone := Block{Slot: slotThree, Position: "a3", BlobID: new("b-gone"), Dangling: true}
 	r := []Replacement{{Find: "#a", Replace: "#b", ExpectedCount: 3}}
 	all := mustPlan(t, []Block{pblocks()[0], pblocks()[1], gone}, "", r)
-	eq(t, []string{all.Changed[0].Slot, all.Changed[1].Slot}, []string{s1, s2}, "targets")
-	_, refusal := PlanPatch([]Block{gone}, s3, r)
+	eq(t, []string{all.Changed[0].Slot, all.Changed[1].Slot}, []string{slotOne, slotTwo}, "targets")
+	_, refusal := PlanPatch([]Block{gone}, slotThree, r)
 	eq(t, refusal.Code, PatchDanglingSlotCode, "code")
 }
 
 func TestPlanPatchABlockWithTextButNoBlobIDIsNotATarget(t *testing.T) {
-	odd := Block{Slot: s3, Position: "a3", Text: new("#a")}
+	t.Parallel()
+	odd := Block{Slot: slotThree, Position: "a3", Text: new("#a")}
 	r := []Replacement{{Find: "#a", Replace: "#b", ExpectedCount: 3}}
 	all := mustPlan(t, []Block{pblocks()[0], pblocks()[1], odd}, "", r)
 	eq(t, len(all.Changed), 2, "targets")
-	_, refusal := PlanPatch([]Block{odd}, s3, r)
+	_, refusal := PlanPatch([]Block{odd}, slotThree, r)
 	eq(t, refusal.Code, PatchDanglingSlotCode, "code")
 }
 
 func TestPlanPatchRefusesAnEmptyFindAnEmptyContainerAnUnknownSlotAndADanglingSlot(t *testing.T) {
+	t.Parallel()
 	replacement := []Replacement{{Find: "a", Replace: "b", ExpectedCount: 0}}
 	_, refusal := PlanPatch(pblocks(), "", []Replacement{{Find: "a", Replace: "b"}, {Find: "", Replace: "b"}})
 	eq(t, refusal, &PatchError{Code: PatchBadArgsCode, Detail: "replacement 1 has an empty find"}, "empty find")
@@ -126,14 +138,14 @@ func TestPlanPatchRefusesAnEmptyFindAnEmptyContainerAnUnknownSlotAndADanglingSlo
 	f := strings.Repeat("f", 64)
 	_, refusal = PlanPatch(pblocks(), f, replacement)
 	eq(t, refusal, &PatchError{Code: PatchBadArgsCode, Detail: f + " is not in the container"}, "unknown slot")
-	_, refusal = PlanPatch(pblocks(), s3, replacement)
+	_, refusal = PlanPatch(pblocks(), slotThree, replacement)
 	eq(
 		t,
 		refusal,
-		&PatchError{Code: PatchDanglingSlotCode, Detail: s3 + " names an absent blob; there is no text to patch"},
+		&PatchError{Code: PatchDanglingSlotCode, Detail: slotThree + " names an absent blob; there is no text to patch"},
 		"dangling slot",
 	)
-	eq(t, refusal.Error(), "dangling_slot: "+s3+" names an absent blob; there is no text to patch", "error text")
+	eq(t, refusal.Error(), "dangling_slot: "+slotThree+" names an absent blob; there is no text to patch", "error text")
 }
 
 func seededPlan(t *testing.T) (*rig, string) {
@@ -146,10 +158,11 @@ func seededPlan(t *testing.T) (*rig, string) {
 }
 
 func TestPatchContainerLandsEveryChangedBlockInOneAdmitAndReturnsItsTx(t *testing.T) {
+	t.Parallel()
 	rig, doc := seededPlan(t)
 	before := len(rig.dial.Admits)
 	res, err := PatchContainer(
-		bg,
+		bg(),
 		rig.facet,
 		PatchInput{Container: doc, Replacements: []Replacement{{Find: "⬜", Replace: "- [ ]", ExpectedCount: 3}}},
 		"",
@@ -167,10 +180,11 @@ func TestPatchContainerLandsEveryChangedBlockInOneAdmitAndReturnsItsTx(t *testin
 }
 
 func TestAPatchWhoseGateAnswersNoTxYieldsAResultWithoutOne(t *testing.T) {
+	t.Parallel()
 	r, doc := seededPlan(t)
 	r.dial.admit = withoutTx(r.dial.realAdmit)
 	res, err := PatchContainer(
-		bg,
+		bg(),
 		r.facet,
 		PatchInput{Container: doc, Replacements: []Replacement{{Find: "beta", Replace: "gamma", ExpectedCount: 1}}},
 		"",
@@ -182,10 +196,11 @@ func TestAPatchWhoseGateAnswersNoTxYieldsAResultWithoutOne(t *testing.T) {
 }
 
 func TestACountMissWritesNothingNoBlobNoAdmit(t *testing.T) {
+	t.Parallel()
 	rig, doc := seededPlan(t)
 	admits, size := len(rig.dial.Admits), rig.blobs.Size()
 	_, err := PatchContainer(
-		bg,
+		bg(),
 		rig.facet,
 		PatchInput{Container: doc, Replacements: []Replacement{{Find: "⬜", Replace: "- [ ]", ExpectedCount: 2}}},
 		"",
@@ -198,10 +213,11 @@ func TestACountMissWritesNothingNoBlobNoAdmit(t *testing.T) {
 }
 
 func TestABatchThatChangesNothingIsANoopWithoutATransaction(t *testing.T) {
+	t.Parallel()
 	rig, doc := seededPlan(t)
 	admits := len(rig.dial.Admits)
 	res, err := PatchContainer(
-		bg,
+		bg(),
 		rig.facet,
 		PatchInput{Container: doc, Replacements: []Replacement{{Find: "zzz", Replace: "y", ExpectedCount: 0}}},
 		"",
@@ -212,10 +228,11 @@ func TestABatchThatChangesNothingIsANoopWithoutATransaction(t *testing.T) {
 }
 
 func TestAPatchedGateRefusalSurfacesItsCodeAndViolations(t *testing.T) {
+	t.Parallel()
 	r, doc := seededPlan(t)
 	r.dial.RefuseAll([]any{"no"})
 	_, err := PatchContainer(
-		bg,
+		bg(),
 		r.facet,
 		PatchInput{Container: doc, Replacements: []Replacement{{Find: "beta", Replace: "gamma", ExpectedCount: 1}}},
 		"",
@@ -225,10 +242,11 @@ func TestAPatchedGateRefusalSurfacesItsCodeAndViolations(t *testing.T) {
 }
 
 func TestAPatchOfOneSlotLeavesTheOthersAlone(t *testing.T) {
+	t.Parallel()
 	rig, doc := seededPlan(t)
 	second := rig.tree(doc)[1]
 	_, err := PatchContainer(
-		bg,
+		bg(),
 		rig.facet,
 		PatchInput{
 			Container:    doc,

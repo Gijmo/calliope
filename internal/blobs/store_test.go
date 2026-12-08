@@ -5,9 +5,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
 )
 
-var bg = context.Background()
+func bg() context.Context { return context.Background() }
 
 func collapse(s string) string { return strings.Join(strings.Fields(s), " ") }
 
@@ -32,10 +34,8 @@ func TestSchemaSQLIsTheBlobsDDL(t *testing.T) {
 func TestEnsureSchemaRunsTheDDLOnce(t *testing.T) {
 	t.Parallel()
 	database := &fakeDB{}
-	err := NewStore(database).EnsureSchema(bg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	err := NewStore(database).EnsureSchema(bg())
+	asserts.NoErr(t, err)
 	if len(database.calls) != 1 || database.calls[0].sql != collapse(SchemaSQL) || len(database.calls[0].args) != 0 {
 		t.Fatalf("calls = %+v, want the DDL alone", database.calls)
 	}
@@ -44,7 +44,7 @@ func TestEnsureSchemaRunsTheDDLOnce(t *testing.T) {
 func TestEnsureSchemaNamesAFailure(t *testing.T) {
 	t.Parallel()
 	boom := errBoom
-	err := NewStore(&fakeDB{answers: []answer{{err: boom}}}).EnsureSchema(bg)
+	err := NewStore(&fakeDB{answers: []answer{{err: boom}}}).EnsureSchema(bg())
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "blobs: schema") {
 		t.Fatalf("err = %v, want blobs: schema wrapping boom", err)
 	}
@@ -53,7 +53,7 @@ func TestEnsureSchemaNamesAFailure(t *testing.T) {
 func TestMintAnswersTheNewID(t *testing.T) {
 	t.Parallel()
 	dbConn := &fakeDB{answers: []answer{{rows: [][]any{{int64(42)}}}}}
-	id, err := NewStore(dbConn).Mint(bg, "prose")
+	id, err := NewStore(dbConn).Mint(bg(), "prose")
 	if err != nil || id != "42" {
 		t.Fatalf("Mint = %q, %v; want 42", id, err)
 	}
@@ -69,7 +69,7 @@ func TestMintAnswersTheNewID(t *testing.T) {
 func TestMintOfExistingTextFallsBackToTheFindAndWritesNothing(t *testing.T) {
 	t.Parallel()
 	database := &fakeDB{answers: []answer{{}, {rows: [][]any{{int64(7)}}}}}
-	id, err := NewStore(database).Mint(bg, "again")
+	id, err := NewStore(database).Mint(bg(), "again")
 	if err != nil || id != "7" {
 		t.Fatalf("Mint = %q, %v; want 7", id, err)
 	}
@@ -84,7 +84,7 @@ func TestMintOfExistingTextFallsBackToTheFindAndWritesNothing(t *testing.T) {
 
 func TestMintFailsLoudlyWhenTheConflictRowIsNotTheText(t *testing.T) {
 	t.Parallel()
-	_, err := NewStore(&fakeDB{answers: []answer{{}, {}}}).Mint(bg, "collided")
+	_, err := NewStore(&fakeDB{answers: []answer{{}, {}}}).Mint(bg(), "collided")
 	if err == nil || !strings.Contains(err.Error(), "content-key conflict but no row matches the text") {
 		t.Fatalf("err = %v, want the collision refusal", err)
 	}
@@ -93,7 +93,7 @@ func TestMintFailsLoudlyWhenTheConflictRowIsNotTheText(t *testing.T) {
 func TestMintNamesAnInsertFailure(t *testing.T) {
 	t.Parallel()
 	boom := errBoom
-	_, err := NewStore(&fakeDB{answers: []answer{{err: boom}}}).Mint(bg, "x")
+	_, err := NewStore(&fakeDB{answers: []answer{{err: boom}}}).Mint(bg(), "x")
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "blobs: mint") {
 		t.Fatalf("err = %v, want blobs: mint wrapping boom", err)
 	}
@@ -102,7 +102,7 @@ func TestMintNamesAnInsertFailure(t *testing.T) {
 func TestMintPassesAFindFailureThrough(t *testing.T) {
 	t.Parallel()
 	boom := errBoom
-	_, err := NewStore(&fakeDB{answers: []answer{{}, {err: boom}}}).Mint(bg, "x")
+	_, err := NewStore(&fakeDB{answers: []answer{{}, {err: boom}}}).Mint(bg(), "x")
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "blobs: find") {
 		t.Fatalf("err = %v, want blobs: find wrapping boom", err)
 	}
@@ -112,14 +112,14 @@ func TestGetTextAnswersTheTextAndFalseForNoRow(t *testing.T) {
 	t.Parallel()
 	database := &fakeDB{answers: []answer{{rows: [][]any{{"hello"}}}, {}}}
 	store := NewStore(database)
-	text, found, err := store.GetText(bg, "5")
+	text, found, err := store.GetText(bg(), "5")
 	if err != nil || !found || text != "hello" {
 		t.Fatalf("GetText = %q, %v, %v", text, found, err)
 	}
 	if got := database.calls[0].args; len(got) != 1 || got[0] != int64(5) {
 		t.Fatalf("args = %v, want the id as a bigint", got)
 	}
-	_, found, err = store.GetText(bg, "999999999")
+	_, found, err = store.GetText(bg(), "999999999")
 	if err != nil || found {
 		t.Fatalf("GetText of a missing id = %v, %v; want false, nil", found, err)
 	}
@@ -128,11 +128,11 @@ func TestGetTextAnswersTheTextAndFalseForNoRow(t *testing.T) {
 func TestGetTextRefusesANonNumericIDAndNamesAQueryFailure(t *testing.T) {
 	t.Parallel()
 	s := NewStore(&fakeDB{answers: []answer{{err: errBoom}}})
-	_, _, err := s.GetText(bg, "abc")
+	_, _, err := s.GetText(bg(), "abc")
 	if err == nil || !strings.Contains(err.Error(), "not a bigint") {
 		t.Fatalf("err = %v, want the bigint refusal", err)
 	}
-	_, _, err = s.GetText(bg, "1")
+	_, _, err = s.GetText(bg(), "1")
 	if err == nil || !strings.Contains(err.Error(), "blobs: get") {
 		t.Fatalf("err = %v, want blobs: get", err)
 	}
@@ -141,7 +141,7 @@ func TestGetTextRefusesANonNumericIDAndNamesAQueryFailure(t *testing.T) {
 func TestGetTextsBatchesInOneQueryAndKeysByDecimalID(t *testing.T) {
 	t.Parallel()
 	database := &fakeDB{answers: []answer{{rows: [][]any{{int64(3), "c"}, {int64(1), "a"}}}}}
-	got, err := NewStore(database).GetTexts(bg, []string{"1", "2", "3"})
+	got, err := NewStore(database).GetTexts(bg(), []string{"1", "2", "3"})
 	if err != nil || len(got) != 2 || got["1"] != "a" || got["3"] != "c" {
 		t.Fatalf("GetTexts = %v, %v", got, err)
 	}
@@ -157,7 +157,7 @@ func TestGetTextsBatchesInOneQueryAndKeysByDecimalID(t *testing.T) {
 func TestGetTextsWithNoIDsAsksNothing(t *testing.T) {
 	t.Parallel()
 	db := &fakeDB{}
-	got, err := NewStore(db).GetTexts(bg, nil)
+	got, err := NewStore(db).GetTexts(bg(), nil)
 	if err != nil || len(got) != 0 || len(db.calls) != 0 {
 		t.Fatalf("GetTexts(nil) = %v, %v with %d calls; want an empty map and no query", got, err, len(db.calls))
 	}
@@ -172,12 +172,12 @@ func TestGetTextsNamesEachFailure(t *testing.T) {
 		testRowser: {rowsErr: boom},
 	}
 	for name, a := range cases {
-		_, err := NewStore(&fakeDB{answers: []answer{a}}).GetTexts(bg, []string{"1"})
+		_, err := NewStore(&fakeDB{answers: []answer{a}}).GetTexts(bg(), []string{"1"})
 		if !errors.Is(err, boom) || !strings.Contains(err.Error(), "blobs: get texts") {
 			t.Errorf("%s: err = %v, want blobs: get texts wrapping boom", name, err)
 		}
 	}
-	_, err := NewStore(&fakeDB{}).GetTexts(bg, []string{"x"})
+	_, err := NewStore(&fakeDB{}).GetTexts(bg(), []string{"x"})
 	if err == nil || !strings.Contains(err.Error(), "not a bigint") {
 		t.Errorf("err = %v, want the bigint refusal", err)
 	}
@@ -187,15 +187,15 @@ func TestFindByContentAnswersTheIDOrFalse(t *testing.T) {
 	t.Parallel()
 	db := &fakeDB{answers: []answer{{rows: [][]any{{int64(9)}}}, {}, {err: errBoom}}}
 	store := NewStore(db)
-	id, found, err := store.FindByContent(bg, "t")
+	id, found, err := store.FindByContent(bg(), "t")
 	if err != nil || !found || id != "9" {
 		t.Fatalf("FindByContent = %q, %v, %v", id, found, err)
 	}
-	_, found, err = store.FindByContent(bg, "t")
+	_, found, err = store.FindByContent(bg(), "t")
 	if err != nil || found {
 		t.Fatalf("a text never stored = %v, %v; want false, nil", found, err)
 	}
-	_, _, err = store.FindByContent(bg, "t")
+	_, _, err = store.FindByContent(bg(), "t")
 	if err == nil || !strings.Contains(err.Error(), "blobs: find") {
 		t.Fatalf("err = %v, want blobs: find", err)
 	}
@@ -208,7 +208,7 @@ func TestSearchBindsTheQueryAndTheLimitAndMapsRows(t *testing.T) {
 		{},
 	}}
 	store := NewStore(database)
-	hits, err := store.Search(bg, "zeppelin", DefaultSearchLimit)
+	hits, err := store.Search(bg(), "zeppelin", DefaultSearchLimit)
 	if err != nil || len(hits) != 2 || hits[0] != (SearchHit{ID: "7", Rank: 0.5}) ||
 		hits[1] != (SearchHit{ID: "3", Rank: 0.25}) {
 		t.Fatalf("Search = %v, %v", hits, err)
@@ -216,7 +216,7 @@ func TestSearchBindsTheQueryAndTheLimitAndMapsRows(t *testing.T) {
 	if got := database.calls[0].args; len(got) != 2 || got[0] != "zeppelin" || got[1] != 20 {
 		t.Fatalf("args = %v, want the query and the default limit of 20", got)
 	}
-	hits, err = store.Search(bg, "zeppelin", 5)
+	hits, err = store.Search(bg(), "zeppelin", 5)
 	if err != nil || len(hits) != 0 || database.calls[1].args[1] != 5 {
 		t.Fatalf("Search with a limit = %v, %v args %v", hits, err, database.calls[1].args)
 	}
@@ -231,7 +231,7 @@ func TestSearchNamesEachFailure(t *testing.T) {
 		testRowser: {rowsErr: boom},
 	}
 	for name, a := range cases {
-		_, err := NewStore(&fakeDB{answers: []answer{a}}).Search(bg, "q", 1)
+		_, err := NewStore(&fakeDB{answers: []answer{a}}).Search(bg(), "q", 1)
 		if !errors.Is(err, boom) || !strings.Contains(err.Error(), "blobs: search") {
 			t.Errorf("%s: err = %v, want blobs: search wrapping boom", name, err)
 		}

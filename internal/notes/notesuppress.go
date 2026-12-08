@@ -85,7 +85,8 @@ func SuppressNotes(
 	input SuppressInput,
 	types NoteTypeSet,
 ) (SuppressNotesResult, error) {
-	if invalid := validateIDs(input.IDs); invalid != nil {
+	invalid := validateIDs(input.IDs)
+	if invalid != nil {
 		return SuppressNotesResult{}, invalid
 	}
 	placed, ok := placedOf(dial)
@@ -201,7 +202,8 @@ func RestoreNotes(
 	ids []string,
 	types NoteTypeSet,
 ) (RestoreNotesResult, error) {
-	if invalid := validateIDs(ids); invalid != nil {
+	invalid := validateIDs(ids)
+	if invalid != nil {
 		return RestoreNotesResult{}, invalid
 	}
 	placed, ok := placedOf(dial)

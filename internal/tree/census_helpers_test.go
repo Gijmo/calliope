@@ -15,7 +15,7 @@ func censusDeps(gc blobs.GcStore, dial chaosdial.Dial) blobs.Deps {
 
 func census(t *testing.T, deps blobs.Deps, execute bool) blobs.Report {
 	t.Helper()
-	report, err := blobs.RunCensus(bg, deps, blobs.Options{Execute: execute})
+	report, err := blobs.RunCensus(bg(), deps, blobs.Options{Execute: execute})
 	noErr(t, err)
 
 	return report

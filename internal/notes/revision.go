@@ -230,9 +230,13 @@ func (s *PgRevisionStore) Revisions(ctx context.Context, revisionQuery RevisionQ
 	for rows.Next() {
 		var revisionRow RevisionRow
 		var captured *time.Time
-		err = rows.Scan(&revisionRow.ID, &revisionRow.SchemaType, &revisionRow.Repo, &revisionRow.CommitSHA, &revisionRow.FilePath, &revisionRow.PriorFilePath,
-			&revisionRow.ChangeType, &revisionRow.Authorship, &revisionRow.Summary, &revisionRow.SummaryModel, &revisionRow.SummaryGeneratedAt,
-			&revisionRow.GitBlobSHA, &revisionRow.ParentBlobSHA, &captured)
+		err = rows.Scan(
+			&revisionRow.ID, &revisionRow.SchemaType, &revisionRow.Repo, &revisionRow.CommitSHA,
+			&revisionRow.FilePath, &revisionRow.PriorFilePath,
+			&revisionRow.ChangeType, &revisionRow.Authorship, &revisionRow.Summary, &revisionRow.SummaryModel,
+			&revisionRow.SummaryGeneratedAt,
+			&revisionRow.GitBlobSHA, &revisionRow.ParentBlobSHA, &captured,
+		)
 		if err != nil {
 			return nil, fmt.Errorf("notes: revisions: %w", err)
 		}

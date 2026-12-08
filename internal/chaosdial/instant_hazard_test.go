@@ -3,6 +3,8 @@ package chaosdial
 import (
 	"slices"
 	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
 )
 
 func TestTheFixtureModelsTheRetractHazard(t *testing.T) {
@@ -12,16 +14,14 @@ func TestTheFixtureModelsTheRetractHazard(t *testing.T) {
 		eastern = "2026-10-17T18:11:45.188000-04:00"
 	)
 	fixture := NewFixture()
-	minted, err := fixture.Admit(bg, []Op{OpCreate(testNote, "H/a")}, scope, nil)
+	minted, err := fixture.Admit(bg(), []Op{OpCreate(testNote, "H/a")}, scope, nil)
 	if err != nil || len(minted.Minted) != 1 {
 		t.Fatalf("mint = %+v, %v", minted, err)
 	}
 	node := minted.Minted[0]
 	values := func() []string {
-		edges, err := fixture.Edges(bg, node)
-		if err != nil {
-			t.Fatal(err)
-		}
+		edges, err := fixture.Edges(bg(), node)
+		asserts.NoErr(t, err)
 		out := []string{}
 		for _, e := range edges {
 			if e.Predicate == "mtime" {
@@ -33,10 +33,8 @@ func TestTheFixtureModelsTheRetractHazard(t *testing.T) {
 	}
 	admit := func(op Op) {
 		t.Helper()
-		_, err := fixture.Admit(bg, []Op{op}, scope, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		_, err := fixture.Admit(bg(), []Op{op}, scope, nil)
+		asserts.NoErr(t, err)
 	}
 	admit(OpAdd(node, "mtime", TypedLiteral(zero, testInstant)))
 	admit(OpRemove(node, "mtime", Literal(eastern), ""))

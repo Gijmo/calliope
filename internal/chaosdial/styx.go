@@ -11,14 +11,17 @@ const styxWords = `[a-z]{3,6}-[a-z]{3,6}-[a-z]{3,6}`
 
 // The styx grammar chaos pins on the wire (stellar-core kafkatopics
 // source_ref): three lowercase 3-6 letter words, bare or styx://.
-var (
-	styxRE = regexp.MustCompile(`^(?:styx://)?` + styxWords + `$`)
+const (
 	// NodeTokenPattern is a graph node token: 64 lowercase hex.
 	NodeTokenPattern = `^[0-9a-f]{64}$`
 	// NodeRefPattern is a container ref, a 64-hex token or a styx address, as
 	// the JSON-schema pattern the advertised input schema carries.
 	NodeRefPattern = `^(?:[0-9a-f]{64}|(?:styx://)?` + styxWords + `)$`
-	nodeRefRE      = regexp.MustCompile(NodeRefPattern)
+)
+
+var (
+	styxRE    = regexp.MustCompile(`^(?:styx://)?` + styxWords + `$`)
+	nodeRefRE = regexp.MustCompile(NodeRefPattern)
 )
 
 // IsStyx reports whether ref is a styx address rather than a token: it needs

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/instant"
 )
 
@@ -20,19 +22,15 @@ func rendered(t *testing.T, text string) string {
 		t.Fatalf("bad test instant %q", text)
 	}
 	out, err := instant.RenderEastern(micros)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return out
 }
 
 func values(t *testing.T, f *Fixture, token string) []string {
 	t.Helper()
-	edges, err := f.Edges(bg, token)
-	if err != nil {
-		t.Fatal(err)
-	}
+	edges, err := f.Edges(bg(), token)
+	asserts.NoErr(t, err)
 	out := make([]string, 0, len(edges))
 	for _, e := range edges {
 		out = append(out, e.Value)
@@ -73,9 +71,9 @@ func TestFixtureByNameIgnoresCaseAndSpace(t *testing.T) {
 	t.Parallel()
 	f := NewFixture()
 	res := mustAdmit(t, f, []Op{OpCreate(testNote, "Hello")})
-	got, _ := f.FindByName(bg, testNote, "  hELLO ")
+	got, _ := f.FindByName(bg(), testNote, "  hELLO ")
 	same(t, "case-insensitive find", got, res.Minted)
-	other, _ := f.FindByName(bg, "Other", "hello")
+	other, _ := f.FindByName(bg(), "Other", "hello")
 	same(t, "other kind", other, []string{})
 }
 
@@ -102,10 +100,8 @@ func TestFixtureWireFieldsCoerceThroughAsStr(t *testing.T) {
 		{"op": createnode, kind2: map[string]any{}, label2: []any{}},
 		{"op": createnode, kind2: testNote, label2: "x"},
 	})
-	rows, err := fixture.ResolveNodeRefs(bg, res.Minted)
-	if err != nil {
-		t.Fatal(err)
-	}
+	rows, err := fixture.ResolveNodeRefs(bg(), res.Minted)
+	asserts.NoErr(t, err)
 	want := []NodeRefRow{
 		{Ref: res.Minted[0], Label: testTrue, Kind: "5"},
 		{Ref: res.Minted[1], Label: "", Kind: ""},
@@ -128,7 +124,7 @@ func slot(t *testing.T) *Fixture {
 }
 
 func expectOn(f *Fixture, e Expect) (AdmitResult, error) {
-	return f.Admit(bg, nil, scope, []Expect{e})
+	return f.Admit(bg(), nil, scope, []Expect{e})
 }
 
 func TestFixtureHeldSetIsOrderFreeAndExact(t *testing.T) {
@@ -194,21 +190,21 @@ func TestFixtureBatchLabelsAndEdgeDomains(t *testing.T) {
 		lit("L", "p", "v"), OpAdd("src", "to", Node("L")), lit("", "q", "e"),
 	})
 	first, second, third := res.Minted[0], res.Minted[1], res.Minted[2]
-	edges, _ := fixture.Edges(bg, first)
+	edges, _ := fixture.Edges(bg(), first)
 	if len(edges) != 1 || edges[0].Predicate != "p" {
 		t.Errorf("the first create of a label owns its edges: %+v", edges)
 	}
-	if e, _ := fixture.Edges(bg, second); len(e) != 0 {
+	if e, _ := fixture.Edges(bg(), second); len(e) != 0 {
 		t.Errorf("the duplicate create has edges: %+v", e)
 	}
-	if e, _ := fixture.Edges(bg, third); len(e) != 0 {
+	if e, _ := fixture.Edges(bg(), third); len(e) != 0 {
 		t.Errorf("the unlabelled create has edges: %+v", e)
 	}
-	src, _ := fixture.Edges(bg, "src")
+	src, _ := fixture.Edges(bg(), "src")
 	if len(src) != 1 || src[0].Value != first {
 		t.Errorf("a node target resolves through the batch label: %+v", src)
 	}
-	empty, _ := fixture.Edges(bg, "")
+	empty, _ := fixture.Edges(bg(), "")
 	if len(empty) != 1 || empty[0].Predicate != "q" {
 		t.Errorf("an empty label names no mint: %+v", empty)
 	}
@@ -220,7 +216,7 @@ func TestFixtureEdgeDomains(t *testing.T) {
 	nullBlob := lit("s", "null-blob", "x")
 	nullBlob["to_blob"] = nil
 	mustAdmit(t, f, []Op{OpAdd("s", testBlob, Blob("5")), nullBlob, OpAdd("s", node2, Node("N")), lit("s", "lit", "v")})
-	got, _ := f.Edges(bg, "s")
+	got, _ := f.Edges(bg(), "s")
 	same(t, edges, got, []NodeEdge{
 		{Predicate: testBlob, Value: "5", IsNode: false, Domain: testBlob},
 		{Predicate: "null-blob", Value: "x", IsNode: false, Domain: testScalar},
@@ -267,7 +263,7 @@ func TestFixtureRefusesAnInvalidTypedLiteral(t *testing.T) {
 		{test20261017t18112, "bogus"},
 	} {
 		f := NewFixture()
-		_, err := f.Admit(bg, []Op{OpAdd("s", "p", TypedLiteral(client[0], client[1]))}, scope, nil)
+		_, err := f.Admit(bg(), []Op{OpAdd("s", "p", TypedLiteral(client[0], client[1]))}, scope, nil)
 		wantErr(t, err, CodeBadResult, `fixture: "`+client[0]+`" is not a valid `+client[1]+` literal`)
 	}
 }
@@ -345,15 +341,11 @@ func TestFixtureGraphScopedRetraction(t *testing.T) {
 	fixture := NewFixture()
 	fixture.GraphScoped = true
 	mustAdmit(t, fixture, []Op{lit("s", "p", "a")})
-	_, err := fixture.Admit(bg, []Op{OpRemove("s", "p", Literal("a"), "")}, "elsewhere", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err := fixture.Admit(bg(), []Op{OpRemove("s", "p", Literal("a"), "")}, "elsewhere", nil)
+	asserts.NoErr(t, err)
 	same(t, "a retraction in another scope", values(t, fixture, "s"), []string{"a"})
-	_, err = fixture.Admit(bg, []Op{OpRemove("s", "p", Literal("a"), ScopeHash(scope))}, "elsewhere", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err = fixture.Admit(bg(), []Op{OpRemove("s", "p", Literal("a"), ScopeHash(scope))}, "elsewhere", nil)
+	asserts.NoErr(t, err)
 	same(t, "a pinned retraction", values(t, fixture, "s"), []string{})
 }
 
@@ -368,18 +360,18 @@ func TestFixtureRefResolution(t *testing.T) {
 	t.Run("a token resolves to its dictionary row", func(t *testing.T) {
 		t.Parallel()
 		f, token := seeded()
-		rows, _ := f.ResolveNodeRefs(bg, []string{token})
+		rows, _ := f.ResolveNodeRefs(bg(), []string{token})
 		same(t, "rows", rows, map[string]NodeRefRow{token: {Ref: token, Label: "Hello", Kind: testNote}})
 	})
 	t.Run("a seeded node resolves with its kind and label", func(t *testing.T) {
 		t.Parallel()
 		fixture := NewFixture()
 		fixture.Seed(testNote, testSeeded, hex)
-		rows, _ := fixture.ResolveNodeRefs(bg, []string{hex})
+		rows, _ := fixture.ResolveNodeRefs(bg(), []string{hex})
 		same(t, "rows", rows, map[string]NodeRefRow{hex: {Ref: hex, Label: testSeeded, Kind: testNote}})
-		labels, _ := fixture.ResolveNodes(bg, []string{hex})
+		labels, _ := fixture.ResolveNodes(bg(), []string{hex})
 		same(t, "labels", labels, map[string]string{hex: testSeeded})
-		echo, _ := fixture.ResolveRefsEcho(bg, []string{hex})
+		echo, _ := fixture.ResolveRefsEcho(bg(), []string{hex})
 		same(
 			t,
 			"echo",
@@ -390,14 +382,14 @@ func TestFixtureRefResolution(t *testing.T) {
 	t.Run("an unknown token is omitted and an unknown address refuses the call", func(t *testing.T) {
 		t.Parallel()
 		file, _ := seeded()
-		rows, err := file.ResolveNodeRefs(bg, []string{hex})
+		rows, err := file.ResolveNodeRefs(bg(), []string{hex})
 		if err != nil || len(rows) != 0 {
 			t.Errorf("unknown hex: %v, %v", rows, err)
 		}
-		_, err = file.ResolveNodeRefs(bg, []string{testNope})
+		_, err = file.ResolveNodeRefs(bg(), []string{testNope})
 		wantErr(t, err, CodeWireError, "resolve_node_refs: bad_args: nope resolves to no live node")
 		for _, bad := range []string{"q-" + hex, hex + "-x"} {
-			_, err := file.ResolveNodeRefs(bg, []string{bad})
+			_, err := file.ResolveNodeRefs(bg(), []string{bad})
 			if CodeOf(err) != CodeWireError {
 				t.Errorf("%q: %v", bad, err)
 			}
@@ -408,14 +400,14 @@ func TestFixtureRefResolution(t *testing.T) {
 		fixture, token := seeded()
 		fixture.AssignStyx(token, "q-"+hex)
 		for _, ref := range []string{"q-" + hex, "styx://q-" + hex} {
-			rows, _ := fixture.ResolveNodeRefs(bg, []string{ref})
+			rows, _ := fixture.ResolveNodeRefs(bg(), []string{ref})
 			if _, ok := rows[token]; !ok || len(rows) != 1 {
 				t.Errorf("%q resolved to %v", ref, rows)
 			}
 		}
 		second := mustAdmit(t, fixture, []Op{OpCreate(testNote, "Two")}).Minted[0]
 		fixture.AssignStyx(second, hex+"-x")
-		rows, _ := fixture.ResolveNodeRefs(bg, []string{hex + "-x"})
+		rows, _ := fixture.ResolveNodeRefs(bg(), []string{hex + "-x"})
 		if _, ok := rows[second]; !ok {
 			t.Errorf("hex-led address resolved to %v", rows)
 		}
@@ -424,8 +416,8 @@ func TestFixtureRefResolution(t *testing.T) {
 		t.Parallel()
 		f, token := seeded()
 		f.AssignStyx(token, testAbc)
-		a, _ := f.ResolveNodeRefs(bg, []string{testAbc, token})
-		b, _ := f.ResolveNodeRefs(bg, []string{token, testAbc})
+		a, _ := f.ResolveNodeRefs(bg(), []string{testAbc, token})
+		b, _ := f.ResolveNodeRefs(bg(), []string{token, testAbc})
 		if a[token].Ref != testAbc || b[token].Ref != token {
 			t.Errorf("refs = %q, %q", a[token].Ref, b[token].Ref)
 		}
@@ -437,25 +429,25 @@ func TestFixtureQuadsFromIsWireFormFilteredByPredicateAndTx(t *testing.T) {
 	fixture := NewFixture()
 	mustAdmit(t, fixture, []Op{lit("s", "name", "v"), OpAdd("s", "kid", Node("N")), OpAdd("s", "file", Blob("7"))})
 	mustAdmit(t, fixture, []Op{lit("s", "late", "z")})
-	all, _ := fixture.QuadsFrom(bg, []string{"s"}, nil, nil, "")
+	all, _ := fixture.QuadsFrom(bg(), []string{"s"}, nil, nil, "")
 	same(t, "all", all, []QuadRow{
 		{S: "s", P: ScopeHash("name"), O: ScopeHash("v"), G: "00"},
 		{S: "s", P: ScopeHash("kid"), O: "N", G: "00"},
 		{S: "s", P: ScopeHash("file"), O: "blob:7", G: "00"},
 		{S: "s", P: ScopeHash("late"), O: ScopeHash("z"), G: "00"},
 	})
-	asOf, _ := fixture.QuadsFrom(bg, []string{"s"}, new(int64(1)), nil, "")
+	asOf, _ := fixture.QuadsFrom(bg(), []string{"s"}, new(int64(1)), nil, "")
 	if len(asOf) != 3 || asOf[2].P != ScopeHash("file") {
 		t.Errorf("as of tx 1 = %+v", asOf)
 	}
-	named, _ := fixture.QuadsFrom(bg, []string{"s"}, nil, []string{"kid", "late"}, "")
+	named, _ := fixture.QuadsFrom(bg(), []string{"s"}, nil, []string{"kid", "late"}, "")
 	if len(named) != 2 || named[0].O != "N" || named[1].O != ScopeHash("z") {
 		t.Errorf("by predicate = %+v", named)
 	}
-	if other, _ := fixture.QuadsFrom(bg, []string{"other"}, nil, nil, ""); len(other) != 0 {
+	if other, _ := fixture.QuadsFrom(bg(), []string{"other"}, nil, nil, ""); len(other) != 0 {
 		t.Errorf("other subject = %+v", other)
 	}
-	if none, _ := fixture.QuadsFrom(bg, []string{"s"}, nil, []string{}, ""); len(none) != 0 {
+	if none, _ := fixture.QuadsFrom(bg(), []string{"s"}, nil, []string{}, ""); len(none) != 0 {
 		t.Errorf("an empty predicate list asks nothing, got %+v", none)
 	}
 }
@@ -464,7 +456,7 @@ func TestFixtureResolveScalarsInvertsOnlyRequestedScalars(t *testing.T) {
 	t.Parallel()
 	f := NewFixture()
 	mustAdmit(t, f, []Op{lit("s", "p", "val"), lit("s", "p", "other"), OpAdd("s", "kid", Node("N"))})
-	got, _ := f.ResolveScalars(bg, []string{ScopeHash("val"), ScopeHash("N"), "none"})
+	got, _ := f.ResolveScalars(bg(), []string{ScopeHash("val"), ScopeHash("N"), "none"})
 	same(t, "scalars", got, map[string]string{ScopeHash("val"): "val"})
 }
 
@@ -476,10 +468,10 @@ func TestFixtureHeldBlobsInNumericOrder(t *testing.T) {
 		fixture,
 		[]Op{OpAdd("s", "b", Blob("10")), OpAdd("s", "b", Blob("9")), OpAdd("s", "b", Blob("100")), lit("s", "p", "5")},
 	)
-	got, _ := fixture.HeldBlobs(bg, "")
+	got, _ := fixture.HeldBlobs(bg(), "")
 	same(t, held, got, []string{"9", "10", "100"})
 	fixture.FailHeldBlobs = true
-	_, err := fixture.HeldBlobs(bg, "")
+	_, err := fixture.HeldBlobs(bg(), "")
 	wantErr(t, err, CodeWireError, "held_blobs: fixture refuses")
 }
 
@@ -496,7 +488,7 @@ func TestFixtureHistoryClosure(t *testing.T) {
 	} {
 		mustAdmit(t, fixture, []Op{operation})
 	}
-	got, _ := fixture.History(bg, []string{"A"}, []string{"child"}, "")
+	got, _ := fixture.History(bg(), []string{"A"}, []string{"child"}, "")
 	txs := make([]int64, 0, len(got))
 	for _, h := range got {
 		txs = append(txs, h.Tx)
@@ -515,12 +507,10 @@ func TestFixtureFindByValueIsScopedAndLiteralOnly(t *testing.T) {
 		fixture,
 		[]Op{lit("b", "hasType", testNote), lit("a", "hasType", testNote), OpAdd("n", "hasType", Node(testNote))},
 	)
-	_, err := fixture.Admit(bg, []Op{lit("c", "hasType", testNote)}, "elsewhere", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err := fixture.Admit(bg(), []Op{lit("c", "hasType", testNote)}, "elsewhere", nil)
+	asserts.NoErr(t, err)
 	for _, scopeName := range []string{scope, ScopeHash(scope)} {
-		got, _ := fixture.FindByValue(bg, scopeName, "hasType", testNote)
+		got, _ := fixture.FindByValue(bg(), scopeName, "hasType", testNote)
 		same(t, "find in "+scopeName, got, []string{"a", "b"})
 	}
 }
@@ -529,11 +519,11 @@ func TestFixturePlacedReadsCarryTheirScope(t *testing.T) {
 	t.Parallel()
 	fixture := NewFixture()
 	mustAdmit(t, fixture, []Op{lit("s", "p", "v"), OpAdd("r", ref, Node("s"))})
-	placed, _ := fixture.PlacedEdges(bg, "s")
+	placed, _ := fixture.PlacedEdges(bg(), "s")
 	if len(placed) != 1 || placed[0].Graph != ScopeHash(scope) || placed[0].Domain != testScalar {
 		t.Errorf("placed = %+v", placed)
 	}
-	refs, _ := fixture.Referrers(bg, "s")
+	refs, _ := fixture.Referrers(bg(), "s")
 	if len(refs) != 1 || refs[0].Subject != "r" || !refs[0].IsNode {
 		t.Errorf("referrers = %+v", refs)
 	}
@@ -546,10 +536,8 @@ func TestFixturePlacedReadsCarryTheirScope(t *testing.T) {
 func TestFixtureRegisterGraph(t *testing.T) {
 	t.Parallel()
 	f := NewFixture()
-	err := f.RegisterGraph(bg, notes)
-	if err != nil {
-		t.Fatal(err)
-	}
+	err := f.RegisterGraph(bg(), notes)
+	asserts.NoErr(t, err)
 	if _, ok := f.Graphs[notes]; !ok {
 		t.Error("graph not recorded")
 	}
@@ -558,7 +546,7 @@ func TestFixtureRegisterGraph(t *testing.T) {
 func TestFixtureErrorsAreTyped(t *testing.T) {
 	t.Parallel()
 	f := NewFixture()
-	_, err := f.Admit(bg, []Op{OpAdd("s", "p", TypedLiteral(testNope, testInstant))}, scope, nil)
+	_, err := f.Admit(bg(), []Op{OpAdd("s", "p", TypedLiteral(testNope, testInstant))}, scope, nil)
 	var e *Error
 	if !errors.As(err, &e) || e.Code != CodeBadResult {
 		t.Errorf("err = %v", err)

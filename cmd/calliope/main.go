@@ -23,10 +23,7 @@ import (
 	"git.notusmi.com/rob/stellar-core-go/telemetry"
 )
 
-// exit ends the process; a test replaces it.
-var exit = os.Exit
-
-func main() { exit(execute(os.Args[1:])) }
+func main() { os.Exit(execute(os.Args[1:])) }
 
 // execute is the process: a subcommand's code, else the star's own, 0 when it
 // ends cleanly and 1 when it exits on an error.
@@ -48,7 +45,7 @@ func execute(args []string) int {
 
 // subcommand dispatches argv. An unknown word refuses rather than booting a
 // second full star.
-func subcommand(args []string) (code int, handled bool) {
+func subcommand(args []string) (int, bool) {
 	if len(args) == 0 {
 		return 0, false
 	}
@@ -103,20 +100,6 @@ func run(log *slog.Logger) error {
 	return serve(ctx, cfg, log)
 }
 
-// startTelemetry and newProducer are the process's seams to the telemetry
-// exporter and the broker; a test replaces them.
-var (
-	startTelemetry = telemetry.Start
-	newProducer    = func(bootstrap, clientID string) (producer, error) {
-		p, err := bus.NewKafkaProducer(bootstrap, clientID)
-		if err != nil {
-			return nil, fmt.Errorf("bus.NewKafkaProducer: %w", err)
-		}
-
-		return p, nil
-	}
-)
-
 // producer is a bus producer that is closed with the star.
 type producer interface {
 	bus.Producer
@@ -146,7 +129,7 @@ func probes(mux *http.ServeMux, ready *ops.Ready) {
 // bootstrap, or a facet that will not build, ends the process before it serves.
 func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 	reg := ops.Registry(ops.RegistryOpts{Star: Star, Version: Version})
-	shutdownTelemetry := startTelemetry(context.Background(), telemetry.Config{
+	shutdownTelemetry := cfg.Seams.startTelemetry()(context.Background(), telemetry.Config{
 		Endpoint: cfg.OTLPEndpoint, Service: Star, Version: Version, Gatherer: reg,
 	}, healthTimeout)
 	defer func() {
@@ -158,25 +141,25 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 		}
 	}()
 
-	var be *backend
+	var backing *backend
 	if cfg.Backend == fixture {
-		be = fixtureBackend(cfg.Getenv)
+		backing = fixtureBackend(cfg.Getenv)
 	} else {
 		identity := mtls.NewSource(context.Background())
 		defer identity.Close()
 		var err error
-		be, err = pgBackend(ctx, cfg, identity)
+		backing, err = pgBackend(ctx, cfg, identity)
 		if err != nil {
 			return err
 		}
 	}
-	defer be.closer()
-	err := be.ensureSchemas(ctx)
+	defer backing.closer()
+	err := backing.ensureSchemas(ctx)
 	if err != nil {
 		return err
 	}
 
-	deps, closeBus, err := busDeps(cfg, be)
+	deps, closeBus, err := busDeps(cfg, backing)
 	if err != nil {
 		return err
 	}
@@ -187,7 +170,7 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 	mux := http.NewServeMux()
 	probes(mux, ready)
 	mux.Handle("/metrics", unvaried(ops.HandlerForRegistry(reg)))
-	gate := &actGate{jti: be.revisions, trustDomain: notes.ActConfigFromEnv(cfg.Getenv).TrustDomain}
+	gate := &actGate{jti: backing.revisions, trustDomain: notes.ActConfigFromEnv(cfg.Getenv).TrustDomain}
 	err = mountDoor(ctx, mux, server, reg, cfg.Brokers, cfg.Getenv, gate)
 	if err != nil {
 		return err
@@ -200,11 +183,12 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 }
 
 // busDeps wires the verbs' facets over the backend and the bus.
-func busDeps(cfg Config, be *backend) (verbs.Deps, func(), error) {
+func busDeps(cfg Config, backing *backend) (verbs.Deps, func(), error) {
 	deps := verbs.Deps{
-		Revisions: be.revisions, Chaos: be.chaos, Tags: be.tags, Containers: be.containers,
+		Revisions: backing.revisions, Chaos: backing.chaos, Tags: backing.tags, Containers: backing.containers,
 		Getenv: cfg.Getenv,
 	}
+	newProducer := cfg.Seams.newProducer()
 	closers := []func(){}
 	closeAll := func() {
 		for _, c := range closers {
@@ -215,13 +199,13 @@ func busDeps(cfg Config, be *backend) (verbs.Deps, func(), error) {
 		deps.Search = provider
 	}
 	publisher, err := bus.MakeConsciousnessPublisher(cfg.Getenv, func(bootstrap, clientID string) (bus.Producer, error) {
-		producer, err := newProducer(bootstrap, clientID)
+		opened, err := newProducer(bootstrap, clientID)
 		if err != nil {
 			return nil, err
 		}
-		closers = append(closers, producer.Close)
+		closers = append(closers, opened.Close)
 
-		return producer, nil
+		return opened, nil
 	})
 	if err != nil {
 		return deps, closeAll, fmt.Errorf("bus.MakeConsciousnessPublisher: %w", err)

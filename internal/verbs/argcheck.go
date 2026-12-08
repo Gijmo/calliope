@@ -79,9 +79,9 @@ func parseSchema(raw json.RawMessage) (*schema, error) {
 		names, _ := orderedKeys(pool)
 		text.hasProps = true
 		for _, name := range names {
-			child, err := parseSchema(children[name])
-			if err != nil {
-				return nil, err
+			child, childErr := parseSchema(children[name])
+			if childErr != nil {
+				return nil, childErr
 			}
 			text.props = append(text.props, property{name, child})
 		}
@@ -127,8 +127,11 @@ func parseChildren(text *schema, fields map[string]json.RawMessage) error {
 		var flag bool
 		if json.Unmarshal(r, &flag) == nil {
 			text.closed = !flag
-		} else if shape, err := parseSchema(r); err == nil {
-			text.valueShape = shape
+		} else {
+			shape, parseErr := parseSchema(r)
+			if parseErr == nil {
+				text.valueShape = shape
+			}
 		}
 	}
 	if r, ok := fields["enum"]; ok {
@@ -344,7 +347,7 @@ func shapeIssue(path string, text *schema, value any, present bool) string {
 		return located(missingMessage(text))
 	}
 	if len(text.branches) > 0 {
-		return unionIssue(path, text, value, located)
+		return unionIssue(path, text, value)
 	}
 	if len(text.enum) > 0 && !slices.Contains(text.enum, value) {
 		return located(enumMessage(text.enum))
@@ -369,7 +372,7 @@ func shapeIssue(path string, text *schema, value any, present bool) string {
 	return ""
 }
 
-func unionIssue(path string, text *schema, val any, at func(string) string) string {
+func unionIssue(path string, text *schema, val any) string {
 	if obj, isObject := val.(map[string]any); isObject && discriminatorKey(text) != "" {
 		key := discriminatorKey(text)
 		var hits []*schema
@@ -525,16 +528,8 @@ func stringIssue(text *schema, val string) string {
 	return ""
 }
 
-var patterns = map[string]*regexp.Regexp{}
-
 func matches(pattern, val string) bool {
-	re, ok := patterns[pattern]
-	if !ok {
-		re = regexp.MustCompile(strings.ReplaceAll(pattern, `\/`, "/"))
-		patterns[pattern] = re
-	}
-
-	return re.MatchString(val)
+	return regexp.MustCompile(strings.ReplaceAll(pattern, `\/`, "/")).MatchString(val)
 }
 
 func numberIssue(text *schema, val float64) string {

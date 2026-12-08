@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
@@ -14,10 +16,8 @@ const (
 
 func iwValues(t *testing.T, dial chaosdial.Dial, id, predicate string) []string {
 	t.Helper()
-	edges, err := dial.Edges(bg, id)
-	if err != nil {
-		t.Fatal(err)
-	}
+	edges, err := dial.Edges(bg(), id)
+	asserts.NoErr(t, err)
 	out := []string{}
 	for _, e := range edges {
 		if e.Predicate == predicate {
@@ -44,25 +44,22 @@ func iwOps(f *chaosdial.Fixture, from int, predicate string) []chaosdial.Op {
 
 func iwSink(t *testing.T, f *chaosdial.Fixture, tags TagStore, in WriteDocumentInput, dissolvedAt *string) SinkResult {
 	t.Helper()
-	res, err := SinkNoteVersion(bg, newMemBodies(), f, scope, tags, in, dissolvedAt, SinkOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	res, err := SinkNoteVersion(bg(), newMemBodies(), f, scope, tags, in, dissolvedAt, SinkOptions{})
+	asserts.NoErr(t, err)
 
 	return res
 }
 
 func iwNode(t *testing.T, f *chaosdial.Fixture, title string) string {
 	t.Helper()
-	res, err := CreateNote(bg, f, scope, CreateNoteInput{Title: title}, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res, err := CreateNote(bg(), f, scope, CreateNoteInput{Title: title}, nil, nil)
+	asserts.NoErr(t, err)
 
 	return res.NodeID
 }
 
 func TestTheNotesSinkWritesProvenanceTimesTyped(t *testing.T) {
+	t.Parallel()
 	fixture := chaosdial.NewFixture()
 	res := iwSink(t, fixture, NewFixtureTagStore(), WriteDocumentInput{
 		SourcePath: "Notes/a.md", BodyText: "a", Mtime: new(iwZ), Ctime: new("2026-10-17T18:11:45"),
@@ -88,6 +85,7 @@ func TestTheNotesSinkWritesProvenanceTimesTyped(t *testing.T) {
 }
 
 func TestAReSinkOfTheSameInstantSpelledDifferentlyWritesNothing(t *testing.T) {
+	t.Parallel()
 	fixture := chaosdial.NewFixture()
 	in := WriteDocumentInput{SourcePath: "Notes/b.md", BodyText: "b", Mtime: new(iwZ)}
 	iwSink(t, fixture, NewFixtureTagStore(), in, nil)
@@ -100,6 +98,7 @@ func TestAReSinkOfTheSameInstantSpelledDifferentlyWritesNothing(t *testing.T) {
 }
 
 func TestAChangedInstantRetractsTheOldOneInBothForms(t *testing.T) {
+	t.Parallel()
 	fixture := chaosdial.NewFixture()
 	in := WriteDocumentInput{SourcePath: "Notes/c.md", BodyText: "c", Mtime: new(iwZ)}
 	first := iwSink(t, fixture, NewFixtureTagStore(), in, nil)
@@ -125,18 +124,17 @@ func TestAChangedInstantRetractsTheOldOneInBothForms(t *testing.T) {
 }
 
 func TestALegacyUntypedFactIsReplacedNotOrphaned(t *testing.T) {
+	t.Parallel()
 	fixture := chaosdial.NewFixture()
 	writeDocumentInput := WriteDocumentInput{SourcePath: "Notes/d.md", BodyText: "d"}
 	first := iwSink(t, fixture, NewFixtureTagStore(), writeDocumentInput, nil)
 	_, err := fixture.Admit(
-		bg,
+		bg(),
 		[]chaosdial.Op{chaosdial.OpAdd(first.NodeID, mtime, chaosdial.Literal("2026-01-01T00:00:00Z"))},
 		scope,
 		nil,
 	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	writeDocumentInput.Mtime = new(iwZ)
 	iwSink(t, fixture, NewFixtureTagStore(), writeDocumentInput, nil)
 	if got := iwValues(t, fixture, first.NodeID, mtime); !slices.Equal(got, []string{iwEastern}) {
@@ -145,13 +143,12 @@ func TestALegacyUntypedFactIsReplacedNotOrphaned(t *testing.T) {
 }
 
 func TestAnInstantEqualToALegacyUntypedFactKeepsItWithoutChurn(t *testing.T) {
+	t.Parallel()
 	fixture := chaosdial.NewFixture()
 	writeDocumentInput := WriteDocumentInput{SourcePath: "Notes/e.md", BodyText: "e"}
 	first := iwSink(t, fixture, NewFixtureTagStore(), writeDocumentInput, nil)
-	_, err := fixture.Admit(bg, []chaosdial.Op{chaosdial.OpAdd(first.NodeID, mtime, chaosdial.Literal(iwZ))}, scope, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err := fixture.Admit(bg(), []chaosdial.Op{chaosdial.OpAdd(first.NodeID, mtime, chaosdial.Literal(iwZ))}, scope, nil)
+	asserts.NoErr(t, err)
 	before := len(fixture.Admits)
 	writeDocumentInput.Mtime = new(iwEastern)
 	iwSink(t, fixture, NewFixtureTagStore(), writeDocumentInput, nil)
@@ -162,10 +159,9 @@ func TestAnInstantEqualToALegacyUntypedFactKeepsItWithoutChurn(t *testing.T) {
 
 func iwProps(t *testing.T, f *chaosdial.Fixture, id string, retract bool, props ...Property) SetPropertiesResult {
 	t.Helper()
-	res, err := SetProperties(bg, f, scope, nil, SetPropertiesInput{ContainerID: id, Properties: props, Retract: retract})
-	if err != nil {
-		t.Fatal(err)
-	}
+	input := SetPropertiesInput{ContainerID: id, Properties: props, Retract: retract}
+	res, err := SetProperties(bg(), f, scope, nil, input)
+	asserts.NoErr(t, err)
 
 	return res
 }
@@ -211,13 +207,11 @@ func TestAChangedInstantRetractsTheHeldTypedAndLegacyFacts(t *testing.T) {
 	t.Parallel()
 	fixture := chaosdial.NewFixture()
 	ident := iwNode(t, fixture, "P/c")
-	_, err := fixture.Admit(bg, []chaosdial.Op{
+	_, err := fixture.Admit(bg(), []chaosdial.Op{
 		chaosdial.OpAdd(ident, updated2, chaosdial.Literal("2025-01-01T00:00:00Z")),
 		chaosdial.OpAdd(ident, updated2, chaosdial.TypedLiteral("2025-02-01T00:00:00Z", "instant")),
 	}, scope, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	iwProps(t, fixture, ident, false, iwLiteral(updated2, iwZ))
 	if got := iwValues(t, fixture, ident, updated2); !slices.Equal(got, []string{iwEastern}) {
 		t.Errorf("updated = %v, want [%s]", got, iwEastern)

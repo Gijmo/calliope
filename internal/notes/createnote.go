@@ -183,9 +183,9 @@ func CreateNote(
 	var block []chaosdial.Op
 	wantMinted := 1
 	if blobs != nil {
-		blobID, err := blobs.Mint(ctx, "")
-		if err != nil {
-			return CreateNoteResult{}, fmt.Errorf("notes.Minter.Mint: %w", err)
+		blobID, mintErr := blobs.Mint(ctx, "")
+		if mintErr != nil {
+			return CreateNoteResult{}, fmt.Errorf("notes.Minter.Mint: %w", mintErr)
 		}
 		block = tree.BirthOps(title, bornBlockLabel, BornBlockPosition, tree.ContentFact(blobID))
 		wantMinted = 2
@@ -416,7 +416,8 @@ func ListByTag(
 	}
 	hidden := IDSet{}
 	if !includeSuppressed {
-		if hidden, err = SuppressedNotes(ctx, dial, scope); err != nil {
+		hidden, err = SuppressedNotes(ctx, dial, scope)
+		if err != nil {
 			return TaggedNotes{}, err
 		}
 	}

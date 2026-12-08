@@ -4,12 +4,14 @@ import (
 	"slices"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
 func bSuppress(t *testing.T, r *bRig, dry bool, ids ...string) SuppressNotesResult {
 	t.Helper()
-	res, err := SuppressNotes(bg, r.fx, scope, SuppressInput{IDs: ids, DryRun: new(dry)}, nil)
+	res, err := SuppressNotes(bg(), r.fx, scope, SuppressInput{IDs: ids, DryRun: new(dry)}, nil)
 	if err != nil {
 		t.Fatalf("suppress: %v", err)
 	}
@@ -19,7 +21,7 @@ func bSuppress(t *testing.T, r *bRig, dry bool, ids ...string) SuppressNotesResu
 
 func bRestore(t *testing.T, r *bRig, ids ...string) RestoreNotesResult {
 	t.Helper()
-	res, err := RestoreNotes(bg, r.fx, scope, ids, nil)
+	res, err := RestoreNotes(bg(), r.fx, scope, ids, nil)
 	if err != nil {
 		t.Fatalf("restore: %v", err)
 	}
@@ -39,8 +41,8 @@ func TestSuppressHidesAndRestoreBringsBackEveryEdge(t *testing.T) {
 	referrer := bRig.note("Ref", nil, nil)
 	bRig.edge(referrer, testRelated, chaosdial.Node(arg))
 	bRig.edge(arg, "status", chaosdial.Literal("seed"))
-	out, _ := bRig.fx.PlacedEdges(bg, arg)
-	placedEdge, _ := bRig.fx.Referrers(bg, arg)
+	out, _ := bRig.fx.PlacedEdges(bg(), arg)
+	placedEdge, _ := bRig.fx.Referrers(bg(), arg)
 
 	res := bSuppress(t, bRig, false, arg)
 	bEq(t, testNotes, res.Notes, []NoteSuppression{{NodeID: arg, Status: suppressed}})
@@ -52,11 +54,12 @@ func TestSuppressHidesAndRestoreBringsBackEveryEdge(t *testing.T) {
 	if !bRig.suppressed().Has(arg) {
 		t.Error("the note is not in the suppressed set")
 	}
-	during, _ := bRig.fx.PlacedEdges(bg, arg)
+	during, _ := bRig.fx.PlacedEdges(bg(), arg)
 	bEq(t, "during out", during, append(slices.Clone(out), chaosdial.PlacedEdge{
-		Subject: arg, Predicate: SuppressedPredicate, Value: SuppressedValue, Domain: chaosdial.DomainScalar, Graph: chaosdial.ScopeHash(scope),
+		Subject: arg, Predicate: SuppressedPredicate, Value: SuppressedValue, Domain: chaosdial.DomainScalar,
+		Graph: chaosdial.ScopeHash(scope),
 	}))
-	duringIn, _ := bRig.fx.Referrers(bg, arg)
+	duringIn, _ := bRig.fx.Referrers(bg(), arg)
 	bEq(t, "during in", duringIn, placedEdge)
 	last := bRig.fx.Admits[len(bRig.fx.Admits)-1]
 	bEq(t, "marker admit", last, chaosdial.AdmitCall{Ops: []chaosdial.Op{bMarker(arg)}, Scope: scope})
@@ -64,9 +67,9 @@ func TestSuppressHidesAndRestoreBringsBackEveryEdge(t *testing.T) {
 	back := bRestore(t, bRig, arg)
 	bEq(t, restored, back.Notes, []NoteRestore{{NodeID: arg, Status: restored}})
 	bEq(t, "restore totals", back.Totals, RestoreTotals{Restored: 1})
-	after, _ := bRig.fx.PlacedEdges(bg, arg)
+	after, _ := bRig.fx.PlacedEdges(bg(), arg)
 	bEq(t, "after out", after, out)
-	afterIn, _ := bRig.fx.Referrers(bg, arg)
+	afterIn, _ := bRig.fx.Referrers(bg(), arg)
 	bEq(t, "after in", afterIn, placedEdge)
 	last = bRig.fx.Admits[len(bRig.fx.Admits)-1]
 	bEq(t, "restore admit", last, chaosdial.AdmitCall{
@@ -131,10 +134,8 @@ func TestSuppressDryRunDefaultsAndWritesNothing(t *testing.T) {
 	bRig := newBRig(t)
 	arg := bRig.note("A", []string{"t"}, nil)
 	admits := len(bRig.fx.Admits)
-	res, err := SuppressNotes(bg, bRig.fx, scope, SuppressInput{IDs: []string{arg}}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res, err := SuppressNotes(bg(), bRig.fx, scope, SuppressInput{IDs: []string{arg}}, nil)
+	asserts.NoErr(t, err)
 	if !res.DryRun || res.Tx != nil {
 		t.Errorf("dry = %v tx = %v", res.DryRun, res.Tx)
 	}
@@ -168,7 +169,7 @@ func TestSuppressProtectionRuleAppliesToBothVerbs(t *testing.T) {
 		{[]string{claimed}, protected},
 		{[]string{pool}, "has_children"},
 	} {
-		_, err := SuppressNotes(bg, bRig.fx, scope, SuppressInput{IDs: key.ids, DryRun: new(false)}, nil)
+		_, err := SuppressNotes(bg(), bRig.fx, scope, SuppressInput{IDs: key.ids, DryRun: new(false)}, nil)
 		bEq(t, "suppress "+key.code, bRefusals(t, err).Refused[0].Code, key.code)
 		_, err = bPurge(bRig, key.ids...)
 		bEq(t, "purge "+key.code, bRefusals(t, err).Refused[0].Code, key.code)
@@ -189,7 +190,7 @@ func TestRestoreRefusesANonNoteOrProtectedNote(t *testing.T) {
 	bRig.edge(memory, SuppressedPredicate, chaosdial.Literal(SuppressedValue))
 	admits := len(bRig.fx.Admits)
 
-	_, err := RestoreNotes(bg, bRig.fx, scope, []string{arg, memory}, nil)
+	_, err := RestoreNotes(bg(), bRig.fx, scope, []string{arg, memory}, nil)
 	miss := bRefusals(t, err)
 	bEq(t, "detail", miss.Detail, "1 of 2 id(s) refused; nothing was written")
 	bEq(t, "refused", miss.Refused[0].Code, notANote)
@@ -203,7 +204,7 @@ func TestSuppressMarkerRules(t *testing.T) {
 	t.Parallel()
 	bRig := newBRig(t)
 	other := bRig.note("Other graph", nil, nil)
-	res, err := bRig.fx.Admit(bg, []chaosdial.Op{bMarker(other)}, "mnemosyne", nil)
+	res, err := bRig.fx.Admit(bg(), []chaosdial.Op{bMarker(other)}, "mnemosyne", nil)
 	if err != nil || !res.Admitted {
 		t.Fatal(err)
 	}
@@ -250,20 +251,16 @@ func TestSuppressedNotesAnswersTheScopedLiteralLookup(t *testing.T) {
 	fixture := chaosdial.NewFixture()
 	low, high := hex64("0"), hex64("f")
 	admit := func(from, predicate, value string) {
-		_, err := fixture.Admit(bg, []chaosdial.Op{chaosdial.OpAdd(from, predicate, chaosdial.Literal(value))}, scope, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		_, err := fixture.Admit(bg(), []chaosdial.Op{chaosdial.OpAdd(from, predicate, chaosdial.Literal(value))}, scope, nil)
+		asserts.NoErr(t, err)
 	}
 	admit(high, SuppressedPredicate, SuppressedValue)
 	admit(low, SuppressedPredicate, SuppressedValue)
 	admit(high, testOther, SuppressedValue)
-	set, err := SuppressedNotes(bg, fixture, scope)
-	if err != nil {
-		t.Fatal(err)
-	}
+	set, err := SuppressedNotes(bg(), fixture, scope)
+	asserts.NoErr(t, err)
 	bEq(t, "set", set, IDSet{low: {}, high: {}})
-	elsewhere, _ := SuppressedNotes(bg, fixture, "elsewhere")
+	elsewhere, _ := SuppressedNotes(bg(), fixture, "elsewhere")
 	bEq(t, "elsewhere", len(elsewhere), 0)
 }
 
@@ -272,15 +269,15 @@ func TestSuppressOverADoorWhosePlacedEdgesCarryNoGraph(t *testing.T) {
 	bRig := newBRig(t)
 	arg := bRig.note("A", nil, nil)
 	live := graphlessDial{bRig.fx}
-	res, err := SuppressNotes(bg, live, scope, SuppressInput{IDs: []string{arg}, DryRun: new(false)}, nil)
+	res, err := SuppressNotes(bg(), live, scope, SuppressInput{IDs: []string{arg}, DryRun: new(false)}, nil)
 	if err != nil || res.Notes[0].Status != suppressed {
 		t.Fatalf("suppress: %v %+v", err, res)
 	}
-	res, err = SuppressNotes(bg, live, scope, SuppressInput{IDs: []string{arg}, DryRun: new(false)}, nil)
+	res, err = SuppressNotes(bg(), live, scope, SuppressInput{IDs: []string{arg}, DryRun: new(false)}, nil)
 	if err != nil || res.Notes[0].Status != alreadySuppressed {
 		t.Fatalf("re-suppress: %v %+v", err, res)
 	}
-	back, err := RestoreNotes(bg, live, scope, []string{arg}, nil)
+	back, err := RestoreNotes(bg(), live, scope, []string{arg}, nil)
 	if err != nil || back.Notes[0].Status != restored {
 		t.Fatalf("restore: %v %+v", err, back)
 	}
@@ -294,22 +291,22 @@ func TestSuppressAndRestoreArgumentsAndFailurePaths(t *testing.T) {
 	t.Parallel()
 	bRig := newBRig(t)
 	ident := hex64("a")
-	_, err := SuppressNotes(bg, bRig.fx, scope, SuppressInput{}, nil)
+	_, err := SuppressNotes(bg(), bRig.fx, scope, SuppressInput{}, nil)
 	bEq(t, "empty", asMiss[*DeleteNotesError](t, err).Detail, "ids is empty")
-	_, err = RestoreNotes(bg, bRig.fx, scope, []string{ident, ident}, nil)
+	_, err = RestoreNotes(bg(), bRig.fx, scope, []string{ident, ident}, nil)
 	bEq(t, "repeated", asMiss[*DeleteNotesError](t, err).Detail, ident+" is repeated")
 
 	bare := bareDial{bRig.fx}
-	_, err = SuppressNotes(bg, bare, scope, SuppressInput{IDs: []string{ident}}, nil)
+	_, err = SuppressNotes(bg(), bare, scope, SuppressInput{IDs: []string{ident}}, nil)
 	bEq(t, "suppress unsupported", err, error(errUnplaced))
-	_, err = RestoreNotes(bg, bare, scope, []string{ident}, nil)
+	_, err = RestoreNotes(bg(), bare, scope, []string{ident}, nil)
 	bEq(t, "restore unsupported", err, error(errUnplaced))
 
 	a, buf := bRig.note("A", nil, nil), bRig.note("B", nil, nil)
 	bSuppress(t, bRig, false, buf)
 	violations := []any{map[string]any{testRule: "no"}}
 	refusing := &scriptedDial{Fixture: bRig.fx, refuseFrom: 1, violations: violations}
-	_, err = SuppressNotes(bg, refusing, scope, SuppressInput{IDs: []string{a}, DryRun: new(false)}, nil)
+	_, err = SuppressNotes(bg(), refusing, scope, SuppressInput{IDs: []string{a}, DryRun: new(false)}, nil)
 	miss := asMiss[*DeleteNotesError](t, err)
 	bEq(
 		t,
@@ -318,7 +315,7 @@ func TestSuppressAndRestoreArgumentsAndFailurePaths(t *testing.T) {
 		[2]string{admitRefused, "the gate refused the suppression; nothing was written"},
 	)
 	bEq(t, "suppress violations", miss.Violations, violations)
-	_, err = RestoreNotes(bg, refusing, scope, []string{buf}, nil)
+	_, err = RestoreNotes(bg(), refusing, scope, []string{buf}, nil)
 	miss = asMiss[*DeleteNotesError](t, err)
 	bEq(
 		t,
@@ -333,20 +330,18 @@ func TestSuppressWidenedTypes(t *testing.T) {
 	t.Parallel()
 	bRig := newBRig(t)
 	gov := testGovernance
-	createNoteResult, err := CreateNote(bg, bRig.fx, scope, CreateNoteInput{Title: "Rule", Type: &gov}, bRig.tags, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	createNoteResult, err := CreateNote(bg(), bRig.fx, scope, CreateNoteInput{Title: "Rule", Type: &gov}, bRig.tags, nil)
+	asserts.NoErr(t, err)
 	task := bRig.mintNode("Task", "task")
 	bRig.edge(task, hastype, chaosdial.Literal("Task"))
 	widened := NoteTypeSet{testNote, testGovernance}
 
-	_, err = SuppressNotes(bg, bRig.fx, scope, SuppressInput{IDs: []string{createNoteResult.NodeID}}, nil)
+	_, err = SuppressNotes(bg(), bRig.fx, scope, SuppressInput{IDs: []string{createNoteResult.NodeID}}, nil)
 	bEq(t, "default refuses", bRefusals(t, err).Refused[0].Detail, createNoteResult.NodeID+" carries no hasType=Note edge")
-	_, err = SuppressNotes(bg, bRig.fx, scope, SuppressInput{IDs: []string{task}}, widened)
+	_, err = SuppressNotes(bg(), bRig.fx, scope, SuppressInput{IDs: []string{task}}, widened)
 	bEq(t, "names the types", bRefusals(t, err).Refused[0].Detail, task+" carries no hasType=Note|Governance edge")
 	res, err := SuppressNotes(
-		bg,
+		bg(),
 		bRig.fx,
 		scope,
 		SuppressInput{IDs: []string{createNoteResult.NodeID}, DryRun: new(false)},
@@ -355,11 +350,11 @@ func TestSuppressWidenedTypes(t *testing.T) {
 	if err != nil || res.Notes[0].Status != suppressed {
 		t.Fatalf("widened suppress: %v %+v", err, res)
 	}
-	back, err := RestoreNotes(bg, bRig.fx, scope, []string{createNoteResult.NodeID}, widened)
+	back, err := RestoreNotes(bg(), bRig.fx, scope, []string{createNoteResult.NodeID}, widened)
 	if err != nil || back.Notes[0].Status != restored {
 		t.Fatalf("widened restore: %v %+v", err, back)
 	}
-	bEq(t, "default types", NoteTypeSet(nil).OrDefault(), NoteTypes)
+	bEq(t, "default types", NoteTypeSet(nil).OrDefault(), NoteTypes())
 	bEq(t, "kept types", widened.OrDefault(), widened)
 }
 
@@ -371,13 +366,13 @@ func TestVisibleKeepsOrderAndPassesEverythingWhenNothingHides(t *testing.T) {
 	bEq(t, "one hidden", Visible(items, IDSet{"a": {}}, id), []string{"c", "b"})
 }
 
-func bSuppressScenario(reader *bRig) (suppressed, live string) {
-	suppressed = reader.note("Hidden", nil, nil)
-	live = reader.note("Live", nil, nil)
+func bSuppressScenario(reader *bRig) (string, string) {
+	suppressed := reader.note("Hidden", nil, nil)
+	live := reader.note("Live", nil, nil)
 	reader.fx.Seed("Owner", "calliope", hex64("c"))
 	reader.edge(live, ownedby, chaosdial.Node(hex64("c")))
 	reader.edge(suppressed, ownedby, chaosdial.Node(hex64("c")))
-	_, _ = reader.fx.Admit(bg, []chaosdial.Op{bMarker(suppressed)}, scope, nil)
+	_, _ = reader.fx.Admit(bg(), []chaosdial.Op{bMarker(suppressed)}, scope, nil)
 
 	return suppressed, live
 }
@@ -393,13 +388,13 @@ func TestSuppressFaultsAtEveryDialCall(t *testing.T) {
 	}
 	for _, dry := range []bool{true, false} {
 		sweepFaults(t, build, func(d *faultDial) error {
-			_, err := SuppressNotes(bg, d, scope, SuppressInput{IDs: []string{live, hidden}, DryRun: new(dry)}, nil)
+			_, err := SuppressNotes(bg(), d, scope, SuppressInput{IDs: []string{live, hidden}, DryRun: new(dry)}, nil)
 
 			return err
 		})
 	}
 	sweepFaults(t, build, func(d *faultDial) error {
-		_, err := RestoreNotes(bg, d, scope, []string{hidden, live}, nil)
+		_, err := RestoreNotes(bg(), d, scope, []string{hidden, live}, nil)
 
 		return err
 	})

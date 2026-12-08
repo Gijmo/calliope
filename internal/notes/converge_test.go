@@ -9,11 +9,15 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/stellar-core-go/converge"
 )
 
-var bNode = hex64("a")
+func bNode() string {
+	return hex64("a")
+}
 
 func bAdd(p, o string) FactOp         { return FactOp{Kind: "add", P: p, O: o} }
 func bRetract(p, o string) FactOp     { return FactOp{Kind: "retract", P: p, O: o} }
@@ -76,7 +80,7 @@ func TestFactOpsReducesEdgeOpsAndSkipsEveryOther(t *testing.T) {
 	got := FactOps([]chaosdial.Op{
 		chaosdial.OpCreate(testNote, "n"),
 		chaosdial.OpAdd("n", "a", chaosdial.Literal("v")),
-		chaosdial.OpRemove("n", "b", chaosdial.Node(bNode), ""),
+		chaosdial.OpRemove("n", "b", chaosdial.Node(bNode()), ""),
 		chaosdial.OpRemove("n", "c", chaosdial.Literal("old"), ""),
 		{"op": addedge, "from_id": "n", "predicate": "d"},
 		{"op": addedge, "from_id": "n"},
@@ -85,20 +89,20 @@ func TestFactOpsReducesEdgeOpsAndSkipsEveryOther(t *testing.T) {
 		t,
 		"ops",
 		got,
-		[]FactOp{bAdd("a", "v"), bNodeRetract("b", bNode), bRetract("c", "old"), bAdd("d", ""), bAdd("", "")},
+		[]FactOp{bAdd("a", "v"), bNodeRetract("b", bNode()), bRetract("c", "old"), bAdd("d", ""), bAdd("", "")},
 	)
 }
 
 func TestBuildQueryStatesOwnedSlotsWantedFactsAndOnlyOwnedHeld(t *testing.T) {
 	t.Parallel()
 	factsQuery := BuildQuery(bObs(func(observation *Observation) {
-		observation.Holders = []string{bNode}
+		observation.Holders = []string{bNode()}
 		observation.One = bOne("a", "1")
 		observation.Additive = []Attr{{"d", "x"}, {"d", "y"}, {"a", "z"}}
 		observation.Held = []HeldEdge{
 			{Predicate: "a", Value: "0"},
 			{Predicate: "d", Value: "x", Graph: ""},
-			{Predicate: "d", Value: bNode, IsNode: true, Graph: chaosdial.GraphToken(scope)},
+			{Predicate: "d", Value: bNode(), IsNode: true, Graph: chaosdial.GraphToken(scope)},
 			{Predicate: "d", Value: "w", Graph: "elsewhere"},
 			{Predicate: "unowned", Value: "q"},
 		}
@@ -112,7 +116,7 @@ func TestBuildQueryStatesOwnedSlotsWantedFactsAndOnlyOwnedHeld(t *testing.T) {
 		t,
 		"subjects",
 		factsQuery.Subjects,
-		[]converge.Subject{{Key: "n", Holders: []string{bNode}, HeldLabel: "n", WantedLabel: ""}},
+		[]converge.Subject{{Key: "n", Holders: []string{bNode()}, HeldLabel: "n", WantedLabel: ""}},
 	)
 	bEq(t, "slots", factsQuery.Slots, []converge.Slot{
 		{S: "n", P: "a", Mode: converge.SlotModeOne},
@@ -124,7 +128,7 @@ func TestBuildQueryStatesOwnedSlotsWantedFactsAndOnlyOwnedHeld(t *testing.T) {
 	})
 	bEq(t, "held", factsQuery.Held, []converge.Fact{
 		{S: "n", P: "a", O: "0", G: scope}, {S: "n", P: "d", O: "x", G: scope},
-		{S: "n", P: "d", O: bNode, G: scope, Node: true}, {S: "n", P: "d", O: "w", G: "elsewhere"},
+		{S: "n", P: "d", O: bNode(), G: scope, Node: true}, {S: "n", P: "d", O: "w", G: "elsewhere"},
 	})
 }
 
@@ -139,9 +143,11 @@ func TestBuildQueryForAMintNamesItsWantedLabelAndHoldsNothing(t *testing.T) {
 
 func TestClassify(t *testing.T) {
 	t.Parallel()
-	created, updated, unchanged := converge.Outcome(converge.OutcomeCreated), converge.Outcome(converge.OutcomeUpdated), converge.Outcome(converge.OutcomeUnchanged)
+	created, updated := converge.Outcome(converge.OutcomeCreated), converge.Outcome(converge.OutcomeUpdated)
+	unchanged := converge.Outcome(converge.OutcomeUnchanged)
 	holds := converge.FindingVerdict(converge.FindingVerdictHolds)
-	add, retract, relabel := converge.OpKind(converge.OpKindAdd), converge.OpKind(converge.OpKindRetract), converge.OpKind(converge.OpKindRelabel)
+	add, retract := converge.OpKind(converge.OpKindAdd), converge.OpKind(converge.OpKindRetract)
+	relabel := converge.OpKind(converge.OpKindRelabel)
 	withOps := func(ops ...FactOp) Observation {
 		return bObs(func(o *Observation) { o.LegacyOps = ops })
 	}
@@ -157,9 +163,9 @@ func TestClassify(t *testing.T) {
 		Case: converge.CaseOutcome, Why: "core's verdict is drifted, legacy wrote",
 	})
 	bEq(t, "agree, relabels ignored, retire-node counts as a retract", Classify(
-		withOps(bAdd("a", "1"), bNodeRetract("b", bNode), bRetract("c", "x")),
+		withOps(bAdd("a", "1"), bNodeRetract("b", bNode()), bRetract("c", "x")),
 		bReceipt(created, holds,
-			bCoreOp{retract, "b", bNode, true}, bCoreOp{relabel, "zzz", "ignored", false},
+			bCoreOp{retract, "b", bNode(), true}, bCoreOp{relabel, "zzz", "ignored", false},
 			bCoreOp{add, "a", "1", false}, bCoreOp{converge.OpKindRetireNode, "c", "x", false}), nil), (*Disagreement)(nil))
 	bEq(t, "ops", Classify(
 		bObs(func(o *Observation) { o.LegacyOutcome, o.LegacyOps = updated2, []FactOp{bAdd("a", "secret")} }),
@@ -225,25 +231,25 @@ func TestConvergeModeIsWitnessUnlessLegacy(t *testing.T) {
 	bEq(t, "default", ConvergeMode(env("")), "witness")
 	bEq(t, legacy, ConvergeMode(env(legacy)), legacy)
 	bEq(t, "enforce", ConvergeMode(env("enforce")), "witness")
-	bEq(t, "cases", ConvergeCases, []string{"outcome", "ops", "refusal"})
+	bEq(t, "cases", ConvergeCases(), []string{"outcome", "ops", "refusal"})
 }
 
 func TestObserveCountsEachRealDisagreementCaseAndLogsIt(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, "witness")
 	ResetConvergeMetrics()
 	logs := bLogs(t)
-	Observe(bg, bObs(func(o *Observation) {
-		o.Holders = []string{bNode}
+	Observe(bg(), bObs(func(o *Observation) {
+		o.Holders = []string{bNode()}
 		o.One = bOne(rawHash, "h2")
 		o.Held = []HeldEdge{{Predicate: rawHash, Value: "h1"}}
 		o.LegacyOutcome = unchanged2
 	}), os.Getenv)
-	Observe(bg, bObs(func(o *Observation) {
+	Observe(bg(), bObs(func(o *Observation) {
 		o.One = bOne("a", "1")
 		o.LegacyOps = []FactOp{bAdd("a", "1"), bAdd("extra", "x")}
 	}), os.Getenv)
-	Observe(bg, bObs(func(o *Observation) {
-		o.Holders = []string{bNode, hex64("b")}
+	Observe(bg(), bObs(func(o *Observation) {
+		o.Holders = []string{bNode(), hex64("b")}
 		o.One = bOne("a", "1")
 		o.LegacyOutcome = updated2
 	}), os.Getenv)
@@ -267,7 +273,7 @@ func TestObserveCountsEachRealDisagreementCaseAndLogsIt(t *testing.T) {
 func TestResetConvergeMetricsZeroesEveryCounter(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, "witness")
 	ResetConvergeMetrics()
-	Observe(bg, bObs(func(o *Observation) { o.LegacyOutcome = unchanged2 }), os.Getenv)
+	Observe(bg(), bObs(func(o *Observation) { o.LegacyOutcome = unchanged2 }), os.Getenv)
 	bEq(t, "calls", ConvergeMetrics()["calliope_converge_core_calls_total"], int64(1))
 	ResetConvergeMetrics()
 	for name, v := range ConvergeMetrics() {
@@ -279,17 +285,15 @@ func TestResetConvergeMetricsZeroesEveryCounter(t *testing.T) {
 
 func TestObserveInLegacyModeNeverCallsTheCore(t *testing.T) {
 	ResetConvergeMetrics()
-	Observe(bg, bObs(nil), func(string) string { return legacy })
+	Observe(bg(), bObs(nil), func(string) string { return legacy })
 	bEq(t, "calls", ConvergeMetrics()["calliope_converge_core_calls_total"], int64(0))
 }
 
 func TestObserveCountsACoreThatCannotAnswerAsOneFault(t *testing.T) {
 	logs := bLogs(t)
-	closed, err := converge.NewCore(bg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed.Close(bg)
+	closed, err := converge.NewCore(bg())
+	asserts.NoErr(t, err)
+	closed.Close(bg())
 	for _, source := range []func() (*converge.Core, error){
 		func() (*converge.Core, error) { return nil, errNoCore },
 		func() (*converge.Core, error) { return closed, nil },
@@ -303,7 +307,7 @@ func TestObserveCountsACoreThatCannotAnswerAsOneFault(t *testing.T) {
 			name = "bad\xff"
 		}
 		Observe(
-			bg,
+			bg(),
 			bObs(func(o *Observation) { o.Name, o.One = name, bOne("p", "v") }),
 			func(string) string { return "witness" },
 		)

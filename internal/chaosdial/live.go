@@ -287,7 +287,8 @@ func intOf(v any) (int64, bool) {
 	if !ok {
 		return 0, false
 	}
-	if i, err := strconv.ParseInt(number.String(), 10, 64); err == nil {
+	i, err := strconv.ParseInt(number.String(), 10, 64)
+	if err == nil {
 		return i, true
 	}
 	f, err := number.Float64()
@@ -326,7 +327,9 @@ func (l *Live) FindByName(ctx context.Context, kind, label string) ([]string, er
 }
 
 // edgeOps are the results of a capture that are not a created node.
-var edgeOps = map[string]struct{}{addedge: {}, removeedge: {}, "relabel": {}}
+func edgeOps() map[string]struct{} {
+	return map[string]struct{}{addedge: {}, removeedge: {}, "relabel": {}}
+}
 
 // ResolveNodes maps node tokens to their labels.
 func (l *Live) ResolveNodes(ctx context.Context, tokens []string) (map[string]string, error) {
@@ -350,7 +353,7 @@ func mintedOf(raw map[string]any) []string {
 		kept := make([]any, 0, len(results))
 		for _, entry := range results {
 			if row, ok := entry.(map[string]any); ok {
-				if _, echo := edgeOps[asStr(row["op"])]; echo {
+				if _, echo := edgeOps()[asStr(row["op"])]; echo {
 					continue
 				}
 			}
@@ -654,8 +657,11 @@ func (l *Live) History(ctx context.Context, subjects, follow []string, graph str
 		entry := HistoryEntry{Author: asStr(row[author]), Note: asStr(row[note])}
 		if tx, ok := intOf(row["tx"]); ok {
 			entry.Tx = tx
-		} else if f, err := strconv.ParseFloat(asStr(row["tx"]), 64); err == nil {
-			entry.Tx = int64(f)
+		} else {
+			f, parseErr := strconv.ParseFloat(asStr(row["tx"]), 64)
+			if parseErr == nil {
+				entry.Tx = int64(f)
+			}
 		}
 		if at := row["at"]; at != nil {
 			if text, ok := instant.AsDateTime(asStr(at)); ok {

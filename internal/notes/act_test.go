@@ -11,8 +11,8 @@ import (
 
 func TestActRefusalCarriesItsStatusCodeAndDetail(t *testing.T) {
 	t.Parallel()
-	var err error = &ActRefusal{Status: 401, Code: CodeActInvalid, Detail: "no assertion"}
-	var refusal *ActRefusal
+	var err error = &ActRefusalError{Status: 401, Code: CodeActInvalid, Detail: "no assertion"}
+	var refusal *ActRefusalError
 	if !errors.As(err, &refusal) || refusal.Status != 401 || refusal.Code != "act_assertion_invalid" {
 		t.Errorf("refusal = %+v", refusal)
 	}
@@ -24,11 +24,11 @@ func TestActRefusalCarriesItsStatusCodeAndDetail(t *testing.T) {
 
 func TestWriteVerbPathsAreTheSixBodyWritersAndDeleteNotesLiveFace(t *testing.T) {
 	t.Parallel()
-	bEq(t, "paths", WriteVerbPaths, IDSet{
+	bEq(t, "paths", WriteVerbPaths(), IDSet{
 		"/v1/write_container": {}, "/v1/create_note": {}, "/v1/set_properties": {}, "/v1/delete_note": {},
 		"/v1/delete_note/live": {}, "/v1/restore_note": {}, "/v1/move_blocks": {},
 	})
-	if WriteVerbPaths.Has("/v1/read_container") {
+	if WriteVerbPaths().Has("/v1/read_container") {
 		t.Error("a read verb may carry an assertion")
 	}
 }
@@ -80,7 +80,7 @@ func bJtis(t *testing.T, now time.Time, maxEntries int) (*MemoryJtiStore, func(t
 
 func bClaim(t *testing.T, s *MemoryJtiStore, jti string, exp int64) bool {
 	t.Helper()
-	ok, err := s.ClaimJti(bg, jti, exp)
+	ok, err := s.ClaimJti(bg(), jti, exp)
 	bMust(t, err)
 
 	return ok
@@ -120,7 +120,7 @@ func TestMemoryJtiStoreRefusesAClaimWhenFullOfLiveOnes(t *testing.T) {
 	t.Parallel()
 	memoryJtiStore, set := bJtis(t, time.Unix(1000, 0), 1)
 	bEq(t, "first", bClaim(t, memoryJtiStore, "a", 2000), true)
-	_, err := memoryJtiStore.ClaimJti(bg, "b", 2000)
+	_, err := memoryJtiStore.ClaimJti(bg(), "b", 2000)
 	if !errors.Is(err, expiring.ErrFull) {
 		t.Errorf("error = %v, want ErrFull", err)
 	}

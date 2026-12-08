@@ -37,9 +37,11 @@ const (
 
 // MetadataKeys are the metadata keys this producer emits: the de facto
 // vocabulary.
-var MetadataKeys = []string{
-	title, "date_sent", "source_path", "tags", "container", "revision",
-	"author_kind", "created_at", "updated_at", "lifecycle", "schema_type",
+func MetadataKeys() []string {
+	return []string{
+		title, "date_sent", "source_path", "tags", "container", "revision",
+		"author_kind", "created_at", "updated_at", "lifecycle", "schema_type",
+	}
 }
 
 const mask63 = uint64(1)<<63 - 1
@@ -117,7 +119,8 @@ func NoteEvent(noteProjection NoteProjection, now time.Time) (kafkatopics.Consci
 		metadata["revision"] = *noteProjection.Revision
 	}
 	for key, value := range map[string]string{
-		"author_kind": noteProjection.AuthorKind, "created_at": noteProjection.CreatedAt, "updated_at": noteProjection.UpdatedAt, "lifecycle": noteProjection.Lifecycle,
+		"author_kind": noteProjection.AuthorKind, "created_at": noteProjection.CreatedAt,
+		"updated_at": noteProjection.UpdatedAt, "lifecycle": noteProjection.Lifecycle,
 		"schema_type": noteProjection.SchemaType,
 	} {
 		if value != "" {
@@ -240,7 +243,8 @@ func (p *ConsciousnessPublisher) Retract(ctx context.Context, node string) bool 
 	key, err := NoteKey(node)
 	if err == nil {
 		var record *kgo.Record
-		if record, err = p.tombstone(ConsciousnessTopic, key); err == nil {
+		record, err = p.tombstone(ConsciousnessTopic, key)
+		if err == nil {
 			err = p.producer.Produce(ctx, record)
 		}
 	}

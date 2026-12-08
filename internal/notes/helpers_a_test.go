@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
@@ -84,7 +86,7 @@ func sweepTagFaults(t *testing.T, build func() TagStore, run func(TagStore) erro
 // mintNote creates a note by title and answers its token.
 func mintNote(t *testing.T, d chaosdial.Dial, title string, tags TagStore) string {
 	t.Helper()
-	r, err := CreateNote(bg, d, scope, CreateNoteInput{Title: title}, tags, nil)
+	r, err := CreateNote(bg(), d, scope, CreateNoteInput{Title: title}, tags, nil)
 	if err != nil {
 		t.Fatalf("CreateNote(%q): %v", title, err)
 	}
@@ -95,10 +97,8 @@ func mintNote(t *testing.T, d chaosdial.Dial, title string, tags TagStore) strin
 // valuesOf is the sorted values of a node's edges under predicate.
 func valuesOf(t *testing.T, d chaosdial.Dial, id, predicate string) []string {
 	t.Helper()
-	edges, err := d.Edges(bg, id)
-	if err != nil {
-		t.Fatal(err)
-	}
+	edges, err := d.Edges(bg(), id)
+	asserts.NoErr(t, err)
 	out := []string{}
 	for _, e := range edges {
 		if e.Predicate == predicate {

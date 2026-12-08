@@ -37,9 +37,11 @@ func mountDoor(
 	getenv func(string) string,
 	gate *actGate,
 ) error {
-	if err := mcpserve.Arm(ctx, server, mcpserve.DoorOpts{
+	declarePersonalHistory()
+	err := mcpserve.Arm(ctx, server, mcpserve.DoorOpts{
 		Star: Star, Brokers: brokers, Registerer: reg, InputSchemaMode: mcpserve.InputSchemaOff,
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("mcpserve.Arm: %w", err)
 	}
 	opts := doorOptions()

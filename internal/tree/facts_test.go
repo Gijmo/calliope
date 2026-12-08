@@ -74,10 +74,10 @@ func TestTurnsDigestIsExactlySixteenLowerCaseHex(t *testing.T) {
 
 func TestValidateRefusesAPredicateOutsideTheAllowList(t *testing.T) {
 	t.Parallel()
-	refuses(t, []SlotFact{lit("madeUp", "v")}, "t", KindAdd,
-		`facts: predicate "madeUp" is not allowed (allowed: authoredBy, writtenIn, fromCheckpoint, quotes, links, writtenAt, authorKind, contentHash, signedAs, inSeat, authored, legacyId, spanFrom, spanTo, turnsDigest)`)
-	refuses(t, []SlotFact{lit("<tag>&", "v")}, "t", KindAdd,
-		`facts: predicate "<tag>&" is not allowed (allowed: authoredBy, writtenIn, fromCheckpoint, quotes, links, writtenAt, authorKind, contentHash, signedAs, inSeat, authored, legacyId, spanFrom, spanTo, turnsDigest)`)
+	const allowed = `(allowed: authoredBy, writtenIn, fromCheckpoint, quotes, links, writtenAt, authorKind, ` +
+		`contentHash, signedAs, inSeat, authored, legacyId, spanFrom, spanTo, turnsDigest)`
+	refuses(t, []SlotFact{lit("madeUp", "v")}, "t", KindAdd, `facts: predicate "madeUp" is not allowed `+allowed)
+	refuses(t, []SlotFact{lit("<tag>&", "v")}, "t", KindAdd, `facts: predicate "<tag>&" is not allowed `+allowed)
 }
 
 func TestValidateRefusesBirthOnlyIdentityOnAnUpdate(t *testing.T) {
@@ -86,9 +86,7 @@ func TestValidateRefusesBirthOnlyIdentityOnAnUpdate(t *testing.T) {
 		"facts: authoredBy is set when the block is added; an update may carry only contentHash, quotes, links, authored, "+
 			"spanFrom, spanTo, turnsDigest")
 	_, err := ValidateSlotFacts([]SlotFact{lit(quotes, "s#1")}, "t", KindUpdate)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 }
 
 func TestValidateHoldsEachFactToExactlyOneTarget(t *testing.T) {
@@ -197,6 +195,7 @@ func edge(predicate, value string, domain ...string) chaosdial.NodeEdge {
 }
 
 func removed(t *testing.T, ops []chaosdial.Op) []string {
+	t.Helper()
 	out := make([]string, 0, len(ops))
 	for _, o := range ops {
 		out = append(out, asserts.As[string](t, o["predicate"])+"="+asserts.As[string](t, o["to_literal"]))

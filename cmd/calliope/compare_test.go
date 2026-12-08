@@ -11,24 +11,26 @@ import (
 	"time"
 )
 
-var placeholders = map[string]func(any) bool{
-	"<<instant>>":  textRule(`^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$`),
-	"<<uuid>>":     textRule(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`),
-	"<<hex64>>":    textRule(`^[0-9a-f]{64}$`),
-	"<<hex32>>":    textRule(`^[0-9a-f]{32}$`),
-	"<<ip>>":       textRule(`(?i)^(::ffff:)?(\d{1,3}\.){3}\d{1,3}$|^[0-9a-f:]+$`),
-	"<<listener>>": textRule(`^plaintext:\d+$`),
-	"<<number>>": func(v any) bool {
-		n, ok := v.(float64)
+func placeholders() map[string]func(any) bool {
+	return map[string]func(any) bool{
+		"<<instant>>":  textRule(`^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$`),
+		"<<uuid>>":     textRule(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`),
+		"<<hex64>>":    textRule(`^[0-9a-f]{64}$`),
+		"<<hex32>>":    textRule(`^[0-9a-f]{32}$`),
+		"<<ip>>":       textRule(`(?i)^(::ffff:)?(\d{1,3}\.){3}\d{1,3}$|^[0-9a-f:]+$`),
+		"<<listener>>": textRule(`^plaintext:\d+$`),
+		"<<number>>": func(v any) bool {
+			n, ok := v.(float64)
 
-		return ok && !math.IsInf(n, 0) && !math.IsNaN(n)
-	},
-	"<<string>>": func(v any) bool {
-		s, ok := v.(string)
+			return ok && !math.IsInf(n, 0) && !math.IsNaN(n)
+		},
+		"<<string>>": func(v any) bool {
+			s, ok := v.(string)
 
-		return ok && s != ""
-	},
-	"<<any>>": func(v any) bool { return v != nil },
+			return ok && s != ""
+		},
+		"<<any>>": func(v any) bool { return v != nil },
+	}
 }
 
 func textRule(pattern string) func(any) bool {
@@ -59,7 +61,7 @@ func mismatch(want, got any, at string) []string {
 func diff(want, got any, where string) []string {
 	switch wanted := want.(type) {
 	case string:
-		if rule, ok := placeholders[wanted]; ok {
+		if rule, ok := placeholders()[wanted]; ok {
 			if rule(got) {
 				return nil
 			}

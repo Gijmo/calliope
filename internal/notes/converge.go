@@ -20,7 +20,9 @@ const ConvergeModeEnv = "CALLIOPE_CONVERGE_MODE"
 const convergeAuthor = "calliope"
 
 // ConvergeCases are the disagreement cases; all three gate the enforce flip.
-var ConvergeCases = []string{converge.CaseOutcome, converge.CaseOps, converge.CaseRefusal}
+func ConvergeCases() []string {
+	return []string{converge.CaseOutcome, converge.CaseOps, converge.CaseRefusal}
+}
 
 // ConvergeMode is legacy (the core is not called) or witness. Anything but
 // legacy is witness.

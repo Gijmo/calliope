@@ -8,7 +8,7 @@ import (
 
 func admit(t *testing.T, d chaosdial.Dial, ops []chaosdial.Op, scope string) chaosdial.AdmitResult {
 	t.Helper()
-	res, err := d.Admit(bg, ops, scope, nil)
+	res, err := d.Admit(bg(), ops, scope, nil)
 	noErr(t, err)
 
 	return res
@@ -96,7 +96,7 @@ func TestTreeReordersWithoutMintingAndRepointsWithoutReordering(t *testing.T) {
 	}
 	eq(t, got, []string{second, first}, "order after the reorder")
 
-	held, err := ContentHeldGraphs(bg, rig.dial, second, "2")
+	held, err := ContentHeldGraphs(bg(), rig.dial, second, "2")
 	noErr(t, err)
 	admit(t, rig.dial, RepointOps(second, "2", "9", held), testNotes)
 	for _, s := range rig.tree(doc) {
@@ -112,7 +112,7 @@ func TestTreeRemovesASlotsThreeFactsAndOnlyThose(t *testing.T) {
 	doc := rig.note("doc")
 	s1 := admit(t, rig.dial, BirthOps(doc, "b:a0", "a0", ContentFact("5")), testNotes).Minted[0]
 	admit(t, rig.dial, BirthOps(doc, "b:a1", "a1", ContentFact("6")), testNotes)
-	held, err := HeldGraphs(bg, rig.dial, s1, doc, "a0", ContentFact("5"))
+	held, err := HeldGraphs(bg(), rig.dial, s1, doc, "a0", ContentFact("5"))
 	noErr(t, err)
 	admit(t, rig.dial, RemoveOps(s1, doc, "a0", ContentFact("5"), held), testNotes)
 	tree := rig.tree(doc)
@@ -126,7 +126,7 @@ func TestTreeSurfacesADanglingSlotInsteadOfSkippingIt(t *testing.T) {
 	r := newRig(t)
 	doc := r.note("doc")
 	slot := admit(t, r.dial, BirthOps(doc, "b:a0", "a0", ContentFact("3")), testNotes).Minted[0]
-	admit(t, r.dial, RepointOps(slot, "3", "3", ownScope)[:1], testNotes)
+	admit(t, r.dial, RepointOps(slot, "3", "3", ownScope())[:1], testNotes)
 	eq(t, r.tree(doc), []Slot{{Slot: slot, Position: "a0"}}, "tree")
 }
 
@@ -188,7 +188,7 @@ func TestTreeReadWithFactsCarriesThemAndWithoutDoesNot(t *testing.T) {
 	rig := newRig(t)
 	doc := rig.note("doc")
 	rig.write(doc, []Op{addFacts("t", "a0", lit(authorkind, "ai")), add("u", "a1")})
-	with, err := ReadTree(bg, rig.dial, doc, true)
+	with, err := ReadTree(bg(), rig.dial, doc, true)
 	noErr(t, err)
 	eq(t, with[0].Facts, []BlockFact{{Predicate: authorkind, Form: literal2, Value: "ai"}}, "facts")
 	eq(t, with[1].Facts, []BlockFact{}, "facts of a slot with none")
@@ -202,19 +202,19 @@ func TestTreeHeldGraphsPinsToTheGraphsHoldingEachFact(t *testing.T) {
 	rig := newRig(t)
 	doc := rig.note("doc")
 	slot := admit(t, rig.dial, BirthOps(doc, "b:a0", "a0", ContentFact("5")), "documents").Minted[0]
-	held, err := HeldGraphs(bg, rig.dial, slot, doc, "a0", ContentFact("5"))
+	held, err := HeldGraphs(bg(), rig.dial, slot, doc, "a0", ContentFact("5"))
 	noErr(t, err)
 	g := chaosdial.ScopeHash("documents")
 	eq(t, held, SlotHeld{Member: HeldIn{g}, Position: HeldIn{g}, Fourth: HeldIn{g}}, "held")
-	absent, err := HeldGraphs(bg, rig.dial, slot, doc, "zz", ContentFact("6"))
+	absent, err := HeldGraphs(bg(), rig.dial, slot, doc, "zz", ContentFact("6"))
 	noErr(t, err)
-	eq(t, absent.Position, ownScope, "a fact held nowhere answers the batch's own scope")
-	plain, err := HeldGraphs(bg, plainDial{rig.dial}, slot, doc, "a0", ContentFact("5"))
+	eq(t, absent.Position, ownScope(), "a fact held nowhere answers the batch's own scope")
+	plain, err := HeldGraphs(bg(), plainDial{rig.dial}, slot, doc, "a0", ContentFact("5"))
 	noErr(t, err)
-	eq(t, plain, slotOwnScope, "a dial that cannot say")
-	own, err := ContentHeldGraphs(bg, plainDial{rig.dial}, slot, "5")
+	eq(t, plain, slotOwnScope(), "a dial that cannot say")
+	own, err := ContentHeldGraphs(bg(), plainDial{rig.dial}, slot, "5")
 	noErr(t, err)
-	eq(t, own, ownScope, "content on a dial that cannot say")
+	eq(t, own, ownScope(), "content on a dial that cannot say")
 }
 
 func TestTreeHeldGraphsDedupesAFactHeldInOneGraphTwice(t *testing.T) {

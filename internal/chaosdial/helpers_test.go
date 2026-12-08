@@ -8,10 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/stellar-core-go/mcpclient"
 )
 
-var bg = context.Background()
+func bg() context.Context { return context.Background() }
 
 const scope = "notes"
 
@@ -95,7 +97,7 @@ func noEnv(string) (string, bool) { return "", false }
 
 func mustAdmit(t *testing.T, d Dial, ops []Op) AdmitResult {
 	t.Helper()
-	res, err := d.Admit(bg, ops, scope, nil)
+	res, err := d.Admit(bg(), ops, scope, nil)
 	if err != nil {
 		t.Fatalf("Admit: %v", err)
 	}
@@ -115,14 +117,10 @@ func same(t *testing.T, name string, got, want any) {
 func asJSON(t *testing.T, v any) any {
 	t.Helper()
 	raw, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	var out any
 	err = json.Unmarshal(raw, &out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return out
 }

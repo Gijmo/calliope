@@ -4,37 +4,41 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
 )
 
 type sinkFunc func(context.Context, Authorship) error
 
 func (f sinkFunc) RecordAuthorship(ctx context.Context, row Authorship) error { return f(ctx, row) }
 
-var rob = Author{
-	AuthoredBy: testHumanRobfischer1,
-	Subject:    "spiffe://notusmi.com/human/robfischer1",
-	Via:        testStarCharon,
-	JTI:        "j1",
-	Verb:       testWriteContainer,
+func rob() Author {
+	return Author{
+		AuthoredBy: testHumanRobfischer1,
+		Subject:    "spiffe://notusmi.com/human/robfischer1",
+		Via:        testStarCharon,
+		JTI:        "j1",
+		Verb:       testWriteContainer,
+	}
 }
 
 func TestContextAccessors(t *testing.T) {
 	t.Parallel()
-	if _, ok := AuthorFrom(bg); ok {
+	if _, ok := AuthorFrom(bg()); ok {
 		t.Error("an unattributed context has an author")
 	}
-	if OnBehalfOf(bg) != "" {
+	if OnBehalfOf(bg()) != "" {
 		t.Error("an unattributed context is on behalf of someone")
 	}
-	withAuthor := WithAuthor(bg, rob)
-	if got, ok := AuthorFrom(withAuthor); !ok || got != rob {
+	withAuthor := WithAuthor(bg(), rob())
+	if got, ok := AuthorFrom(withAuthor); !ok || got != rob() {
 		t.Errorf("AuthorFrom = %+v, %v", got, ok)
 	}
-	if OnBehalfOf(withAuthor) != rob.Subject {
+	if OnBehalfOf(withAuthor) != rob().Subject {
 		t.Errorf("OnBehalfOf(author) = %q", OnBehalfOf(withAuthor))
 	}
 	session := "spiffe://notusmi.com/session/abc"
-	withSession := WithCallerSubject(bg, session)
+	withSession := WithCallerSubject(bg(), session)
 	if OnBehalfOf(withSession) != session {
 		t.Errorf("OnBehalfOf(session) = %q", OnBehalfOf(withSession))
 	}
@@ -42,7 +46,7 @@ func TestContextAccessors(t *testing.T) {
 		t.Error("a caller subject is no author")
 	}
 	both := WithCallerSubject(withAuthor, session)
-	if OnBehalfOf(both) != rob.Subject {
+	if OnBehalfOf(both) != rob().Subject {
 		t.Errorf("the verified human wins over the caller, got %q", OnBehalfOf(both))
 	}
 }
@@ -56,7 +60,7 @@ func TestAttributingRecordsTheAuthorOfAnAdmittedBatch(t *testing.T) {
 
 		return nil
 	}))
-	res, err := d.Admit(WithAuthor(bg, rob), []Op{OpCreate(testNote, "n")}, scope, nil)
+	res, err := d.Admit(WithAuthor(bg(), rob()), []Op{OpCreate(testNote, "n")}, scope, nil)
 	if err != nil || !res.Admitted {
 		t.Fatalf("admit = %+v, %v", res, err)
 	}
@@ -74,15 +78,11 @@ func TestAttributingRecordsNothingWithoutAnAuthorOrAnAdmit(t *testing.T) {
 
 		return nil
 	}))
-	_, err := dial.Admit(bg, []Op{OpCreate(testNote, "n")}, scope, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err := dial.Admit(bg(), []Op{OpCreate(testNote, "n")}, scope, nil)
+	asserts.NoErr(t, err)
 	fixture.RefuseAll([]any{1})
-	_, err = dial.Admit(WithAuthor(bg, rob), []Op{OpCreate(testNote, "m")}, scope, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err = dial.Admit(WithAuthor(bg(), rob()), []Op{OpCreate(testNote, "m")}, scope, nil)
+	asserts.NoErr(t, err)
 	if len(rows) != 0 {
 		t.Errorf("rows = %+v", rows)
 	}
@@ -92,7 +92,8 @@ func TestAttributingPassesAConflictThrough(t *testing.T) {
 	t.Parallel()
 	f := NewFixture()
 	d := Attributing(f, sinkFunc(func(context.Context, Authorship) error { return nil }))
-	_, err := d.Admit(WithAuthor(bg, rob), nil, scope, []Expect{{S: "s", Predicate: "p", Held: []Held{HeldLiteral("x")}}})
+	expect := []Expect{{S: "s", Predicate: "p", Held: []Held{HeldLiteral("x")}}}
+	_, err := d.Admit(WithAuthor(bg(), rob()), nil, scope, expect)
 	if !IsConflict(err) {
 		t.Errorf("err = %v", err)
 	}
@@ -101,7 +102,7 @@ func TestAttributingPassesAConflictThrough(t *testing.T) {
 func TestAttributingNamesTheTransactionWhenTheSinkFails(t *testing.T) {
 	t.Parallel()
 	d := Attributing(NewFixture(), sinkFunc(func(context.Context, Authorship) error { return errDiskFull }))
-	_, err := d.Admit(WithAuthor(bg, rob), []Op{OpCreate(testNote, "n")}, scope, nil)
+	_, err := d.Admit(WithAuthor(bg(), rob()), []Op{OpCreate(testNote, "n")}, scope, nil)
 	wantErr(t, err, CodeWireError, "admit: tx 1 landed but its authorship could not be recorded: disk full")
 }
 

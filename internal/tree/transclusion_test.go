@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
@@ -41,14 +43,14 @@ func TestReadContainersResolvesPlacementsAndTheRevisionMovesOnAnOriginEdit(t *te
 	arg, origin := rig.withBlock("a", "v1")
 	buf := rig.note("b")
 	pool := rig.place(buf, origin, "b0")
-	one, err := ReadContainers(bg, rig.facet, []string{buf}, BatchOpts{Texts: true})
+	one, err := ReadContainers(bg(), rig.facet, []string{buf}, BatchOpts{Texts: true})
 	noErr(t, err)
 	if deref(one.Containers[0].Blocks[0].Text) != "v1" || one.Containers[0].Blocks[0].Ref.Slot != origin {
 		t.Fatalf("batch = %+v", one.Containers[0].Blocks[0])
 	}
 	src := rig.block(arg, origin)
 	rig.write(arg, []Op{update(origin, deref(src.BlobID), "v2")})
-	two, err := ReadContainers(bg, rig.facet, []string{buf}, BatchOpts{Texts: true})
+	two, err := ReadContainers(bg(), rig.facet, []string{buf}, BatchOpts{Texts: true})
 	noErr(t, err)
 	if deref(two.Containers[0].Blocks[0].Text) != "v2" || two.Containers[0].Revision == one.Containers[0].Revision ||
 		two.Containers[0].Blocks[0].Slot != pool {
@@ -87,7 +89,7 @@ func TestConcurrentEditsThroughTwoPlacementsExactlyOneWins(t *testing.T) {
 	errs := make([]error, 2)
 	for i, job := range []struct{ container, slot, text string }{{b, pb, "from b"}, {c, pc, "from c"}} {
 		group.Go(func() {
-			_, errs[i] = WriteContainer(bg, rig.facet, job.container, []Op{update(job.slot, base, job.text)}, "")
+			_, errs[i] = WriteContainer(bg(), rig.facet, job.container, []Op{update(job.slot, base, job.text)}, "")
 		})
 	}
 	group.Wait()
@@ -117,7 +119,7 @@ func TestAStaleOldBlobIDThroughAPlacementIsAConflictAndWritesNothing(t *testing.
 	p := rig.place(b, origin, "b0")
 	stale := deref(rig.block(arg, origin).BlobID)
 	rig.write(arg, []Op{update(origin, stale, "two")})
-	_, err := WriteContainer(bg, rig.facet, b, []Op{update(p, stale, "three")}, "")
+	_, err := WriteContainer(bg(), rig.facet, b, []Op{update(p, stale, "three")}, "")
 	_ = asCode(t, err, chaosdial.CodeConflict)
 	if deref(rig.block(arg, origin).Text) != "two" {
 		t.Fatal("a conflicting edit wrote")
@@ -130,7 +132,7 @@ func TestTwoOpsRewritingOneOriginInOneSaveAreRefused(t *testing.T) {
 	a, origin := r.withBlock("a", "x")
 	p := r.place(a, origin, "b0")
 	blob := deref(r.block(a, origin).BlobID)
-	_, err := WriteContainer(bg, r.facet, a, []Op{update(origin, blob, "y"), update(p, blob, "z")}, "")
+	_, err := WriteContainer(bg(), r.facet, a, []Op{update(origin, blob, "y"), update(p, blob, "z")}, "")
 	pe := placementCode(t, err, CodeBadArgs)
 	hasSub(t, pe, "ops 0 and 1 both rewrite slot "+origin)
 }
@@ -143,7 +145,7 @@ func TestAnEditThroughAPlacementCarriesNoSlotFactsButContentHash(t *testing.T) {
 	pool := rig.place(buf, origin, "b0")
 	blob := deref(rig.block(buf, pool).BlobID)
 	_, err := WriteContainer(
-		bg,
+		bg(),
 		rig.facet,
 		buf,
 		[]Op{update(pool, blob, "y", lit(links, "https://x"), lit("signedAs", "s"))},
@@ -151,7 +153,7 @@ func TestAnEditThroughAPlacementCarriesNoSlotFactsButContentHash(t *testing.T) {
 	)
 	pe := placementCode(t, err, CodeBadArgs)
 	hasSub(t, pe, "may carry only contentHash (the origin's), not links, signedAs")
-	_, err = WriteContainer(bg, rig.facet, buf, []Op{update(pool, blob, "y", chaosdialHash())}, "")
+	_, err = WriteContainer(bg(), rig.facet, buf, []Op{update(pool, blob, "y", chaosdialHash())}, "")
 	if err != nil {
 		t.Fatalf("a contentHash through a placement: %v", err)
 	}
@@ -173,10 +175,10 @@ func TestCoincidentalIdenticalBlobsStayIndependent(t *testing.T) {
 	if deref(rig.block(arg, origin).Text) != "verified" || deref(rig.block(testCase, twin).Text) != "TODO: verify" {
 		t.Fatal("an edit through a placement leaked to the twin")
 	}
-	got, err := PlacementsOf(bg, rig.dial, twin)
+	got, err := PlacementsOf(bg(), rig.dial, twin)
 	noErr(t, err)
 	eq(t, got, []Placement{}, "the twin's placements")
-	got, err = PlacementsOf(bg, rig.dial, origin)
+	got, err = PlacementsOf(bg(), rig.dial, origin)
 	noErr(t, err)
 	eq(t, got, []Placement{{Slot: pool, Container: buf}}, "the origin's placements")
 }
@@ -188,7 +190,7 @@ func TestAChainIsRefusedOneHopOnly(t *testing.T) {
 	b := rig.note("b")
 	p := rig.place(b, origin, "b0")
 	c := rig.note("c")
-	_, err := WriteContainer(bg, rig.facet, c, []Op{addRef(p, "a0")}, "")
+	_, err := WriteContainer(bg(), rig.facet, c, []Op{addRef(p, "a0")}, "")
 	pe := placementCode(t, err, CodeBadArgs)
 	hasSub(t, pe, origin)
 	eq(t, rig.tree(c), []Slot{}, "the refused container")
@@ -216,7 +218,7 @@ func TestAPlantedCycleReadsDanglingAndTerminates(t *testing.T) {
 		blocks[1].Ref.Slot != value {
 		t.Fatalf("blocks = %+v", blocks)
 	}
-	_, err := WriteContainer(bg, rig.facet, client, []Op{addRef(value, "a2")}, "")
+	_, err := WriteContainer(bg(), rig.facet, client, []Op{addRef(value, "a2")}, "")
 	_ = placementCode(t, err, CodeBadArgs)
 }
 
@@ -243,7 +245,7 @@ func TestAPlantedRefToASlotThatIsItselfAPlacementIsNotFollowed(t *testing.T) {
 
 func mustMintBlob(t *testing.T, r *rig, text string) string {
 	t.Helper()
-	id, err := r.blobs.Mint(bg, text)
+	id, err := r.blobs.Mint(bg(), text)
 	noErr(t, err)
 
 	return id
@@ -253,12 +255,12 @@ func TestARefToNoSlotIsNotFoundAndAMalformedRefIsBadArgs(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t)
 	buf := rig.note("b")
-	_, err := WriteContainer(bg, rig.facet, buf, []Op{addRef(strings.Repeat("ab", 32), "a0")}, "")
+	_, err := WriteContainer(bg(), rig.facet, buf, []Op{addRef(strings.Repeat("ab", 32), "a0")}, "")
 	hasSub(t, placementCode(t, err, CodeNotFound), "names no slot holding content")
-	_, err = WriteContainer(bg, rig.facet, buf, []Op{addRef("nope", "a0")}, "")
+	_, err = WriteContainer(bg(), rig.facet, buf, []Op{addRef("nope", "a0")}, "")
 	hasSub(t, placementCode(t, err, CodeBadArgs), "ref nope is not a 64-hex slot token")
 	_, err = WriteContainer(
-		bg,
+		bg(),
 		rig.facet,
 		buf,
 		[]Op{{Kind: KindAdd, Ref: new(strings.Repeat("ab", 32)), Position: "a0", Facts: []SlotFact{}}},
@@ -279,7 +281,7 @@ func TestRemovingAPlacementLeavesTheOriginAndOtherPlacementsAlone(t *testing.T) 
 	if deref(rig.block(arg, origin).Text) != "kept" {
 		t.Fatal("the origin was touched")
 	}
-	pl, err := PlacementsOf(bg, rig.dial, origin)
+	pl, err := PlacementsOf(bg(), rig.dial, origin)
 	noErr(t, err)
 	eq(t, pl, []Placement{}, "placements")
 }
@@ -290,7 +292,7 @@ func TestRemovingAnOriginWithLivePlacementsIsRefusedHasPlacements(t *testing.T) 
 	arg, origin := rig.withBlock("a", "precious")
 	pool := rig.place(rig.note("b"), origin, "b0")
 	src := rig.block(arg, origin)
-	_, err := WriteContainer(bg, rig.facet, arg, []Op{remove(origin, src.Position, deref(src.BlobID))}, "")
+	_, err := WriteContainer(bg(), rig.facet, arg, []Op{remove(origin, src.Position, deref(src.BlobID))}, "")
 	pe := placementCode(t, err, CodeHasPlacements)
 	hasSub(
 		t,
@@ -321,7 +323,7 @@ func TestOrphanRemovesTheOriginAndThePlacementDanglesWithItsRefKept(t *testing.T
 	if !got.Dangling || got.Text != nil || got.BlobID != nil || got.Ref.Slot != origin {
 		t.Fatalf("the orphaned placement = %+v", got)
 	}
-	again, err := OrphanedPlacements(bg, rig.dial, []string{origin, origin})
+	again, err := OrphanedPlacements(bg(), rig.dial, []string{origin, origin})
 	noErr(t, err)
 	eq(t, again, want, "the detector")
 	rig.write(buf, []Op{remove(pool, got.Position, "")})
@@ -369,7 +371,7 @@ func TestContainerHistoryListsEditsMadeAtTheOrigin(t *testing.T) {
 	b := r.note("b")
 	r.place(b, origin, "b0")
 	writeResult := r.write(a, []Op{update(origin, deref(r.block(a, origin).BlobID), "h2")})
-	hist, err := ContainerHistory(bg, r.facet, b)
+	hist, err := ContainerHistory(bg(), r.facet, b)
 	noErr(t, err)
 	txs := make([]int64, 0, len(hist))
 	for _, h := range hist {
@@ -406,7 +408,7 @@ func TestTheDefaultPolicyRefusesACrossTenantPlacement(t *testing.T) {
 	rig := newRig(t)
 	_, origin := rig.withBlock("memo", "a notes block")
 	law := rig.note("law", "governance")
-	_, err := WriteContainer(bg, rig.facet, law, []Op{addRef(origin, "a0")}, "governance")
+	_, err := WriteContainer(bg(), rig.facet, law, []Op{addRef(origin, "a0")}, "governance")
 	pe := placementCode(t, err, CodeCrossTenantPlacement)
 	hasSub(
 		t,
@@ -448,7 +450,8 @@ func TestASaveSpanningTwoTenantsIsRefusedAndWritesNothing(t *testing.T) {
 	p := rig.place(law, origin, "a0", "governance")
 	blob := deref(rig.block(law, p).BlobID)
 	before := len(rig.dial.Admits)
-	_, err := WriteContainer(bg, rig.facet, law, []Op{update(p, blob, "y"), add("a governance line", "b0")}, "governance")
+	ops := []Op{update(p, blob, "y"), add("a governance line", "b0")}
+	_, err := WriteContainer(bg(), rig.facet, law, ops, "governance")
 	pe := placementCode(t, err, CodeBadArgs)
 	hasSub(t, pe, "this save spans tenants notes, governance")
 	if len(rig.dial.Admits) != before {
@@ -463,16 +466,16 @@ func TestTenantOfSlotReadsTheScopeChaosPlacedTheFactsIn(t *testing.T) {
 		return chaosdial.TenantScope(tn, func(string) (string, bool) { return "", false })
 	}
 	res := admit(t, rig.dial, BirthOps(rig.note("c"), "b:a0", "a0", ContentFact("5")), "documents")
-	got, err := TenantOfSlot(bg, rig.dial, res.Minted[0], testNotes, scope)
+	got, err := TenantOfSlot(bg(), rig.dial, res.Minted[0], testNotes, scope)
 	noErr(t, err)
 	eq(t, got, "documents", "a slot placed in documents")
 	bare := admit(t, rig.dial, []chaosdial.Op{chaosdial.OpCreate("Block", "s")}, testNotes).Minted[0]
-	got, _ = TenantOfSlot(bg, rig.dial, bare, "threads", scope)
+	got, _ = TenantOfSlot(bg(), rig.dial, bare, "threads", scope)
 	eq(t, got, "threads", "a slot with no tree fact answers the fallback")
-	got, _ = TenantOfSlot(bg, plainDial{rig.dial}, res.Minted[0], "threads", scope)
+	got, _ = TenantOfSlot(bg(), plainDial{rig.dial}, res.Minted[0], "threads", scope)
 	eq(t, got, "threads", "a dial that cannot say answers the fallback")
 	elsewhere := admit(t, rig.dial, BirthOps(rig.note("d"), "b:a0", "a0", ContentFact("6")), "somewhere-else").Minted[0]
-	got, _ = TenantOfSlot(bg, rig.dial, elsewhere, "comments", scope)
+	got, _ = TenantOfSlot(bg(), rig.dial, elsewhere, "comments", scope)
 	eq(t, got, "comments", "a slot in no tenant's scope answers the fallback")
 }
 
@@ -481,20 +484,20 @@ func TestFanOutContainersNamesEveryOtherContainerReadingAnEditedBlock(t *testing
 	rig := newRig(t)
 	arg, origin := rig.withBlock("a", "src")
 	buf, client := rig.note("b"), rig.note("c")
-	pb := rig.place(buf, origin, "b0")
+	placed := rig.place(buf, origin, "b0")
 	rig.place(client, origin, "b0")
 	lone, loneSlot := rig.withBlock("lone", "nobody places me")
 
-	got, err := FanOutContainers(bg, rig.dial, []string{pb}, buf)
+	got, err := FanOutContainers(bg(), rig.dial, []string{placed}, buf)
 	noErr(t, err)
 	eq(t, got, sorted([]string{arg, client}), "an edit through a placement")
-	got, err = FanOutContainers(bg, rig.dial, []string{origin, origin}, arg)
+	got, err = FanOutContainers(bg(), rig.dial, []string{origin, origin}, arg)
 	noErr(t, err)
 	eq(t, got, sorted([]string{buf, client}), "an edit at the origin")
-	got, err = FanOutContainers(bg, rig.dial, []string{loneSlot}, lone)
+	got, err = FanOutContainers(bg(), rig.dial, []string{loneSlot}, lone)
 	noErr(t, err)
 	eq(t, got, []string{}, "a block nobody places")
-	got, err = FanOutContainers(bg, plainDial{rig.dial}, []string{pb}, buf)
+	got, err = FanOutContainers(bg(), plainDial{rig.dial}, []string{placed}, buf)
 	noErr(t, err)
 	eq(t, got, []string{}, "a dial that cannot say")
 }
@@ -503,10 +506,10 @@ func TestContainersOfAndPlacementsOfAnswerNothingOnADialThatCannotSay(t *testing
 	t.Parallel()
 	r := newRig(t)
 	_, origin := r.withBlock("a", "x")
-	homes, err := ContainersOf(bg, plainDial{r.dial}, []string{origin})
+	homes, err := ContainersOf(bg(), plainDial{r.dial}, []string{origin})
 	noErr(t, err)
 	eq(t, homes, map[string]string{}, "homes")
-	pl, err := PlacementsOf(bg, plainDial{r.dial}, origin)
+	pl, err := PlacementsOf(bg(), plainDial{r.dial}, origin)
 	noErr(t, err)
 	eq(t, pl, []Placement{}, "placements")
 }
@@ -514,13 +517,9 @@ func TestContainersOfAndPlacementsOfAnswerNothingOnADialThatCannotSay(t *testing
 func TestPolicies(t *testing.T) {
 	t.Parallel()
 	err := DefaultPlacementPolicy(PlacementRequest{FromTenant: testNotes, ToTenant: testNotes})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	err = AllowAllPlacements(PlacementRequest{FromTenant: testNotes, ToTenant: "threads"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 }
 
 func TestAWriteThroughRefusalNamesTheAction(t *testing.T) {
@@ -532,7 +531,7 @@ func TestAWriteThroughRefusalNamesTheAction(t *testing.T) {
 	p := rig.place(law, origin, "a0", "governance")
 	rig.facet.Policy = nil
 	blob := deref(rig.block(law, p).BlobID)
-	_, err := WriteContainer(bg, rig.facet, law, []Op{update(p, blob, "y")}, "governance")
+	_, err := WriteContainer(bg(), rig.facet, law, []Op{update(p, blob, "y")}, "governance")
 	hasSub(
 		t,
 		placementCode(t, err, CodeCrossTenantPlacement),

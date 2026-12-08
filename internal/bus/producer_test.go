@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
@@ -12,14 +14,10 @@ func TestMemoryProducerKeepsRecordsInOrder(t *testing.T) {
 	t.Parallel()
 	memoryProducer := &MemoryProducer{}
 	record, buf, client := &kgo.Record{Topic: "a"}, &kgo.Record{Topic: "b"}, &kgo.Record{Topic: "c"}
-	err := memoryProducer.Produce(bg, record, buf)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = memoryProducer.Produce(bg, client)
-	if err != nil {
-		t.Fatal(err)
-	}
+	err := memoryProducer.Produce(bg(), record, buf)
+	asserts.NoErr(t, err)
+	err = memoryProducer.Produce(bg(), client)
+	asserts.NoErr(t, err)
 	got := memoryProducer.Records()
 	if len(got) != 3 || got[0] != record || got[1] != buf || got[2] != client {
 		t.Fatalf("records = %v", got)
@@ -33,7 +31,7 @@ func TestMemoryProducerKeepsRecordsInOrder(t *testing.T) {
 func TestMemoryProducerFailsEveryCallWithErr(t *testing.T) {
 	t.Parallel()
 	p := &MemoryProducer{Err: errBoom}
-	err := p.Produce(bg, &kgo.Record{Topic: "a"})
+	err := p.Produce(bg(), &kgo.Record{Topic: "a"})
 	if !errors.Is(err, errBoom) {
 		t.Fatalf("Produce error = %v, want errBoom", err)
 	}
@@ -61,12 +59,12 @@ func TestKafkaProducerReportsTheFirstError(t *testing.T) {
 	client := &stubClient{}
 	kafkaProducer := &KafkaProducer{client: client}
 	rec := &kgo.Record{Topic: "t"}
-	err := kafkaProducer.Produce(bg, rec)
+	err := kafkaProducer.Produce(bg(), rec)
 	if err != nil || len(client.sent) != 1 || client.sent[0] != rec {
 		t.Fatalf("Produce = %v, sent %v", err, client.sent)
 	}
 	client.results = kgo.ProduceResults{{Err: errBoom}}
-	err = kafkaProducer.Produce(bg, rec)
+	err = kafkaProducer.Produce(bg(), rec)
 	if !errors.Is(err, errBoom) {
 		t.Fatalf("Produce error = %v, want errBoom", err)
 	}
@@ -79,9 +77,7 @@ func TestKafkaProducerReportsTheFirstError(t *testing.T) {
 func TestNewKafkaProducerDialsNothingUntilTheFirstBatch(t *testing.T) {
 	t.Parallel()
 	p, err := NewKafkaProducer("127.0.0.1:1", "calliope-test")
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	p.Close()
 }
 

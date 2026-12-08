@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/twmb/franz-go/pkg/kgo"
 
@@ -29,14 +31,10 @@ import (
 func quiet() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 func TestMainExitsWithTheCodeExecuteReturns(t *testing.T) {
-	code := -1
-	prev, prevArgs := exit, os.Args
-	exit = func(c int) { code = c }
-	os.Args = []string{"calliope", "serve"}
-	t.Cleanup(func() { exit, os.Args = prev, prevArgs })
-	main()
-	if code != 2 {
-		t.Errorf("main exited %d, want 2", code)
+	t.Parallel()
+	code, _ := runBin(t, buildBin(t), nil, "serve")
+	if code != exitUsage {
+		t.Errorf("main exited %d, want %d", code, exitUsage)
 	}
 }
 
@@ -57,9 +55,7 @@ func TestHealthcheckRefusesADoorThatAnswersNotOK(t *testing.T) {
 	}))
 	defer srv.Close()
 	_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	t.Setenv(rest.EnvPlaintextPort, port)
 	if code := healthcheck(); code != 1 {
 		t.Errorf("healthcheck = %d, want 1", code)
@@ -80,9 +76,7 @@ func TestExecuteServesUntilSIGTERMAndReportsAConfigFailure(t *testing.T) {
 	go func() { done <- execute(nil) }()
 	awaitReady(t, port, done)
 	err := syscall.Kill(os.Getpid(), syscall.SIGTERM)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	if code := <-done; code != 0 {
 		t.Errorf("execute = %d, want 0", code)
 	}
@@ -116,40 +110,38 @@ type memoryProducer struct{ closed bool }
 func (*memoryProducer) Produce(context.Context, ...*kgo.Record) error { return nil }
 func (p *memoryProducer) Close()                                      { p.closed = true }
 
-func stubBoot(t *testing.T, database pgdb.DB) {
-	t.Helper()
-	prevConnect, prevProducer, prevTelemetry := connect, newProducer, startTelemetry
-	connect = func(context.Context, string, dbauth.SVIDSource) (pgdb.DB, func(), error) {
-		if database == nil {
-			return nil, nil, errNoDatabase
-		}
+func stubSeams(database pgdb.DB) Seams {
+	return Seams{
+		Connect: func(context.Context, string, dbauth.SVIDSource) (pgdb.DB, func(), error) {
+			if database == nil {
+				return nil, nil, errNoDatabase
+			}
 
-		return database, func() {}, nil
+			return database, func() {}, nil
+		},
+		NewProducer: func(string, string) (producer, error) { return &memoryProducer{}, nil },
+		StartTelemetry: func(context.Context, telemetry.Config, time.Duration) telemetry.Shutdown {
+			return func(context.Context) error { return errLate }
+		},
 	}
-	newProducer = func(string, string) (producer, error) { return &memoryProducer{}, nil }
-	startTelemetry = func(context.Context, telemetry.Config, time.Duration) telemetry.Shutdown {
-		return func(context.Context) error { return errLate }
-	}
-	t.Cleanup(func() { connect, newProducer, startTelemetry = prevConnect, prevProducer, prevTelemetry })
 }
 
-func bootConfig(t *testing.T, env map[string]string) Config {
+func bootConfig(t *testing.T, database pgdb.DB, env map[string]string) Config {
 	t.Helper()
 	env["CALLIOPE_MCP_BACKEND"] = ""
 	env["DATABASE_URL"] = "postgres://stub"
 	env["STELLAR_CALLS_SINK"] = "stdout"
 	cfg, err := LoadConfig(func(k string) string { return env[k] })
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
+	cfg.Seams = stubSeams(database)
 
 	return cfg
 }
 
 func TestServeOnTheDatabaseBackendBootsAndStops(t *testing.T) {
-	stubBoot(t, fakeDB{})
+	t.Parallel()
 	port := freePort(t)
-	cfg := bootConfig(t, map[string]string{
+	cfg := bootConfig(t, fakeDB{}, map[string]string{
 		rest.EnvPlaintextPort: port, "KAFKA_BOOTSTRAP": "broker:9092", "CALLIOPE_EROS_URL": "http://eros",
 	})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -164,37 +156,39 @@ func TestServeOnTheDatabaseBackendBootsAndStops(t *testing.T) {
 }
 
 func TestServeRefusesToStartWhenABootStepFails(t *testing.T) {
+	t.Parallel()
 	t.Run("connect", func(t *testing.T) {
-		stubBoot(t, nil)
-		err := serve(context.Background(), bootConfig(t, map[string]string{}), quiet())
+		t.Parallel()
+		err := serve(context.Background(), bootConfig(t, nil, map[string]string{}), quiet())
 		if err == nil {
 			t.Error("a database that will not open must refuse")
 		}
 	})
 	t.Run("schema", func(t *testing.T) {
-		stubBoot(t, fakeDB{err: errDown})
-		err := serve(context.Background(), bootConfig(t, map[string]string{}), quiet())
+		t.Parallel()
+		err := serve(context.Background(), bootConfig(t, fakeDB{err: errDown}, map[string]string{}), quiet())
 		if err == nil {
 			t.Error("a schema that will not bootstrap must refuse")
 		}
 	})
 	t.Run("producer", func(t *testing.T) {
-		stubBoot(t, fakeDB{})
-		newProducer = func(string, string) (producer, error) { return nil, errNoBroker }
-		cfg := bootConfig(t, map[string]string{"KAFKA_BOOTSTRAP": "broker:9092"})
+		t.Parallel()
+		cfg := bootConfig(t, fakeDB{}, map[string]string{"KAFKA_BOOTSTRAP": "broker:9092"})
+		cfg.Seams.NewProducer = func(string, string) (producer, error) { return nil, errNoBroker }
 		err := serve(context.Background(), cfg, quiet())
 		if err == nil {
 			t.Error("a consciousness producer that will not open must refuse")
 		}
-		cfg = bootConfig(t, map[string]string{"CALLIOPE_CONSCIOUSNESS_EMIT": "0"})
+		cfg = bootConfig(t, fakeDB{}, map[string]string{"CALLIOPE_CONSCIOUSNESS_EMIT": "0"})
+		cfg.Seams.NewProducer = func(string, string) (producer, error) { return nil, errNoBroker }
 		err = serve(context.Background(), cfg, quiet())
 		if err == nil {
 			t.Error("a telemetry producer that will not open must refuse")
 		}
 	})
 	t.Run("door", func(t *testing.T) {
-		stubBoot(t, fakeDB{})
-		cfg := bootConfig(t, map[string]string{rest.EnvPlaintextPort: ""})
+		t.Parallel()
+		cfg := bootConfig(t, fakeDB{}, map[string]string{rest.EnvPlaintextPort: ""})
 		err := serve(context.Background(), cfg, quiet())
 		if err == nil {
 			t.Error("a door with no port must refuse")
@@ -314,9 +308,7 @@ func TestNonObjectBodyCheckPassesWhatItDoesNotJudge(t *testing.T) {
 func TestGateRefusesAnAssertionWhoseBodyCannotBeRead(t *testing.T) {
 	t.Parallel()
 	jti, err := notes.NewMemoryJtiStore(nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	gate := actGate{jti: jti, trustDomain: "notusmi.com"}
 	handler := gate.wrap(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the verb ran") }))
 	req := httptest.NewRequestWithContext(
@@ -371,9 +363,7 @@ func TestOpenPoolNamesAnUnparsableDSNAndOpensAReachableDatabase(t *testing.T) {
 		return
 	}
 	db, closeDB, err := openPool(t.Context(), url, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	defer closeDB()
 	if db == nil {
 		t.Fatal("a reachable database answered no pool")

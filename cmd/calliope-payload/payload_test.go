@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
 )
 
 type call struct {
@@ -51,18 +53,12 @@ func jarBytes(t *testing.T, entries map[string]string) []byte {
 	writer := zip.NewWriter(&buf)
 	for name, body := range entries {
 		w, err := writer.Create(name)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 		_, err = io.WriteString(w, body)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 	}
 	err := writer.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return buf.Bytes()
 }
@@ -84,9 +80,7 @@ func chaosRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	err := os.MkdirAll(filepath.Join(dir, "cmd", "chaos"), 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return dir
 }
@@ -101,9 +95,7 @@ func TestAssembleLinux(t *testing.T) {
 	err := Assemble(context.Background(), Options{
 		Platform: Linux, Out: out, Chaos: chaos, BaseURL: srv.URL, Client: srv.Client(), Run: runner.run, Log: &log,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	req := (*seen)[0]
 	wantPath := "/embedded-postgres-binaries-linux-amd64/17.5.0/embedded-postgres-binaries-linux-amd64-17.5.0.jar"
 	if req.URL.Path != wantPath {
@@ -138,11 +130,10 @@ func TestAssembleWindowsCrossBuilds(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "babychaos-windows")
 	runner := &fakeRun{initdb: "initdb.exe"}
 	err := Assemble(context.Background(), Options{
-		Platform: Windows, Out: out, Chaos: chaosRepo(t), BaseURL: srv.URL, Client: srv.Client(), Run: runner.run, Log: io.Discard,
+		Platform: Windows, Out: out, Chaos: chaosRepo(t), BaseURL: srv.URL, Client: srv.Client(),
+		Run: runner.run, Log: io.Discard,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	if !strings.Contains((*seen)[0].URL.Path, "windows-amd64") {
 		t.Fatalf("path %q", (*seen)[0].URL.Path)
 	}
@@ -225,6 +216,7 @@ func TestAssembleRefusesUnknownPlatform(t *testing.T) {
 }
 
 func TestDownloadFaults(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.NotFoundHandler())
 	url := srv.URL
 	srv.Close()
@@ -247,9 +239,7 @@ func TestExecRunner(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	err := execRunner(context.Background(), dir, []string{"X=1"}, "sh", "-c", `test "$X" = 1`)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	err = execRunner(context.Background(), dir, nil, "sh", "-c", "exit 3")
 	if err == nil || !strings.Contains(err.Error(), "sh -c exit 3") {
 		t.Fatalf("err %v", err)
@@ -259,9 +249,7 @@ func TestExecRunner(t *testing.T) {
 func TestRunDefaultsAndSuccess(t *testing.T) {
 	t.Chdir(t.TempDir())
 	workDir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	var got Options
 	assemble := func(_ context.Context, o Options) error {
 		got = o
@@ -326,9 +314,7 @@ func TestRunRefusesWhenTheWorkingDirectoryIsGone(t *testing.T) {
 	gone := t.TempDir()
 	t.Chdir(gone)
 	err := os.RemoveAll(gone)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	none := func(string) string { return "" }
 	never := func(context.Context, Options) error {
 		t.Fatal("assembled")
@@ -383,9 +369,7 @@ func TestAssembleRefusesAnOutputUnderAFile(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "file")
 	err := os.WriteFile(file, nil, 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	err = Assemble(context.Background(), Options{Platform: Linux, Out: filepath.Join(file, "out"), Log: io.Discard})
 	if err == nil {
 		t.Fatal("want an error")
@@ -412,14 +396,10 @@ func writeJar(t *testing.T, build func(*zip.Writer)) string {
 	zw := zip.NewWriter(&buf)
 	build(zw)
 	err := zw.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	path := filepath.Join(t.TempDir(), "pg.jar")
 	err = os.WriteFile(path, buf.Bytes(), 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return path
 }
@@ -445,13 +425,8 @@ func TestExtractTxzFaults(t *testing.T) {
 }
 
 func TestMainExits(t *testing.T) {
-	var got int
-	exit = func(c int) { got = c }
-	defer func() { exit = os.Exit }()
-	old := os.Args
-	os.Args = []string{"calliope-payload"}
-	defer func() { os.Args = old }()
-	main()
+	t.Parallel()
+	got, _ := runBin(t, buildBin(t), nil)
 	if got != 2 {
 		t.Fatalf("exit %d", got)
 	}

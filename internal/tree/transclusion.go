@@ -198,7 +198,7 @@ func TenantOfSlot(
 	if idx < 0 {
 		return fallback, nil
 	}
-	for _, t := range chaosdial.Tenants {
+	for _, t := range chaosdial.Tenants() {
 		name := scope(t)
 		if edges[idx].Graph == chaosdial.ScopeHash(name) || edges[idx].Graph == chaosdial.GraphToken(name) {
 			return t, nil

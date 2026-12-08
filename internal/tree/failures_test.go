@@ -210,60 +210,61 @@ func newPlacedWorld(t *testing.T) placedWorld {
 }
 
 func TestEveryReadFailureIsAnswered(t *testing.T) {
+	t.Parallel()
 	scenarios := map[string]func(w placedWorld, f *Facet) error{
 		"head": func(w placedWorld, f *Facet) error {
-			_, err := ReadContainer(bg, f, w.c, ReadOpts{Facts: true, Placements: true})
+			_, err := ReadContainer(bg(), f, w.c, ReadOpts{Facts: true, Placements: true})
 
 			return err
 		},
 		"as of": func(w placedWorld, f *Facet) error {
 			tx := w.dial.lastTx()
-			_, err := ReadContainer(bg, f, w.c, ReadOpts{AsOfTx: &tx, Facts: true})
+			_, err := ReadContainer(bg(), f, w.c, ReadOpts{AsOfTx: &tx, Facts: true})
 
 			return err
 		},
 		"batch": func(w placedWorld, f *Facet) error {
-			_, err := ReadContainers(bg, f, []string{w.a, w.b, w.c}, BatchOpts{Texts: true, Facts: true})
+			_, err := ReadContainers(bg(), f, []string{w.a, w.b, w.c}, BatchOpts{Texts: true, Facts: true})
 
 			return err
 		},
 		"history": func(w placedWorld, f *Facet) error {
-			_, err := ContainerHistory(bg, f, w.b)
+			_, err := ContainerHistory(bg(), f, w.b)
 
 			return err
 		},
 		"tree": func(w placedWorld, f *Facet) error {
-			_, err := ReadTree(bg, f.Dial, w.c, true)
+			_, err := ReadTree(bg(), f.Dial, w.c, true)
 
 			return err
 		},
 		"orphans": func(w placedWorld, f *Facet) error {
-			_, err := OrphanedPlacements(bg, f.Dial, []string{w.origin})
+			_, err := OrphanedPlacements(bg(), f.Dial, []string{w.origin})
 
 			return err
 		},
 		"fan out": func(w placedWorld, f *Facet) error {
-			_, err := FanOutContainers(bg, f.Dial, []string{w.p, w.origin}, w.b)
+			_, err := FanOutContainers(bg(), f.Dial, []string{w.p, w.origin}, w.b)
 
 			return err
 		},
 		"held graphs": func(w placedWorld, f *Facet) error {
-			_, err := HeldGraphs(bg, f.Dial, w.hashed, w.c, "c0", ContentFact("1"))
+			_, err := HeldGraphs(bg(), f.Dial, w.hashed, w.c, "c0", ContentFact("1"))
 			if err != nil {
 				return err
 			}
-			_, err = ContentHeldGraphs(bg, f.Dial, w.hashed, "1")
+			_, err = ContentHeldGraphs(bg(), f.Dial, w.hashed, "1")
 
 			return err
 		},
 		"tenant of slot": func(w placedWorld, f *Facet) error {
-			_, err := TenantOfSlot(bg, f.Dial, w.origin, testNotes, f.scopeOf)
+			_, err := TenantOfSlot(bg(), f.Dial, w.origin, testNotes, f.scopeOf)
 
 			return err
 		},
 		"patch": func(w placedWorld, f *Facet) error {
 			_, err := PatchContainer(
-				bg,
+				bg(),
 				f,
 				PatchInput{Container: w.c, Replacements: []Replacement{{Find: "plain", Replace: "plainer", ExpectedCount: 1}}},
 				"",
@@ -272,16 +273,17 @@ func TestEveryReadFailureIsAnswered(t *testing.T) {
 			return err
 		},
 		"body": func(writer placedWorld, facet *Facet) error {
-			_, err := ReadContainerBody(bg, facet, writer.c)
+			_, err := ReadContainerBody(bg(), facet, writer.c)
 			if err != nil {
 				return err
 			}
 
-			return SaveContainerBody(bg, facet, writer.c, secs("x", "y"), "")
+			return SaveContainerBody(bg(), facet, writer.c, secs("x", "y"), "")
 		},
 	}
 	for name, run := range scenarios {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			everyFailure(t, false, func(t *testing.T) (*rig, func(f *Facet) error) {
 				t.Helper()
 				w := newPlacedWorld(t)
@@ -304,7 +306,7 @@ func TestEveryWriteFailureIsAnswered(t *testing.T) {
 			tail := placedWorld.tree(placedWorld.c)[2]
 
 			return placedWorld.rig, func(f *Facet) error {
-				_, err := WriteContainer(bg, f, placedWorld.c, []Op{
+				_, err := WriteContainer(bg(), f, placedWorld.c, []Op{
 					addRef(second, "d0"),
 					add("fresh", "d1"),
 					update(placedWorld.hashed, blobOf(t, placedWorld.hashedSlot), "hashed, rewritten", lit(spanfrom, "1")),
@@ -331,7 +333,7 @@ func TestEveryMoveFailureIsAnswered(t *testing.T) {
 		w := newWorld(t, []string{"01", "02"}, []string{"9998", "9999"})
 
 		return w.rig, func(f *Facet) error {
-			_, err := MoveBlocks(bg, f, MoveArgs{From: w.from, To: w.to, Slots: w.slots(w.src)[:1]}, "")
+			_, err := MoveBlocks(bg(), f, MoveArgs{From: w.from, To: w.to, Slots: w.slots(w.src)[:1]}, "")
 
 			return err
 		}
@@ -345,7 +347,7 @@ func TestEveryRoutingFailureIsAnswered(t *testing.T) {
 		placedWorld := newPlacedWorld(t)
 
 		return placedWorld.rig, func(f *Facet) error {
-			_, err := PlanRouting(bg, f, placedWorld.b, []Op{
+			_, err := PlanRouting(bg(), f, placedWorld.b, []Op{
 				addRef(placedWorld.origin, "z0"),
 				update(placedWorld.p, "1", "x"),
 				remove(placedWorld.p, "b0", ""),

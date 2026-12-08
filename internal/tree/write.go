@@ -11,7 +11,9 @@ import (
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
-var opKinds = []string{KindAdd, KindUpdate, KindReorder, KindRemove}
+func opKinds() []string {
+	return []string{KindAdd, KindUpdate, KindReorder, KindRemove}
+}
 
 // survivor is an op that survived netting and rides the batch.
 type survivor struct {
@@ -41,7 +43,7 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 
 	checked := map[int][]SlotFact{}
 	for index, operation := range ops {
-		if !slices.Contains(opKinds, operation.Kind) {
+		if !slices.Contains(opKinds(), operation.Kind) {
 			return WriteResult{}, placementErr(
 				CodeBadArgs,
 				"write_container: ops[%d]: unknown op %s",
@@ -53,9 +55,9 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 			continue
 		}
 		if (operation.Kind == KindAdd || operation.Kind == KindUpdate) && operation.Facts != nil {
-			facts, err := ValidateSlotFacts(operation.Facts, operation.Text, operation.Kind)
-			if err != nil {
-				return WriteResult{}, err
+			facts, factsErr := ValidateSlotFacts(operation.Facts, operation.Text, operation.Kind)
+			if factsErr != nil {
+				return WriteResult{}, factsErr
 			}
 			checked[index] = facts
 		}
@@ -71,16 +73,16 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 		}
 		switch operation.Kind {
 		case KindAdd:
-			blobID, err := facet.Blobs.Mint(ctx, operation.Text)
-			if err != nil {
-				return WriteResult{}, fmt.Errorf("blobs.ProseStore.Mint: %w", err)
+			blobID, mintErr := facet.Blobs.Mint(ctx, operation.Text)
+			if mintErr != nil {
+				return WriteResult{}, fmt.Errorf("blobs.ProseStore.Mint: %w", mintErr)
 			}
 			blobIDs[index] = blobID
 			surviving = append(surviving, survivor{index: index, op: operation, blobID: blobID, facts: checked[index]})
 		case KindUpdate:
-			blobID, err := facet.Blobs.Mint(ctx, operation.Text)
-			if err != nil {
-				return WriteResult{}, fmt.Errorf("blobs.ProseStore.Mint: %w", err)
+			blobID, mintErr := facet.Blobs.Mint(ctx, operation.Text)
+			if mintErr != nil {
+				return WriteResult{}, fmt.Errorf("blobs.ProseStore.Mint: %w", mintErr)
 			}
 			blobIDs[index] = blobID
 			facts := checked[index]
@@ -104,9 +106,9 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 	expects := []chaosdial.Expect{}
 	addSlots := []int{}
 	for _, survivor := range surviving {
-		ops, exps, isAdd, err := composeOp(ctx, facet, container, routing, survivor)
-		if err != nil {
-			return WriteResult{}, err
+		ops, exps, isAdd, composeErr := composeOp(ctx, facet, container, routing, survivor)
+		if composeErr != nil {
+			return WriteResult{}, composeErr
 		}
 		batch = append(batch, ops...)
 		expects = append(expects, exps...)
@@ -208,7 +210,8 @@ func composeOp(
 	container string,
 	routing *Routing,
 	text survivor,
-) (ops []chaosdial.Op, expects []chaosdial.Expect, isAdd bool, err error) {
+) ([]chaosdial.Op, []chaosdial.Expect, bool, error) {
+	var expects []chaosdial.Expect
 	dial, opn := facet.Dial, text.op
 	if place, ok := routing.Places[text.index]; ok {
 		label := "b:" + opn.Position
@@ -228,9 +231,9 @@ func composeOp(
 			SlotFactOps(label, text.facts)...,
 		), nil, true, nil
 	case KindUpdate:
-		ops, expects, err = composeUpdate(ctx, facet, routing, text)
+		updated, updateExpects, err := composeUpdate(ctx, facet, routing, text)
 
-		return ops, expects, false, err
+		return updated, updateExpects, false, err
 	case KindReorder:
 		if opn.Guard {
 			expects = []chaosdial.Expect{

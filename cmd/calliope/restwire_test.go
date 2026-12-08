@@ -9,20 +9,18 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/stellar-core-go/restwire"
 )
 
 func get(t *testing.T, req *http.Request) (int, []byte) {
 	t.Helper()
 	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 
 	return resp.StatusCode, raw
 }
@@ -31,6 +29,7 @@ func get(t *testing.T, req *http.Request) (int, []byte) {
 // document the door serves and the call the hades gateway makes, and sends the
 // route restwire picks: it answers what the path form answers.
 func TestRestwireRoutesFileRevisionsByRepoToAServedForm(t *testing.T) {
+	t.Parallel()
 	var seeded tapeCase
 	for _, file := range loadTapes(t) {
 		for _, c := range file.Cases {
@@ -46,21 +45,15 @@ func TestRestwireRoutesFileRevisionsByRepoToAServedForm(t *testing.T) {
 	ctx := context.Background()
 
 	docReq, err := http.NewRequestWithContext(ctx, http.MethodGet, running.base+"/openapi.json", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	status, raw := get(t, docReq)
 	if status != http.StatusOK {
 		t.Fatalf("/openapi.json answered %d", status)
 	}
 	doc, err := restwire.ParseDoc(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	call, err := doc.Decompose("file_revisions", restwire.Args{"repo": json.RawMessage(`"vault"`)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	if !strings.Contains(call.RawQuery, "repo=vault") {
 		t.Fatalf(
 			"restwire chose %s %s?%s, want the query form the document advertises",
@@ -70,17 +63,13 @@ func TestRestwireRoutesFileRevisionsByRepoToAServedForm(t *testing.T) {
 		)
 	}
 	chosen, err := call.HTTP(ctx, running.base)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	gotStatus, gotBody := get(t, chosen)
 	if gotStatus != http.StatusOK {
 		t.Fatalf("%s answered %d: %s", chosen.URL, gotStatus, gotBody)
 	}
 	pathForm, err := http.NewRequestWithContext(ctx, http.MethodGet, running.base+"/v1/file_revisions/repo/vault", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	wantStatus, wantBody := get(t, pathForm)
 	if wantStatus != http.StatusOK || !bytes.Equal(gotBody, wantBody) {
 		t.Errorf("query form answered %s, path form %d %s", gotBody, wantStatus, wantBody)

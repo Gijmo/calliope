@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"git.notusmi.com/rob/calliope/internal/blobs"
@@ -78,9 +80,7 @@ func loadRestCases(t *testing.T) []tapeCase {
 			continue
 		}
 		raw, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 		var file tapeFile
 		err = json.Unmarshal(raw, &file)
 		if err != nil {
@@ -111,7 +111,7 @@ type rig struct {
 
 var parsedInputs = sync.OnceValue(func() map[string]*schema {
 	out := map[string]*schema{}
-	for name := range defs {
+	for name := range defs() {
 		s, err := parseSchema(mustRead(inputSchemas, "inputschema/"+name+".schema.json"))
 		if err != nil {
 			panic(err)
@@ -129,23 +129,17 @@ func newRig(t *testing.T, client tapeCase) *rig {
 	ctx := context.Background()
 	for _, row := range client.Setup.Seed.Revisions {
 		err := revs.ImportRevision(ctx, row)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 	}
 	for _, row := range client.Setup.Seed.Deltas {
 		err := revs.ImportDelta(ctx, row)
-		if err != nil {
-			t.Fatal(err)
-		}
+		asserts.NoErr(t, err)
 	}
 	fixture := chaosdial.NewFixture()
 	dial := &faultDial{Dial: chaosdial.Attributing(fixture, revs), placed: fixture, b: buf}
 	prose := blobs.NewFixtureStore()
 	now, err := time.Parse(time.RFC3339Nano, pinnedAt)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	telemetry := &sink{}
 	if client.Setup.Faults.Telemetry != nil {
 		telemetry.Err = errors.New(*client.Setup.Faults.Telemetry)
@@ -168,13 +162,9 @@ func newRig(t *testing.T, client tapeCase) *rig {
 	server := NewServer("test", deps)
 	a, z := mcp.NewInMemoryTransports()
 	_, err = server.Connect(ctx, a, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	reader.session, err = mcp.NewClient(&mcp.Implementation{Name: "tape", Version: "1"}, nil).Connect(ctx, z, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asserts.NoErr(t, err)
 	t.Cleanup(func() { _ = reader.session.Close() })
 
 	return reader
@@ -313,8 +303,10 @@ func (r *rig) fault(f map[string]json.RawMessage) {
 }
 
 func TestToolsAnswerTheTape(t *testing.T) {
+	t.Parallel()
 	for _, c := range loadRestCases(t) {
 		t.Run(c.ID, func(t *testing.T) {
+			t.Parallel()
 			rig := newRig(t, c)
 			for idx, step := range c.Steps {
 				verb, args, ok := toolCall(step)
@@ -336,8 +328,10 @@ func TestToolsAnswerTheTape(t *testing.T) {
 // call failing, for every n it makes: a failed call is a refusal, never a
 // panic, and every path a fault can take is walked.
 func TestEveryFacetCallMayFail(t *testing.T) {
+	t.Parallel()
 	for _, tapeCase := range loadRestCases(t) {
 		t.Run(tapeCase.ID, func(t *testing.T) {
+			t.Parallel()
 			for key, step := range tapeCase.Steps {
 				verb, args, ok := toolCall(step)
 				if !ok {
