@@ -71,13 +71,13 @@ type BodyPointer struct {
 // offsetFrom and offsetTo spellings the editor still produces; the snake_case
 // key wins when both are present.
 func (p *BodyPointer) UnmarshalJSON(raw []byte) error {
-	type plain BodyPointer
-	err := json.Unmarshal(raw, (*plain)(p))
+	var keys map[string]json.RawMessage
+	err := json.Unmarshal(raw, &keys)
 	if err != nil {
 		return fmt.Errorf("decoding a body pointer: %w", err)
 	}
-	var keys map[string]json.RawMessage
-	err = json.Unmarshal(raw, &keys)
+	type plain BodyPointer
+	err = json.Unmarshal(raw, (*plain)(p))
 	if err != nil {
 		return fmt.Errorf("decoding a body pointer: %w", err)
 	}
@@ -192,13 +192,13 @@ type writingDelta struct {
 // UnmarshalJSON reads the pin id under pin_id or the pinId spelling the editor
 // still produces; the snake_case key wins when both are present.
 func (d *writingDelta) UnmarshalJSON(raw []byte) error {
-	type plain writingDelta
-	err := json.Unmarshal(raw, (*plain)(d))
+	var keys map[string]json.RawMessage
+	err := json.Unmarshal(raw, &keys)
 	if err != nil {
 		return fmt.Errorf("decoding a writing delta: %w", err)
 	}
-	var keys map[string]json.RawMessage
-	err = json.Unmarshal(raw, &keys)
+	type plain writingDelta
+	err = json.Unmarshal(raw, (*plain)(d))
 	if err != nil {
 		return fmt.Errorf("decoding a writing delta: %w", err)
 	}
