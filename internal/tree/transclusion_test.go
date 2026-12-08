@@ -99,7 +99,7 @@ func TestConcurrentEditsThroughTwoPlacementsExactlyOneWins(t *testing.T) {
 			continue
 		}
 		lost++
-		asCode(t, err, chaosdial.CodeConflict)
+		_ = asCode(t, err, chaosdial.CodeConflict)
 	}
 	if won != 1 || lost != 1 {
 		t.Fatalf("won %d, lost %d", won, lost)
@@ -118,7 +118,7 @@ func TestAStaleOldBlobIDThroughAPlacementIsAConflictAndWritesNothing(t *testing.
 	stale := deref(rig.block(arg, origin).BlobID)
 	rig.write(arg, []Op{update(origin, stale, "two")})
 	_, err := WriteContainer(bg, rig.facet, b, []Op{update(p, stale, "three")}, "")
-	asCode(t, err, chaosdial.CodeConflict)
+	_ = asCode(t, err, chaosdial.CodeConflict)
 	if deref(rig.block(arg, origin).Text) != "two" {
 		t.Fatal("a conflicting edit wrote")
 	}
@@ -216,7 +216,7 @@ func TestAPlantedCycleReadsDanglingAndTerminates(t *testing.T) {
 		t.Fatalf("blocks = %+v", blocks)
 	}
 	_, err := WriteContainer(bg, rig.facet, client, []Op{addRef(x, "a2")}, "")
-	placementCode(t, err, CodeBadArgs)
+	_ = placementCode(t, err, CodeBadArgs)
 }
 
 func TestAPlantedRefToASlotThatIsItselfAPlacementIsNotFollowed(t *testing.T) {

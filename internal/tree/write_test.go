@@ -110,6 +110,7 @@ type casRig struct {
 }
 
 func twoBlocks(t *testing.T) casRig {
+	t.Helper()
 	r := newRig(t)
 	doc := r.note("doc")
 	r.write(doc, []Op{add(testOne, "a0"), add("two", "a1")})
@@ -209,7 +210,7 @@ func TestASlotAlreadyHoldingTwoContentsRefusesBecauseHeldIsExact(t *testing.T) {
 	c := twoBlocks(t)
 	admit(t, c.dial, []chaosdial.Op{chaosdial.OpAdd(c.s0.Slot, PredContent, chaosdial.Blob("999"))}, testNotes)
 	_, err := WriteContainer(bg, c.facet, c.doc, []Op{update(c.s0.Slot, blobOf(t, c.s0), "one'")}, "")
-	asCode(t, err, chaosdial.CodeConflict)
+	_ = asCode(t, err, chaosdial.CodeConflict)
 }
 
 func TestSavesUnsplittableProseAsOneBlock(t *testing.T) {
@@ -458,6 +459,7 @@ func TestAFactsOnlyUpdateLeavesTheHeldContentHashAlone(t *testing.T) {
 }
 
 func seededWindow(t *testing.T, facts ...SlotFact) (*rig, string, Slot) {
+	t.Helper()
 	r := newRig(t)
 	c := r.note("t", "threads")
 	r.write(c, []Op{addFacts("v1", "a0", facts...)})
@@ -676,6 +678,7 @@ func TestAGuardThatNoLongerHoldsRefusesAsAConflictNamingTheSlot(t *testing.T) {
 }
 
 func failingWrite(t *testing.T, fail error) (casRig, error) {
+	t.Helper()
 	rig := newRig(t)
 	doc := rig.note("doc")
 	rig.write(doc, []Op{add("a", "a0"), add("b", "a1")})

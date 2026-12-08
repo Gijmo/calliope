@@ -256,6 +256,7 @@ func TestCreateNoteMintFailureIsReturned(t *testing.T) {
 }
 
 func typesOf(t *testing.T, d chaosdial.Dial, id string) []string {
+	t.Helper()
 	return valuesOf(t, d, id, hastype)
 }
 

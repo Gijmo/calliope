@@ -64,7 +64,7 @@ func subcommand(args []string) (code int, handled bool) {
 			args[0],
 		)
 
-		return 2, true
+		return exitUsage, true
 	}
 }
 
@@ -148,9 +148,9 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 	reg := ops.Registry(ops.RegistryOpts{Star: Star, Version: Version})
 	shutdownTelemetry := startTelemetry(context.Background(), telemetry.Config{
 		Endpoint: cfg.OTLPEndpoint, Service: Star, Version: Version, Gatherer: reg,
-	}, 10*time.Second)
+	}, healthTimeout)
 	defer func() {
-		fctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		fctx, cancel := context.WithTimeout(context.Background(), flushTimeout)
 		defer cancel()
 		err := shutdownTelemetry(fctx)
 		if err != nil {
@@ -240,3 +240,9 @@ func busDeps(cfg Config, be *backend) (verbs.Deps, func(), error) {
 
 	return deps, closeAll, nil
 }
+
+const (
+	exitUsage     = 2
+	healthTimeout = 10 * time.Second
+	flushTimeout  = 5 * time.Second
+)

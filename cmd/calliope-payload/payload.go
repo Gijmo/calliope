@@ -90,7 +90,7 @@ func Assemble(ctx context.Context, options Options) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(work)) }()
-	fmt.Fprintf(options.Log, "fetching %s\n", jarURL)
+	_, _ = fmt.Fprintf(options.Log, "fetching %s\n", jarURL)
 	jar := filepath.Join(work, "pg.jar")
 	if err := download(ctx, options.Client, jarURL, jar); err != nil {
 		return err
@@ -110,7 +110,7 @@ func Assemble(ctx context.Context, options Options) (err error) {
 		return fmt.Errorf("%w %s (--chaos / CHAOS_REPO)", errChaosRepoNotFoundAt, options.Chaos)
 	}
 	store := filepath.Join(options.Out, options.Platform.exe("chaosstore"))
-	fmt.Fprintf(options.Log, "building chaosstore (%s) from %s\n", options.Platform, options.Chaos)
+	_, _ = fmt.Fprintf(options.Log, "building chaosstore (%s) from %s\n", options.Platform, options.Chaos)
 	var env []string
 	if options.Platform == Windows {
 		env = []string{"GOOS=windows", "GOARCH=amd64"}
@@ -118,7 +118,7 @@ func Assemble(ctx context.Context, options Options) (err error) {
 	if err := options.Run(ctx, options.Chaos, env, "go", "build", "-mod=vendor", "-o", store, "./cmd/chaos"); err != nil {
 		return err
 	}
-	fmt.Fprintf(options.Log, "payload ready: %s\n", options.Out)
+	_, _ = fmt.Fprintf(options.Log, "payload ready: %s\n", options.Out)
 
 	return nil
 }
@@ -127,7 +127,7 @@ func Assemble(ctx context.Context, options Options) (err error) {
 func reset(dirs ...string) error {
 	var errs []error
 	for _, dir := range dirs {
-		errs = append(errs, os.RemoveAll(dir), os.MkdirAll(dir, 0o755))
+		errs = append(errs, os.RemoveAll(dir), os.MkdirAll(dir, dirMode))
 	}
 
 	return errors.Join(errs...)
@@ -144,7 +144,7 @@ func download(ctx context.Context, client *http.Client, url, dest string) error 
 	if err != nil {
 		return fmt.Errorf("pg fetch: %w", err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("%w %d", errPgFetchHTTP, res.StatusCode)
 	}
@@ -163,7 +163,7 @@ func extractTxz(jar, dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer zr.Close()
+	defer func() { _ = zr.Close() }()
 	for _, file := range zr.File {
 		if !strings.HasSuffix(file.Name, ".txz") {
 			continue
@@ -206,3 +206,5 @@ func execRunner(ctx context.Context, dir string, env []string, name string, args
 
 	return nil
 }
+
+const dirMode os.FileMode = 0o755

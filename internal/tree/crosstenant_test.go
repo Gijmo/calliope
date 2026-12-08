@@ -15,6 +15,7 @@ type born struct {
 }
 
 func newBorn(t *testing.T) born {
+	t.Helper()
 	rig := newRig(t)
 	rig.dial.GraphScoped = true
 	note := rig.note("Law")

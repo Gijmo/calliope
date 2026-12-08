@@ -101,7 +101,7 @@ func midpoint(lower, upper string) string {
 			hi = int(upper[idx])
 		}
 		if hi-lo > 1 {
-			prefix.WriteByte(byte((lo + hi) / 2))
+			prefix.WriteByte(byte((lo + hi) / halve))
 
 			return prefix.String()
 		}
@@ -116,7 +116,7 @@ func Sequence(count int) []string {
 	if count <= 0 {
 		return []string{}
 	}
-	width := max(2, len(strconv.Itoa(count+1)))
+	width := max(minWidth, len(strconv.Itoa(count+1)))
 	keys := make([]string, 0, count)
 	for i := 1; i <= count; i++ {
 		keys = append(keys, fmt.Sprintf("%0*d", width, i))
@@ -143,3 +143,8 @@ func MintRun(lo, hi *string, n int) ([]string, bool) {
 
 	return keys, true
 }
+
+const (
+	halve    = 2
+	minWidth = 2
+)

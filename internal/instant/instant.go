@@ -215,17 +215,17 @@ var dateTimeFormatRE = regexp.MustCompile(
 
 func monthLength(year, month int) int {
 	switch month {
-	case 2:
+	case february:
 		if year%4 == 0 && (year%100 != 0 || year%400 == 0) {
-			return 29
+			return leapFebDays
 		}
 
-		return 28
-	case 4, 6, 9, 11:
-		return 30
+		return febDays
+	case april, june, september, november:
+		return shortMonthDays
 	}
 
-	return 31
+	return longMonthDays
 }
 
 // AsDateTime is text as an RFC 3339 date-time a JSON-schema date-time format
@@ -252,7 +252,7 @@ func AsDateTime(text string) (string, bool) {
 	if offset != "Z" {
 		digits := strings.ReplaceAll(offset[1:], ":", "")
 		hh, mm := digits[:2], "00"
-		if len(digits) > 2 {
+		if len(digits) > hourDigits {
 			mm = digits[2:]
 		}
 		if num(hh) > 23 || num(mm) > 59 {
@@ -271,3 +271,10 @@ func IsDateTime(text string) bool {
 
 	return ok && s == text
 }
+
+const (
+	february, april, june, september, november = 2, 4, 6, 9, 11
+	febDays, leapFebDays                       = 28, 29
+	shortMonthDays, longMonthDays              = 30, 31
+	hourDigits                                 = 2
+)

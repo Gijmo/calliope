@@ -670,6 +670,7 @@ func TestHeldStepsExist(t *testing.T) {
 }
 
 func replay(t *testing.T, client tapeCase, logs *logBuffer) {
+	t.Helper()
 	running := startDoor(t, client, logs)
 	for idx, step := range client.Steps {
 		switch {

@@ -321,7 +321,7 @@ type kafkaStream struct {
 // Next implements FocusStream.
 func (s *kafkaStream) Next(ctx context.Context) ([]byte, error) {
 	for len(s.pending) == 0 {
-		fetches := s.client.PollRecords(ctx, 100)
+		fetches := s.client.PollRecords(ctx, pollBatch)
 		if fetches.IsClientClosed() {
 			return nil, io.EOF
 		}
@@ -370,3 +370,5 @@ func KafkaSubscribe(bootstrap string) Subscribe {
 		return &kafkaStream{client: client}, nil
 	}
 }
+
+const pollBatch = 100

@@ -164,7 +164,8 @@ func ValidateSlotFacts(facts []SlotFact, text, mode string) ([]SlotFact, error) 
 			out = append(out, LiteralFact(contenthash, want))
 		case writtenat:
 			if slotFact.Dtype == nil {
-				slotFact.Dtype = Str("instant")
+				instantDtype := "instant"
+				slotFact.Dtype = &instantDtype
 			}
 			out = append(out, slotFact)
 		default:
