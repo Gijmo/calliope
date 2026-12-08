@@ -384,9 +384,9 @@ func TestReconcileAttrsFallsBackToEdgesAndSurfacesFailures(t *testing.T) {
 
 func TestSinkWitnessAsksTheCoreAndAgreesWithLegacy(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, "witness")
-	ResetConvergeMetrics()
+	witness := NewConverger()
 	r, bodies := newBRig(t), newMemBodies()
-	opts := SinkOptions{AdditiveAttrs: []Attr{{Predicate: documentID, Value: "d1"}}}
+	opts := SinkOptions{AdditiveAttrs: []Attr{{Predicate: documentID, Value: "d1"}}, Converge: witness}
 	sink := func(body string) {
 		_, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, bPaths("W/n.md", body), nil, opts)
 		asserts.NoErr(t, err)
@@ -394,7 +394,7 @@ func TestSinkWitnessAsksTheCoreAndAgreesWithLegacy(t *testing.T) {
 	sink("v1")
 	sink("v2")
 	sink("v2")
-	m := ConvergeMetrics()
+	m := witness.Metrics()
 	bEq(t, "metrics", m, map[string]int64{
 		"calliope_converge_core_calls_total": 3, "calliope_converge_core_faults_total": 0,
 		"calliope_converge_core_disagreements_outcome_total": 0, "calliope_converge_core_disagreements_ops_total": 0,
@@ -404,24 +404,28 @@ func TestSinkWitnessAsksTheCoreAndAgreesWithLegacy(t *testing.T) {
 
 func TestSinkRefusedAttributeBatchIsNotWitnessed(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, "witness")
-	ResetConvergeMetrics()
-	r, bodies := newBRig(t), newMemBodies()
-	first := bSink(t, r, bodies, bPaths("W/e.md", "v1"))
+	witness := NewConverger()
+	bRig, bodies := newBRig(t), newMemBodies()
+	opts := SinkOptions{Converge: witness}
+	first, err := SinkNoteVersion(bg(), bodies, bRig.fx, scope, bRig.tags, bPaths("W/e.md", "v1"), nil, opts)
+	asserts.NoErr(t, err)
 	violations := []any{map[string]any{testRule: "no"}}
-	r.fx.RefuseAll(violations)
-	_, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, bPaths("W/e.md", "v2"), nil, SinkOptions{})
+	bRig.fx.RefuseAll(violations)
+	_, err = SinkNoteVersion(bg(), bodies, bRig.fx, scope, bRig.tags, bPaths("W/e.md", "v2"), nil, opts)
 	miss := sinkMiss(t, err)
 	bEq(t, "message", miss.Msg, "notes-sink: the gate refused the attribute batch for "+first.NodeID)
 	bEq(t, "violations", miss.Violations, violations)
-	bEq(t, "calls", ConvergeMetrics()["calliope_converge_core_calls_total"], int64(1))
+	bEq(t, "calls", witness.Metrics()["calliope_converge_core_calls_total"], int64(1))
 }
 
 func TestSinkLegacyModeNeverCallsTheCore(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, legacy)
-	ResetConvergeMetrics()
+	witness := NewConverger()
 	r, bodies := newBRig(t), newMemBodies()
-	bSink(t, r, bodies, bPaths("W/l.md", "v1"))
-	bEq(t, "calls", ConvergeMetrics()["calliope_converge_core_calls_total"], int64(0))
+	opts := SinkOptions{Converge: witness}
+	_, err := SinkNoteVersion(bg(), bodies, r.fx, scope, r.tags, bPaths("W/l.md", "v1"), nil, opts)
+	asserts.NoErr(t, err)
+	bEq(t, "calls", witness.Metrics()["calliope_converge_core_calls_total"], int64(0))
 }
 
 func TestAssertAdditiveAttrs(t *testing.T) {
@@ -608,21 +612,7 @@ func TestSinkCarriesAttrsOnTheMint(t *testing.T) {
 	if err != nil || !res.Created {
 		t.Fatalf("create: %v %+v", err, res)
 	}
-	mints := 0
-	carried := false
-	for _, admitCall := range bRig.fx.Admits {
-		isMint := slices.ContainsFunc(admitCall.Ops, func(o chaosdial.Op) bool {
-			return o.Name() == testCreatenode &&
-				o["label"] == testBornWholeMd
-		})
-		if isMint {
-			mints++
-			carried = slices.ContainsFunc(admitCall.Ops, func(o chaosdial.Op) bool {
-				return o.Name() == addedge &&
-					o["predicate"] == sourcePath
-			})
-		}
-	}
+	mints, carried := mintBatches(bRig.fx.Admits)
 	bEq(t, "mints", mints, 1)
 	if !carried {
 		t.Error("the attribute did not ride the mint batch")
@@ -631,12 +621,42 @@ func TestSinkCarriesAttrsOnTheMint(t *testing.T) {
 	if got, _ := bAttr(edges, sourcePath); got != testBornWholeMd {
 		t.Errorf("source_path = %q", got)
 	}
+	bEq(
+		t,
+		"mint attr ops",
+		res.AttrOps,
+		[]chaosdial.Op{chaosdial.OpAdd(testBornWholeMd, sourcePath, chaosdial.Literal(testBornWholeMd))},
+	)
+}
 
+func mintBatches(admits []chaosdial.AdmitCall) (int, bool) {
+	mints, carried := 0, false
+	for _, admitCall := range admits {
+		isMint := slices.ContainsFunc(admitCall.Ops, func(o chaosdial.Op) bool {
+			return o.Name() == testCreatenode && o["label"] == testBornWholeMd
+		})
+		if isMint {
+			mints++
+			carried = slices.ContainsFunc(admitCall.Ops, func(o chaosdial.Op) bool {
+				return o.Name() == addedge && o["predicate"] == sourcePath
+			})
+		}
+	}
+
+	return mints, carried
+}
+
+func TestSinkReusesTheMintWithoutAttrOps(t *testing.T) {
+	t.Parallel()
+	bRig := newBRig(t)
+	input := CreateNoteInput{Title: testBornWholeMd, Attrs: []Attr{{Predicate: sourcePath, Value: testBornWholeMd}}}
+	_, err := CreateNote(bg(), bRig.fx, scope, input, nil, nil)
+	asserts.NoErr(t, err)
 	again, err := CreateNote(
 		bg(),
 		bRig.fx,
 		scope,
-		CreateNoteInput{Title: testBornWholeMd, Attrs: []Attr{{Predicate: sourcePath, Value: testBornWholeMd}}},
+		input,
 		nil,
 		nil,
 	)
@@ -644,12 +664,6 @@ func TestSinkCarriesAttrsOnTheMint(t *testing.T) {
 		t.Fatalf("reuse: %v %+v", err, again)
 	}
 	bEq(t, "reuse attr ops", again.AttrOps, []chaosdial.Op{})
-	bEq(
-		t,
-		"mint attr ops",
-		res.AttrOps,
-		[]chaosdial.Op{chaosdial.OpAdd(testBornWholeMd, sourcePath, chaosdial.Literal(testBornWholeMd))},
-	)
 }
 
 func TestSinkLandsAMintAndAnUpdateInOneAdmitEach(t *testing.T) {

@@ -17,29 +17,14 @@ func chaosAnswering(t *testing.T, v any) (*Live, *fakeDoor) {
 	return liveOn(t, door, nil, false), door
 }
 
-func TestLiveSendsEveryVerbByName(t *testing.T) {
-	t.Parallel()
-	chaos := &fakeDoor{t: t, answer: func(verb string, args map[string]any) (mcpclient.Reply, error) {
-		switch {
-		case verb == "held_blobs":
-			return replyOf(map[string]any{held: []any{}}), nil
-		case verb == resolveNodeRefs && args["missing_ok"] == true:
-			return replyOf(map[string]any{refs2: []any{}, missing: []any{}}), nil
-		case verb == resolveNodeRefs:
-			return replyOf(map[string]any{}), nil
-		}
+func liveSteps(live *Live) []func() error {
+	return append(nodeSteps(live), historySteps(live)...)
+}
 
-		return replyOf([]any{}), nil
-	}}
-	themis := &fakeDoor{t: t, answer: structured(map[string]any{admitted: true})}
-	live := liveOn(t, chaos, themis, false)
+func nodeSteps(live *Live) []func() error {
 	token := hex64("a")
-	steps := []func() error{
-		func() error {
-			_, err := live.Admit(bg(), nil, "s", nil)
 
-			return err
-		},
+	return []func() error{
 		func() error {
 			_, err := live.FindByName(bg(), "k", "l")
 
@@ -81,6 +66,13 @@ func TestLiveSendsEveryVerbByName(t *testing.T) {
 			return err
 		},
 		func() error { return live.RegisterGraph(bg(), "g") },
+	}
+}
+
+func historySteps(live *Live) []func() error {
+	token := hex64("a")
+
+	return []func() error{
 		func() error {
 			_, err := live.QuadsFrom(bg(), []string{token}, nil, nil, "")
 
@@ -102,6 +94,31 @@ func TestLiveSendsEveryVerbByName(t *testing.T) {
 			return err
 		},
 	}
+}
+
+func TestLiveSendsEveryVerbByName(t *testing.T) {
+	t.Parallel()
+	chaos := &fakeDoor{t: t, answer: func(verb string, args map[string]any) (mcpclient.Reply, error) {
+		switch {
+		case verb == "held_blobs":
+			return replyOf(map[string]any{held: []any{}}), nil
+		case verb == resolveNodeRefs && args["missing_ok"] == true:
+			return replyOf(map[string]any{refs2: []any{}, missing: []any{}}), nil
+		case verb == resolveNodeRefs:
+			return replyOf(map[string]any{}), nil
+		}
+
+		return replyOf([]any{}), nil
+	}}
+	themis := &fakeDoor{t: t, answer: structured(map[string]any{admitted: true})}
+	live := liveOn(t, chaos, themis, false)
+	steps := append([]func() error{
+		func() error {
+			_, err := live.Admit(bg(), nil, "s", nil)
+
+			return err
+		},
+	}, liveSteps(live)...)
 	for i, step := range steps {
 		err := step()
 		if err != nil {
@@ -271,24 +288,30 @@ func TestLiveAdmitArguments(t *testing.T) {
 	same(t, "expect", themis.calls[2].args, map[string]any{ops2: opsWire, scope2: "s", "expect": asJSON(t, exp)})
 }
 
-func TestLiveAdmitResults(t *testing.T) {
-	t.Parallel()
-	admit := func(v any) (AdmitResult, error) {
-		themis := &fakeDoor{t: t, answer: structured(v)}
+func admitFrom(t *testing.T, v any) (AdmitResult, error) {
+	t.Helper()
+	themis := &fakeDoor{t: t, answer: structured(v)}
 
-		return liveOn(t, nil, themis, false).Admit(bg(), ops1(), "s", nil)
-	}
-	empty, err := admit(map[string]any{})
+	return liveOn(t, nil, themis, false).Admit(bg(), ops1(), "s", nil)
+}
+
+func TestLiveAdmitResultsReadTheAdmittedFlag(t *testing.T) {
+	t.Parallel()
+	empty, err := admitFrom(t, map[string]any{})
 	if err != nil || empty.Admitted || len(empty.Minted) != 0 || len(empty.Violations) != 0 || empty.Tx != nil {
 		t.Errorf("an answer naming nothing = %+v, %v", empty, err)
 	}
-	if res, _ := admit(map[string]any{"ok": true}); !res.Admitted {
+	if res, _ := admitFrom(t, map[string]any{"ok": true}); !res.Admitted {
 		t.Error("ok stands in for admitted")
 	}
-	if res, _ := admit(map[string]any{admitted: false, "ok": true}); res.Admitted {
+	if res, _ := admitFrom(t, map[string]any{admitted: false, "ok": true}); res.Admitted {
 		t.Error("admitted wins when both are stated")
 	}
-	full, _ := admit(map[string]any{
+}
+
+func TestLiveAdmitResultsCarryTheirMintsViolationsAndTx(t *testing.T) {
+	t.Parallel()
+	full, _ := admitFrom(t, map[string]any{
 		admitted:     true,
 		minted2:      []any{1, "b"},
 		"violations": []any{map[string]any{"v": 1}},
@@ -298,12 +321,16 @@ func TestLiveAdmitResults(t *testing.T) {
 		len(full.Violations) != 1 || full.Tx == nil || *full.Tx != 5 {
 		t.Errorf("full answer = %+v", full)
 	}
-	stringTx, _ := admit(map[string]any{admitted: true, "tx": "5"})
+	stringTx, _ := admitFrom(t, map[string]any{admitted: true, "tx": "5"})
 	if stringTx.Tx != nil {
 		t.Error("tx is read only when a number")
 	}
+}
+
+func TestLiveAdmitRefusesAnEmptyResult(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []any{nil, "x"} {
-		_, err := admit(raw)
+		_, err := admitFrom(t, raw)
 		wantErr(t, err, CodeBadResult, "admit: empty result")
 	}
 }

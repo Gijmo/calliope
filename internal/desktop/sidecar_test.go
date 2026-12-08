@@ -206,12 +206,19 @@ func (s *sidecar) exit(t *testing.T) int {
 	}
 }
 
-func TestTheSidecarBootsServesAndStopsOnItsSignal(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
+func readySidecar(t *testing.T, root string) (*sidecar, int) {
+	t.Helper()
 	sidecar := launch(t, root, tweaks{})
 	port := sidecar.handshake(t)
 	sidecar.engine(t, port, "ready")
+
+	return sidecar, port
+}
+
+func TestTheSidecarAnswersItsHealthWithTheEnginePorts(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	sidecar, port := readySidecar(t, root)
 	health := sidecar.get(t, port)
 	if health["ok"] != true || health["backend"] != "engine" || health["root"] != root {
 		t.Fatalf("health = %v", health)
@@ -220,6 +227,12 @@ func TestTheSidecarBootsServesAndStopsOnItsSignal(t *testing.T) {
 	if asserts.Float(t, ports["pg"]) == 0 || asserts.Float(t, ports["chaos"]) == 0 {
 		t.Fatalf("ports = %v", ports)
 	}
+}
+
+func TestTheSidecarServesAndStopsOnItsSignal(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	sidecar, port := readySidecar(t, root)
 	status, body := sidecar.post(
 		t,
 		port,

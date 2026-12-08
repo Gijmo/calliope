@@ -216,9 +216,14 @@ func TestSearchBindsTheQueryAndTheLimitAndMapsRows(t *testing.T) {
 	if got := database.calls[0].args; len(got) != 2 || got[0] != "zeppelin" || got[1] != 20 {
 		t.Fatalf("args = %v, want the query and the default limit of 20", got)
 	}
-	hits, err = store.Search(bg(), "zeppelin", 5)
-	if err != nil || len(hits) != 0 || database.calls[1].args[1] != 5 {
-		t.Fatalf("Search with a limit = %v, %v args %v", hits, err, database.calls[1].args)
+}
+
+func TestSearchBindsAnExplicitLimit(t *testing.T) {
+	t.Parallel()
+	database := &fakeDB{}
+	hits, err := NewStore(database).Search(bg(), "zeppelin", 5)
+	if err != nil || len(hits) != 0 || database.calls[0].args[1] != 5 {
+		t.Fatalf("Search with a limit = %v, %v args %v", hits, err, database.calls[0].args)
 	}
 }
 

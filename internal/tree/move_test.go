@@ -338,7 +338,7 @@ func TestAPopulatedDestinationIsGuardedALateWriteThereIsAConflict(t *testing.T) 
 		expect []chaosdial.Expect,
 	) (chaosdial.AdmitResult, error) {
 		world.dial.admit = nil
-		world.write(world.to, []Op{add("late", "09")})
+		world.writeCtx(ctx, world.to, []Op{add("late", "09")})
 
 		return world.dial.realAdmit(ctx, ops, scope, expect)
 	}
@@ -357,7 +357,7 @@ func TestASourceThatChangedAfterItWasReadIsAConflict(t *testing.T) {
 		expect []chaosdial.Expect,
 	) (chaosdial.AdmitResult, error) {
 		world.dial.admit = nil
-		world.write(world.from, []Op{add("late", "09")}, "")
+		world.writeCtx(ctx, world.from, []Op{add("late", "09")}, "")
 
 		return world.dial.realAdmit(ctx, ops, scope, expect)
 	}

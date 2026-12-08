@@ -40,56 +40,64 @@ func TestMain(m *testing.M) {
 
 // runHelper is the stand-in process. Which program it plays is told by its
 // arguments, as the real ones are.
+func helperFlag(args []string, flag string) string {
+	for i, a := range args {
+		if a == flag && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+
+	return ""
+}
+
+func helperInitdb(dir string) int {
+	code, err := strconv.Atoi(os.Getenv("DESKTOP_TEST_INITDB_EXIT"))
+	if err == nil && code != 0 {
+		return code
+	}
+	ms, err := strconv.Atoi(os.Getenv("DESKTOP_TEST_INITDB_SLEEP_MS"))
+	if err == nil {
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+	}
+	if os.MkdirAll(dir, 0o755) != nil || os.WriteFile(filepath.Join(dir, "PG_VERSION"), []byte("17\n"), 0o644) != nil {
+		return 1
+	}
+
+	return 0
+}
+
+func helperChaos() int {
+	if os.Getenv(helperEnv) == "idle" {
+		time.Sleep(time.Hour)
+
+		return 0
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/openapi.json", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) })
+	srv := &http.Server{
+		Addr:              "127.0.0.1:" + os.Getenv("STELLAR_REST_PLAINTEXT_PORT"),
+		Handler:           mux,
+		ReadHeaderTimeout: time.Second,
+	}
+	_ = srv.ListenAndServe()
+
+	return 1
+}
+
 func runHelper(args []string) int {
 	if os.Getenv("DESKTOP_TEST_IGNORE_TERM") != "" {
 		signal.Ignore(syscall.SIGTERM)
 	}
-	value := func(flag string) string {
-		for i, a := range args {
-			if a == flag && i+1 < len(args) {
-				return args[i+1]
-			}
-		}
-
-		return ""
-	}
 	switch {
-	case value("-U") != "":
-		code, err := strconv.Atoi(os.Getenv("DESKTOP_TEST_INITDB_EXIT"))
-		if err == nil && code != 0 {
-			return code
-		}
-		ms, err := strconv.Atoi(os.Getenv("DESKTOP_TEST_INITDB_SLEEP_MS"))
-		if err == nil {
-			time.Sleep(time.Duration(ms) * time.Millisecond)
-		}
-		dir := value("-D")
-		if os.MkdirAll(dir, 0o755) != nil || os.WriteFile(filepath.Join(dir, "PG_VERSION"), []byte("17\n"), 0o644) != nil {
-			return 1
-		}
-
-		return 0
-	case value("-D") != "":
-		_ = os.WriteFile(filepath.Join(value("-D"), "helper.pid"), []byte(strconv.Itoa(os.Getpid())), 0o644)
+	case helperFlag(args, "-U") != "":
+		return helperInitdb(helperFlag(args, "-D"))
+	case helperFlag(args, "-D") != "":
+		_ = os.WriteFile(filepath.Join(helperFlag(args, "-D"), "helper.pid"), []byte(strconv.Itoa(os.Getpid())), 0o644)
 		time.Sleep(time.Hour)
 
 		return 0
 	default:
-		if os.Getenv(helperEnv) == "idle" {
-			time.Sleep(time.Hour)
-
-			return 0
-		}
-		mux := http.NewServeMux()
-		mux.HandleFunc("/openapi.json", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) })
-		srv := &http.Server{
-			Addr:              "127.0.0.1:" + os.Getenv("STELLAR_REST_PLAINTEXT_PORT"),
-			Handler:           mux,
-			ReadHeaderTimeout: time.Second,
-		}
-		_ = srv.ListenAndServe()
-
-		return 1
+		return helperChaos()
 	}
 }
 

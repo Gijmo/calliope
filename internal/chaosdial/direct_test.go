@@ -138,91 +138,110 @@ func wireOps(t *testing.T, ops []Op, scopeName string) any {
 
 func TestDirectCaptureOpsEqualWhatThemisToWireSends(t *testing.T) {
 	t.Parallel()
+	t.Run("createNode with label and literal edge", directOpsCreateNodeWithLabelAnd)
+	t.Run("node edge", directOpsNodeEdge)
+	t.Run("an empty label never names a mint", directOpsAnEmptyLabelNever)
+	t.Run("typed literal", directOpsTypedLiteral)
+	t.Run("removeEdge with a graph pin lands in that graph", directOpsRemoveEdgeWithAGraph)
+	t.Run("blob edge crosses as {$blob}", directOpsBlobEdgeCrossesAs)
+	t.Run("relabel is a dictionary op with no graph", directOpsRelabelIsADictionary)
+}
+
+func directOpsCreateNodeWithLabelAnd(t *testing.T) {
+	t.Parallel()
+	same(t, ops2, wireOps(t, []Op{OpCreate("Work", "the-card"), lit("the-card", testStatus, "done")}, testMoirae), []any{
+		map[string]any{"op": createnode, label2: "the-card", kind2: "Work"},
+		map[string]any{"op": testIntern, value2: "done"},
+		map[string]any{"op": addedge, "s": map[string]any{testMint: float64(0)}, predicate2: testStatus, "o": sha(
+			"done",
+			"",
+		), "g": testMoirae},
+	})
+}
+
+func directOpsNodeEdge(t *testing.T) {
+	t.Parallel()
 	node := hex64("a")
-	t.Run("createNode with label and literal edge", func(t *testing.T) {
-		t.Parallel()
-		same(t, ops2, wireOps(t, []Op{OpCreate("Work", "the-card"), lit("the-card", testStatus, "done")}, testMoirae), []any{
-			map[string]any{"op": createnode, label2: "the-card", kind2: "Work"},
-			map[string]any{"op": testIntern, value2: "done"},
-			map[string]any{"op": addedge, "s": map[string]any{testMint: float64(0)}, predicate2: testStatus, "o": sha(
-				"done",
-				"",
-			), "g": testMoirae},
-		})
+	same(t, ops2, wireOps(t, []Op{
+		OpCreate(testNote, "a"), OpCreate(testNote, "b"), OpCreate(testNote, "a"),
+		OpAdd("a", testParent, Node("b")), OpAdd(node, testLink, Node("a")), OpAdd("unlabelled", testLink, Node(node)),
+	}, testMoirae), []any{
+		map[string]any{"op": createnode, label2: "a", kind2: testNote},
+		map[string]any{"op": createnode, label2: "b", kind2: testNote},
+		map[string]any{"op": createnode, label2: "a", kind2: testNote},
+		map[string]any{
+			"op":       addedge,
+			"s":        map[string]any{testMint: float64(0)},
+			predicate2: testParent,
+			"o":        map[string]any{testMint: float64(1)},
+			"g":        testMoirae,
+		},
+		map[string]any{
+			"op":       addedge,
+			"s":        node,
+			predicate2: testLink,
+			"o":        map[string]any{testMint: float64(0)},
+			"g":        testMoirae,
+		},
+		map[string]any{"op": addedge, "s": "unlabelled", predicate2: testLink, "o": node, "g": testMoirae},
 	})
-	t.Run("node edge", func(t *testing.T) {
-		t.Parallel()
-		same(t, ops2, wireOps(t, []Op{
-			OpCreate(testNote, "a"), OpCreate(testNote, "b"), OpCreate(testNote, "a"),
-			OpAdd("a", testParent, Node("b")), OpAdd(node, testLink, Node("a")), OpAdd("unlabelled", testLink, Node(node)),
-		}, testMoirae), []any{
-			map[string]any{"op": createnode, label2: "a", kind2: testNote},
-			map[string]any{"op": createnode, label2: "b", kind2: testNote},
-			map[string]any{"op": createnode, label2: "a", kind2: testNote},
-			map[string]any{
-				"op":       addedge,
-				"s":        map[string]any{testMint: float64(0)},
-				predicate2: testParent,
-				"o":        map[string]any{testMint: float64(1)},
-				"g":        testMoirae,
-			},
-			map[string]any{
-				"op":       addedge,
-				"s":        node,
-				predicate2: testLink,
-				"o":        map[string]any{testMint: float64(0)},
-				"g":        testMoirae,
-			},
-			map[string]any{"op": addedge, "s": "unlabelled", predicate2: testLink, "o": node, "g": testMoirae},
-		})
+}
+
+func directOpsAnEmptyLabelNever(t *testing.T) {
+	t.Parallel()
+	node := hex64("a")
+	same(t, ops2, wireOps(t, []Op{OpCreate(testNote, ""), OpAdd("", testLink, Node(node))}, testMoirae), []any{
+		map[string]any{"op": createnode, label2: "", kind2: testNote},
+		map[string]any{"op": addedge, "s": "", predicate2: testLink, "o": node, "g": testMoirae},
 	})
-	t.Run("an empty label never names a mint", func(t *testing.T) {
-		t.Parallel()
-		same(t, ops2, wireOps(t, []Op{OpCreate(testNote, ""), OpAdd("", testLink, Node(node))}, testMoirae), []any{
-			map[string]any{"op": createnode, label2: "", kind2: testNote},
-			map[string]any{"op": addedge, "s": "", predicate2: testLink, "o": node, "g": testMoirae},
-		})
+}
+
+func directOpsTypedLiteral(t *testing.T) {
+	t.Parallel()
+	node := hex64("a")
+	micros := strconv.FormatInt(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC).UnixMicro(), 10)
+	same(t, ops2, wireOps(
+		t,
+		[]Op{OpAdd(node, "when", TypedLiteral("2026-01-02T03:04:05Z", testInstant))},
+		testMoirae,
+	), []any{
+		map[string]any{"op": testIntern, value2: micros, dtype: testInstant},
+		map[string]any{"op": addedge, "s": node, predicate2: "when", "o": sha(micros, testInstant), "g": testMoirae},
 	})
-	t.Run("typed literal", func(t *testing.T) {
-		t.Parallel()
-		micros := strconv.FormatInt(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC).UnixMicro(), 10)
-		same(t, ops2, wireOps(
-			t,
-			[]Op{OpAdd(node, "when", TypedLiteral("2026-01-02T03:04:05Z", testInstant))},
-			testMoirae,
-		), []any{
-			map[string]any{"op": testIntern, value2: micros, dtype: testInstant},
-			map[string]any{"op": addedge, "s": node, predicate2: "when", "o": sha(micros, testInstant), "g": testMoirae},
-		})
+}
+
+func directOpsRemoveEdgeWithAGraph(t *testing.T) {
+	t.Parallel()
+	node := hex64("a")
+	pin := hex64("b")
+	same(t, ops2, wireOps(t, []Op{
+		OpRemove(node, testStatus, Literal("old"), pin), OpRemove(node, testStatus, Node(hex64("c")), ""),
+	}, testMoirae), []any{
+		map[string]any{"op": testIntern, value2: "old"},
+		map[string]any{"op": removeedge, "s": node, predicate2: testStatus, "o": sha("old", ""), "g": pin},
+		map[string]any{"op": removeedge, "s": node, predicate2: testStatus, "o": hex64("c"), "g": testMoirae},
 	})
-	t.Run("removeEdge with a graph pin lands in that graph", func(t *testing.T) {
-		t.Parallel()
-		pin := hex64("b")
-		same(t, ops2, wireOps(t, []Op{
-			OpRemove(node, testStatus, Literal("old"), pin), OpRemove(node, testStatus, Node(hex64("c")), ""),
-		}, testMoirae), []any{
-			map[string]any{"op": testIntern, value2: "old"},
-			map[string]any{"op": removeedge, "s": node, predicate2: testStatus, "o": sha("old", ""), "g": pin},
-			map[string]any{"op": removeedge, "s": node, predicate2: testStatus, "o": hex64("c"), "g": testMoirae},
-		})
+}
+
+func directOpsBlobEdgeCrossesAs(t *testing.T) {
+	t.Parallel()
+	node := hex64("a")
+	same(t, ops2, wireOps(t, []Op{OpAdd(node, testTreeContent, Blob("9007199254740993"))}, notes), []any{
+		map[string]any{
+			"op":       addedge,
+			"s":        node,
+			predicate2: testTreeContent,
+			"o":        map[string]any{"$blob": "9007199254740993"},
+			"g":        notes,
+		},
 	})
-	t.Run("blob edge crosses as {$blob}", func(t *testing.T) {
-		t.Parallel()
-		same(t, ops2, wireOps(t, []Op{OpAdd(node, testTreeContent, Blob("9007199254740993"))}, notes), []any{
-			map[string]any{
-				"op":       addedge,
-				"s":        node,
-				predicate2: testTreeContent,
-				"o":        map[string]any{"$blob": "9007199254740993"},
-				"g":        notes,
-			},
-		})
-	})
-	t.Run("relabel is a dictionary op with no graph", func(t *testing.T) {
-		t.Parallel()
-		same(t, ops2, wireOps(t, []Op{{"op": "relabel", "id": node, label2: "new"}}, testMoirae), []any{
-			map[string]any{"op": "relabel", "id": node, label2: "new"},
-		})
+}
+
+func directOpsRelabelIsADictionary(t *testing.T) {
+	t.Parallel()
+	node := hex64("a")
+	same(t, ops2, wireOps(t, []Op{{"op": "relabel", "id": node, label2: "new"}}, testMoirae), []any{
+		map[string]any{"op": "relabel", "id": node, label2: "new"},
 	})
 }
 

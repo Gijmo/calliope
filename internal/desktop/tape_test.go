@@ -162,31 +162,51 @@ type observed struct {
 	body        any
 }
 
-func send(t *testing.T, srv *httptest.Server, want tapeRequest) observed {
-	t.Helper()
-	target := srv.URL + want.Path
-	if len(want.Query) > 0 {
-		keys := make([]string, 0, len(want.Query))
-		for k := range want.Query {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		values := url.Values{}
-		for _, k := range keys {
-			values.Set(k, want.Query[k])
-		}
-		target += "?" + values.Encode()
+func tapeTarget(base string, want tapeRequest) string {
+	target := base + want.Path
+	if len(want.Query) == 0 {
+		return target
 	}
-	var body io.Reader
-	contentType := ""
+	keys := make([]string, 0, len(want.Query))
+	for k := range want.Query {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	values := url.Values{}
+	for _, k := range keys {
+		values.Set(k, want.Query[k])
+	}
+
+	return target + "?" + values.Encode()
+}
+
+func tapeBody(want tapeRequest) (io.Reader, string) {
 	switch {
 	case want.RawBody != nil:
-		body = strings.NewReader(*want.RawBody)
+		return strings.NewReader(*want.RawBody), ""
 	case want.Body != nil:
-		body = strings.NewReader(string(*want.Body))
-		contentType = "application/json"
+		return strings.NewReader(string(*want.Body)), "application/json"
 	}
-	req, err := http.NewRequestWithContext(t.Context(), want.Method, target, body)
+
+	return nil, ""
+}
+
+func mediaOf(header string) string {
+	if header == "" {
+		return ""
+	}
+	parsed, _, err := mime.ParseMediaType(header)
+	if err == nil {
+		return strings.ToLower(parsed)
+	}
+
+	return strings.ToLower(strings.TrimSpace(strings.SplitN(header, ";", 2)[0]))
+}
+
+func send(t *testing.T, srv *httptest.Server, want tapeRequest) observed {
+	t.Helper()
+	body, contentType := tapeBody(want)
+	req, err := http.NewRequestWithContext(t.Context(), want.Method, tapeTarget(srv.URL, want), body)
 	asserts.NoErr(t, err)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -199,15 +219,7 @@ func send(t *testing.T, srv *httptest.Server, want tapeRequest) observed {
 	defer func() { _ = resp.Body.Close() }()
 	raw, _ := io.ReadAll(resp.Body)
 
-	media := ""
-	if header := resp.Header.Get("Content-Type"); header != "" {
-		parsed, _, err := mime.ParseMediaType(header)
-		if err == nil {
-			media = strings.ToLower(parsed)
-		} else {
-			media = strings.ToLower(strings.TrimSpace(strings.SplitN(header, ";", 2)[0]))
-		}
-	}
+	media := mediaOf(resp.Header.Get("Content-Type"))
 	out := observed{status: resp.StatusCode, contentType: media, headers: map[string]string{}, body: string(raw)}
 	for _, name := range recordedHeaders() {
 		if v := resp.Header.Get(name); v != "" {
@@ -248,38 +260,9 @@ func diffResponse(want tapeResponse, got observed) []string {
 func diffValue(want, got any, path string) []string {
 	switch writer := want.(type) {
 	case map[string]any:
-		graph, ok := got.(map[string]any)
-		if !ok {
-			return []string{fmt.Sprintf("%s: recorded an object, actual %v", path, got)}
-		}
-		var out []string
-		for key, wantValue := range writer {
-			gotValue, present := graph[key]
-			if !present {
-				out = append(out, fmt.Sprintf("%s.%s: recorded %v, absent", path, key, wantValue))
-
-				continue
-			}
-			out = append(out, diffValue(wantValue, gotValue, path+"."+key)...)
-		}
-		for k, gotValue := range graph {
-			if _, recorded := writer[k]; !recorded {
-				out = append(out, fmt.Sprintf("%s.%s: not recorded, actual %v", path, k, gotValue))
-			}
-		}
-
-		return out
+		return diffObject(writer, got, path)
 	case []any:
-		graph, ok := got.([]any)
-		if !ok || len(graph) != len(writer) {
-			return []string{fmt.Sprintf("%s: recorded %v, actual %v", path, want, got)}
-		}
-		var out []string
-		for i := range writer {
-			out = append(out, diffValue(writer[i], graph[i], fmt.Sprintf("%s[%d]", path, i))...)
-		}
-
-		return out
+		return diffArray(writer, got, path)
 	case string:
 		if placeholderMatches(writer, got) {
 			return nil
@@ -290,6 +273,43 @@ func diffValue(want, got any, path string) []string {
 	}
 
 	return nil
+}
+
+func diffObject(writer map[string]any, got any, path string) []string {
+	graph, ok := got.(map[string]any)
+	if !ok {
+		return []string{fmt.Sprintf("%s: recorded an object, actual %v", path, got)}
+	}
+	var out []string
+	for key, wantValue := range writer {
+		gotValue, present := graph[key]
+		if !present {
+			out = append(out, fmt.Sprintf("%s.%s: recorded %v, absent", path, key, wantValue))
+
+			continue
+		}
+		out = append(out, diffValue(wantValue, gotValue, path+"."+key)...)
+	}
+	for k, gotValue := range graph {
+		if _, recorded := writer[k]; !recorded {
+			out = append(out, fmt.Sprintf("%s.%s: not recorded, actual %v", path, k, gotValue))
+		}
+	}
+
+	return out
+}
+
+func diffArray(writer []any, got any, path string) []string {
+	graph, ok := got.([]any)
+	if !ok || len(graph) != len(writer) {
+		return []string{fmt.Sprintf("%s: recorded %v, actual %v", path, writer, got)}
+	}
+	var out []string
+	for i := range writer {
+		out = append(out, diffValue(writer[i], graph[i], fmt.Sprintf("%s[%d]", path, i))...)
+	}
+
+	return out
 }
 
 // placeholderMatches is the typed matches the tape's sidecar file uses.

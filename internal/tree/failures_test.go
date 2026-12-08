@@ -3,6 +3,7 @@ package tree
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 
 	"git.notusmi.com/rob/calliope/internal/blobs"
@@ -209,9 +210,10 @@ func newPlacedWorld(t *testing.T) placedWorld {
 	return writer
 }
 
-func TestEveryReadFailureIsAnswered(t *testing.T) {
-	t.Parallel()
-	scenarios := map[string]func(w placedWorld, f *Facet) error{
+type readScenario func(w placedWorld, f *Facet) error
+
+func readScenariosHeads() map[string]readScenario {
+	return map[string]readScenario{
 		"head": func(w placedWorld, f *Facet) error {
 			_, err := ReadContainer(bg(), f, w.c, ReadOpts{Facts: true, Placements: true})
 
@@ -248,6 +250,11 @@ func TestEveryReadFailureIsAnswered(t *testing.T) {
 
 			return err
 		},
+	}
+}
+
+func readScenariosRest() map[string]readScenario {
+	return map[string]readScenario{
 		"held graphs": func(w placedWorld, f *Facet) error {
 			_, err := HeldGraphs(bg(), f.Dial, w.hashed, w.c, "c0", ContentFact("1"))
 			if err != nil {
@@ -281,6 +288,12 @@ func TestEveryReadFailureIsAnswered(t *testing.T) {
 			return SaveContainerBody(bg(), facet, writer.c, secs("x", "y"), "")
 		},
 	}
+}
+
+func TestEveryReadFailureIsAnswered(t *testing.T) {
+	t.Parallel()
+	scenarios := readScenariosHeads()
+	maps.Copy(scenarios, readScenariosRest())
 	for name, run := range scenarios {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -107,14 +107,7 @@ func TestAssembleLinux(t *testing.T) {
 	if len(runner.calls) != 2 || runner.calls[0].name != "tar" || runner.calls[1].name != "go" {
 		t.Fatalf("calls %+v", runner.calls)
 	}
-	build := runner.calls[1]
-	if build.dir != chaos || len(build.env) != 0 {
-		t.Fatalf("build dir %q env %v", build.dir, build.env)
-	}
-	wantArgs := []string{"build", "-mod=vendor", "-o", filepath.Join(out, "chaosstore"), "./cmd/chaos"}
-	if strings.Join(build.args, " ") != strings.Join(wantArgs, " ") {
-		t.Fatalf("build args %v", build.args)
-	}
+	checkBuildCall(t, runner.calls[1], chaos, out)
 	_, err = os.Stat(filepath.Join(out, ".work"))
 	if !os.IsNotExist(err) {
 		t.Fatalf("work directory left behind: %v", err)
@@ -250,16 +243,31 @@ func TestExecRunner(t *testing.T) {
 	}
 }
 
+func checkBuildCall(t *testing.T, build call, chaos, out string) {
+	t.Helper()
+	if build.dir != chaos || len(build.env) != 0 {
+		t.Fatalf("build dir %q env %v", build.dir, build.env)
+	}
+	wantArgs := []string{"build", "-mod=vendor", "-o", filepath.Join(out, "chaosstore"), "./cmd/chaos"}
+	if strings.Join(build.args, " ") != strings.Join(wantArgs, " ") {
+		t.Fatalf("build args %v", build.args)
+	}
+}
+
+func recordingAssemble(got *Options) func(context.Context, Options) error {
+	return func(_ context.Context, o Options) error {
+		*got = o
+
+		return nil
+	}
+}
+
 func TestRunDefaultsAndSuccess(t *testing.T) {
 	t.Chdir(t.TempDir())
 	workDir, err := os.Getwd()
 	asserts.NoErr(t, err)
 	var got Options
-	assemble := func(_ context.Context, o Options) error {
-		got = o
-
-		return nil
-	}
+	assemble := recordingAssemble(&got)
 	none := func(string) string { return "" }
 	if code := run(context.Background(), []string{testPlatform, testLinux}, none, io.Discard, assemble); code != 0 {
 		t.Fatalf("code %d", code)
@@ -271,6 +279,12 @@ func TestRunDefaultsAndSuccess(t *testing.T) {
 	if got.BaseURL != mavenBase || got.Client == nil || got.Run == nil {
 		t.Fatalf("options %+v", got)
 	}
+}
+
+func TestRunTakesTheChaosRepoFromTheEnvironmentAndTheFlag(t *testing.T) {
+	t.Parallel()
+	var got Options
+	assemble := recordingAssemble(&got)
 	env := func(k string) string {
 		if k == "CHAOS_REPO" {
 			return "/srv/chaos"

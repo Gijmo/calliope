@@ -162,7 +162,7 @@ const (
 type NodeEdge struct {
 	Predicate string `json:"predicate"`
 	Value     string `json:"value"`
-	IsNode    bool   `json:"isNode"`
+	IsNode    bool   `json:"is_node"`
 	Domain    string `json:"domain"`
 }
 
@@ -175,7 +175,7 @@ type PlacedEdge struct {
 	Subject   string `json:"subject"`
 	Predicate string `json:"predicate"`
 	Value     string `json:"value"`
-	IsNode    bool   `json:"isNode"`
+	IsNode    bool   `json:"is_node"`
 	Domain    string `json:"domain"`
 	Graph     string `json:"graph"`
 }

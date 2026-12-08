@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os"
 	"strings"
 	"testing"
 
@@ -63,16 +62,6 @@ func bReceipt(outcome converge.Outcome, verdict converge.FindingVerdict, ops ...
 	}
 
 	return r
-}
-
-func bLogs(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-
-	return &buf
 }
 
 func TestFactOpsReducesEdgeOpsAndSkipsEveryOther(t *testing.T) {
@@ -185,6 +174,17 @@ func TestClassify(t *testing.T) {
 		Classify(bObs(func(o *Observation) { o.LegacyOutcome = unchanged2 }), bReceipt(unchanged, holds), nil),
 		(*Disagreement)(nil),
 	)
+}
+
+func TestClassifyNamesTheDifferingOps(t *testing.T) {
+	t.Parallel()
+	created := converge.Outcome(converge.OutcomeCreated)
+	holds := converge.FindingVerdict(converge.FindingVerdictHolds)
+	add, retract := converge.OpKind(converge.OpKindAdd), converge.OpKind(converge.OpKindRetract)
+	withOps := func(ops ...FactOp) Observation {
+		return bObs(func(o *Observation) { o.LegacyOps = ops })
+	}
+
 	bEq(t, "predicate", Classify(
 		withOps(bAdd("a", "1")),
 		bReceipt(created, holds, bCoreOp{add, "b", "1", false}),
@@ -234,26 +234,43 @@ func TestConvergeModeIsWitnessUnlessLegacy(t *testing.T) {
 	bEq(t, "cases", ConvergeCases(), []string{"outcome", "ops", "refusal"})
 }
 
+func witnessEnv(string) string { return "witness" }
+
+func bConverger(t *testing.T, core func() (*converge.Core, error)) (*Converger, *bytes.Buffer) {
+	t.Helper()
+	var buf bytes.Buffer
+
+	return &Converger{core: core, log: slog.New(slog.NewTextHandler(&buf, nil))}, &buf
+}
+
+func ownCore(t *testing.T) func() (*converge.Core, error) {
+	t.Helper()
+	core, err := converge.NewCore(bg())
+	asserts.NoErr(t, err)
+	t.Cleanup(func() { core.Close(bg()) })
+
+	return func() (*converge.Core, error) { return core, nil }
+}
+
 func TestObserveCountsEachRealDisagreementCaseAndLogsIt(t *testing.T) {
-	t.Setenv(ConvergeModeEnv, "witness")
-	ResetConvergeMetrics()
-	logs := bLogs(t)
-	Observe(bg(), bObs(func(o *Observation) {
+	t.Parallel()
+	witness, logs := bConverger(t, ownCore(t))
+	witness.Observe(bg(), bObs(func(o *Observation) {
 		o.Holders = []string{bNode()}
 		o.One = bOne(rawHash, "h2")
 		o.Held = []HeldEdge{{Predicate: rawHash, Value: "h1"}}
 		o.LegacyOutcome = unchanged2
-	}), os.Getenv)
-	Observe(bg(), bObs(func(o *Observation) {
+	}), witnessEnv)
+	witness.Observe(bg(), bObs(func(o *Observation) {
 		o.One = bOne("a", "1")
 		o.LegacyOps = []FactOp{bAdd("a", "1"), bAdd("extra", "x")}
-	}), os.Getenv)
-	Observe(bg(), bObs(func(o *Observation) {
+	}), witnessEnv)
+	witness.Observe(bg(), bObs(func(o *Observation) {
 		o.Holders = []string{bNode(), hex64("b")}
 		o.One = bOne("a", "1")
 		o.LegacyOutcome = updated2
-	}), os.Getenv)
-	bEq(t, "metrics", ConvergeMetrics(), map[string]int64{
+	}), witnessEnv)
+	bEq(t, "metrics", witness.Metrics(), map[string]int64{
 		"calliope_converge_core_calls_total": 3, "calliope_converge_core_faults_total": 0,
 		"calliope_converge_core_disagreements_outcome_total": 1, "calliope_converge_core_disagreements_ops_total": 1,
 		"calliope_converge_core_disagreements_refusal_total": 1, "calliope_converge_core_enforcing": 0,
@@ -270,27 +287,28 @@ func TestObserveCountsEachRealDisagreementCaseAndLogsIt(t *testing.T) {
 	}
 }
 
-func TestResetConvergeMetricsZeroesEveryCounter(t *testing.T) {
-	t.Setenv(ConvergeModeEnv, "witness")
-	ResetConvergeMetrics()
-	Observe(bg(), bObs(func(o *Observation) { o.LegacyOutcome = unchanged2 }), os.Getenv)
-	bEq(t, "calls", ConvergeMetrics()["calliope_converge_core_calls_total"], int64(1))
-	ResetConvergeMetrics()
-	for name, v := range ConvergeMetrics() {
+func TestAFreshConvergerReadsEveryCounterAsZero(t *testing.T) {
+	t.Parallel()
+	witness, _ := bConverger(t, ownCore(t))
+	witness.Observe(bg(), bObs(func(o *Observation) { o.LegacyOutcome = unchanged2 }), witnessEnv)
+	bEq(t, "calls", witness.Metrics()["calliope_converge_core_calls_total"], int64(1))
+	fresh, _ := bConverger(t, ownCore(t))
+	for name, v := range fresh.Metrics() {
 		if v != 0 {
-			t.Errorf("%s = %d after a reset", name, v)
+			t.Errorf("%s = %d on a fresh converger", name, v)
 		}
 	}
 }
 
 func TestObserveInLegacyModeNeverCallsTheCore(t *testing.T) {
-	ResetConvergeMetrics()
-	Observe(bg(), bObs(nil), func(string) string { return legacy })
-	bEq(t, "calls", ConvergeMetrics()["calliope_converge_core_calls_total"], int64(0))
+	t.Parallel()
+	witness, _ := bConverger(t, func() (*converge.Core, error) { return nil, errNoCore })
+	witness.Observe(bg(), bObs(nil), func(string) string { return legacy })
+	bEq(t, "calls", witness.Metrics()["calliope_converge_core_calls_total"], int64(0))
 }
 
 func TestObserveCountsACoreThatCannotAnswerAsOneFault(t *testing.T) {
-	logs := bLogs(t)
+	t.Parallel()
 	closed, err := converge.NewCore(bg())
 	asserts.NoErr(t, err)
 	closed.Close(bg())
@@ -299,26 +317,20 @@ func TestObserveCountsACoreThatCannotAnswerAsOneFault(t *testing.T) {
 		func() (*converge.Core, error) { return closed, nil },
 		func() (*converge.Core, error) { return converge.NewCore(context.Background()) },
 	} {
-		restore := converge.Stand(source)
-		ResetConvergeMetrics()
+		witness, logs := bConverger(t, source)
 		name := "n"
 		_, err := source()
 		if err == nil {
 			name = "bad\xff"
 		}
-		Observe(
-			bg(),
-			bObs(func(o *Observation) { o.Name, o.One = name, bOne("p", "v") }),
-			func(string) string { return "witness" },
-		)
-		restore()
-		m := ConvergeMetrics()
+		witness.Observe(bg(), bObs(func(o *Observation) { o.Name, o.One = name, bOne("p", "v") }), witnessEnv)
+		m := witness.Metrics()
 		bEq(t, "calls", m["calliope_converge_core_calls_total"], int64(1))
 		bEq(t, "faults", m["calliope_converge_core_faults_total"], int64(1))
 		bEq(t, "outcome disagreements", m["calliope_converge_core_disagreements_outcome_total"], int64(0))
-	}
-	if !strings.Contains(logs.String(), "the legacy answer stands") {
-		t.Errorf("no fault logged:\n%s", logs.String())
+		if !strings.Contains(logs.String(), "the legacy answer stands") {
+			t.Errorf("no fault logged:\n%s", logs.String())
+		}
 	}
 }
 

@@ -358,7 +358,32 @@ func TestARefusedCaptureIsAWireErrorAndAConflictKeepsItsCode(t *testing.T) {
 func TestThePlacedReadsRideTheSameLoopbackDoor(t *testing.T) {
 	t.Parallel()
 	node, graph := strings.Repeat("aa", 32), strings.Repeat("cc", 32)
-	dial, door := dialOver(t, func(verb string, _ map[string]any) (mcpclient.Reply, error) {
+	dial, door := dialOver(t, loopbackPlaced(node, graph))
+	edges, err := dial.PlacedEdges(bg(), node)
+	if err != nil || len(edges) != 1 || edges[0].Subject != node || edges[0].Predicate != "p" || edges[0].IsNode ||
+		edges[0].Graph != graph {
+		t.Fatalf("placed = %+v, %v", edges, err)
+	}
+	if !reflect.DeepEqual(door.verbs, []string{"materialize_edges"}) {
+		t.Fatalf("verbs = %v", door.verbs)
+	}
+}
+
+func TestTheReferrersRideTheSameLoopbackDoor(t *testing.T) {
+	t.Parallel()
+	node, graph := strings.Repeat("aa", 32), strings.Repeat("cc", 32)
+	dial, door := dialOver(t, loopbackPlaced(node, graph))
+	refs, err := dial.Referrers(bg(), node)
+	if err != nil || len(refs) != 1 {
+		t.Fatalf("referrers = %+v, %v", refs, err)
+	}
+	if !reflect.DeepEqual(door.verbs, []string{"quads_to"}) {
+		t.Fatalf("verbs = %v", door.verbs)
+	}
+}
+
+func loopbackPlaced(node, graph string) func(verb string, _ map[string]any) (mcpclient.Reply, error) {
+	return func(verb string, _ map[string]any) (mcpclient.Reply, error) {
 		if verb == "materialize_edges" {
 			return mcpclient.Reply{Structured: mustJSON(map[string]any{"edges": []any{obj(
 				"predicate",
@@ -382,18 +407,6 @@ func TestThePlacedReadsRideTheSameLoopbackDoor(t *testing.T) {
 			"g",
 			graph,
 		)})}, nil
-	})
-	edges, err := dial.PlacedEdges(bg(), node)
-	if err != nil || len(edges) != 1 || edges[0].Subject != node || edges[0].Predicate != "p" || edges[0].IsNode ||
-		edges[0].Graph != graph {
-		t.Fatalf("placed = %+v, %v", edges, err)
-	}
-	refs, err := dial.Referrers(bg(), node)
-	if err != nil || len(refs) != 1 {
-		t.Fatalf("referrers = %+v, %v", refs, err)
-	}
-	if !reflect.DeepEqual(door.verbs, []string{"materialize_edges", "quads_to"}) {
-		t.Fatalf("verbs = %v", door.verbs)
 	}
 }
 

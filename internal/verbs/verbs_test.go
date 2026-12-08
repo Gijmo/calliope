@@ -113,19 +113,24 @@ func TestCheckCallSpellsTheFirstRuleBroken(t *testing.T) {
 		{search2, `{"query":"a"}`, ""},
 	}
 	for _, client := range cases {
-		s, err := parseSchema(mustRead(inputSchemas, "inputschema/"+client.verb+".schema.json"))
-		asserts.NoErr(t, err)
-		got := checkCall(s, json.RawMessage(client.args))
-		switch {
-		case client.want == "" && got != nil:
-			t.Errorf("%s %s refused: %v", client.verb, client.args, got.Content)
-		case client.want != "" && got == nil:
-			t.Errorf("%s %s held, want %q", client.verb, client.args, client.want)
-		case got != nil:
-			text := textOf(t, got)
-			if text != "bad_args: "+client.want {
-				t.Errorf("%s %s = %q, want %q", client.verb, client.args, text, "bad_args: "+client.want)
-			}
+		wantFirstRule(t, client.verb, client.args, client.want)
+	}
+}
+
+func wantFirstRule(t *testing.T, verb, args, want string) {
+	t.Helper()
+	s, err := parseSchema(mustRead(inputSchemas, "inputschema/"+verb+".schema.json"))
+	asserts.NoErr(t, err)
+	got := checkCall(s, json.RawMessage(args))
+	switch {
+	case want == "" && got != nil:
+		t.Errorf("%s %s refused: %v", verb, args, got.Content)
+	case want != "" && got == nil:
+		t.Errorf("%s %s held, want %q", verb, args, want)
+	case got != nil:
+		text := textOf(t, got)
+		if text != "bad_args: "+want {
+			t.Errorf("%s %s = %q, want %q", verb, args, text, "bad_args: "+want)
 		}
 	}
 }

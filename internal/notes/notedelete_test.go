@@ -36,12 +36,17 @@ func bRefusals(t *testing.T, err error) *DeleteNotesError {
 	return miss
 }
 
-func TestDeleteNotesRemovesEveryEdgeKind(t *testing.T) {
-	t.Parallel()
+func purgedRich(t *testing.T) (*bRig, bRichNote, DeleteNotesResult) {
+	t.Helper()
 	bRig := newBRig(t)
 	bRich := bRig.rich(false)
 
-	res := bMustPurge(t, bRig, bRich.a)
+	return bRig, bRich, bMustPurge(t, bRig, bRich.a)
+}
+
+func TestDeleteNotesRemovesEveryEdgeKind(t *testing.T) {
+	t.Parallel()
+	_, bRich, res := purgedRich(t)
 	if res.DryRun {
 		t.Error("dry_run = true on a real run")
 	}
@@ -57,7 +62,11 @@ func TestDeleteNotesRemovesEveryEdgeKind(t *testing.T) {
 	bEq(t, "blocks", [2]int{noteDeletion.Blocks, noteDeletion.SharedBlocks}, [2]int{1, 0})
 	bEq(t, "blobs", noteDeletion.Blobs, []string{bRich.blob})
 	bEq(t, "tags", noteDeletion.Tags, []string{"#explicit/one", testInline2})
+}
 
+func TestDeleteNotesLeavesNoFactsOnTheNoteAndKeepsTheTarget(t *testing.T) {
+	t.Parallel()
+	bRig, bRich, _ := purgedRich(t)
 	for _, id := range []string{bRich.a, bRich.slot, bRich.collection} {
 		if bRig.live(id) {
 			t.Errorf("%s still has edges", id)
@@ -75,7 +84,11 @@ func TestDeleteNotesRemovesEveryEdgeKind(t *testing.T) {
 	}
 	rows, _ := bRig.tags.ByNode(bg(), bRich.a)
 	bEq(t, "mirror", rows, []TagRow{})
+}
 
+func TestDeleteNotesRemovesEveryFactInOneScopedBatch(t *testing.T) {
+	t.Parallel()
+	bRig, bRich, res := purgedRich(t)
 	last := bRig.fx.Admits[len(bRig.fx.Admits)-1]
 	bEq(t, "scope", last.Scope, scope)
 	members := 0
@@ -479,17 +492,24 @@ func TestDeleteNotesEdgeOntoASlotGoesWithTheSlot(t *testing.T) {
 		t.Error("the slot or its annotation kept facts")
 	}
 	ops := bRig.fx.Admits[len(bRig.fx.Admits)-1].Ops
-	if !slices.ContainsFunc(ops, func(op chaosdial.Op) bool {
-		return op["from_id"] == slot && op["predicate"] == tree.PredContent && op["to_blob"] == blob &&
-			op["to_literal"] == nil &&
-			op["to_node"] == nil
-	}) {
+	if !slices.ContainsFunc(ops, removesSlotBlob(slot, blob)) {
 		t.Error("no removeEdge of the slot's blob content")
 	}
-	if !slices.ContainsFunc(ops, func(op chaosdial.Op) bool {
-		return op["from_id"] == comment && op["predicate"] == "annotates" && op["to_node"] == slot
-	}) {
+	if !slices.ContainsFunc(ops, removesAnnotation(comment, slot)) {
 		t.Error("no removeEdge of the annotation")
+	}
+}
+
+func removesSlotBlob(slot, blob string) func(chaosdial.Op) bool {
+	return func(op chaosdial.Op) bool {
+		return op["from_id"] == slot && op["predicate"] == tree.PredContent && op["to_blob"] == blob &&
+			op["to_literal"] == nil && op["to_node"] == nil
+	}
+}
+
+func removesAnnotation(comment, slot string) func(chaosdial.Op) bool {
+	return func(op chaosdial.Op) bool {
+		return op["from_id"] == comment && op["predicate"] == "annotates" && op["to_node"] == slot
 	}
 }
 
