@@ -11,7 +11,7 @@ Package verbs is calliope's MCP surface: every verb the star serves on its REST 
 ## Index
 
 - [Constants](<#constants>)
-- [func NewServer\(version string, d Deps\) \*mcp.Server](<#NewServer>)
+- [func NewServer\(version string, deps Deps\) \*mcp.Server](<#NewServer>)
 - [type Deps](<#Deps>)
 
 
@@ -27,7 +27,7 @@ const Star = "calliope"
 ## func NewServer
 
 ```go
-func NewServer(version string, d Deps) *mcp.Server
+func NewServer(version string, deps Deps) *mcp.Server
 ```
 
 NewServer builds the MCP server with every verb its facets allow.
