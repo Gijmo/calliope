@@ -20,26 +20,27 @@ func textOf(r *mcp.CallToolResult) string {
 }
 
 func TestFailureNamesTheMissAndKeepsTheFaultsApart(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		got  *mcp.CallToolResult
 		want string
 	}{
 		{"chaos", failure(&chaosdial.Error{Code: "conflict", Msg: "stale"}), "conflict: stale"},
-		{"other", failure(errors.New("boom")), "internal: boom"},
+		{"other", failure(errBoom), testInternalBoom},
 		{"slot fact", writeFailure(&tree.SlotFactError{Msg: "bad fact"}), "bad_args: bad fact"},
 		{"placement", writeFailure(&tree.PlacementError{Code: "has_placements", Msg: "placed"}), "has_placements: placed"},
 		{"move", writeFailure(&tree.MoveBlocksError{Code: "not_found", Msg: "gone"}), "not_found: gone"},
 		{"patch", writeFailure(&tree.PatchError{Code: "count_mismatch", Detail: "off"}), "count_mismatch: off"},
-		{"write other", writeFailure(errors.New("boom")), "internal: boom"},
-		{"create", noteFailure(&notes.CreateNoteError{Code: "bad_args", Detail: "title"}), "bad_args: title"},
+		{"write other", writeFailure(errBoom), testInternalBoom},
+		{"create", noteFailure(&notes.CreateNoteError{Code: "bad_args", Detail: title2}), "bad_args: title"},
 		{"props", noteFailure(&notes.SetPropertiesError{Code: "not_a_note", Detail: "no"}), "not_a_note: no"},
 		{"delete", noteFailure(&notes.DeleteNotesError{
 			Code: "batch_refused", Detail: "1 of 1",
 			Refused: []notes.DeleteRefusal{{NodeID: "n", Code: "protected", Detail: "owned"}},
 			Notes:   []notes.NoteDeletion{{NodeID: "landed"}},
 		}), "batch_refused: 1 of 1 (protected: owned) (landed first: landed)"},
-		{"note other", noteFailure(errors.New("boom")), "internal: boom"},
+		{"note other", noteFailure(errBoom), testInternalBoom},
 	}
 	for _, c := range cases {
 		if !c.got.IsError || textOf(c.got) != c.want {
@@ -51,10 +52,12 @@ func TestFailureNamesTheMissAndKeepsTheFaultsApart(t *testing.T) {
 func panics(f func()) (did bool) {
 	defer func() { did = recover() != nil }()
 	f()
+
 	return false
 }
 
 func TestWithExtrasPanicsOnWhatIsNotAnObject(t *testing.T) {
+	t.Parallel()
 	if !panics(func() { withExtras(make(chan int), nil) }) {
 		t.Error("an unmarshalable result must panic")
 	}
@@ -80,6 +83,7 @@ func TestRegistrationRefusesAVerbItDoesNotDefine(t *testing.T) {
 }
 
 func TestMustReadPanicsOnAMissingEmbed(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if recover() == nil {
 			t.Error("a missing embedded schema must panic at boot")
@@ -109,18 +113,18 @@ func (f fixedSearch) Search(context.Context, string, string, int) (search.Search
 
 func TestSearchFiltersTheHiddenAndSurfacesAFailure(t *testing.T) {
 	dial := chaosdial.NewFixture()
-	facet := &chaosdial.Facet{Dial: dial, Scope: "notes"}
+	facet := &chaosdial.Facet{Dial: dial, Scope: testNotes}
 	deps := Deps{Chaos: facet, Search: fixedSearch{res: search.SearchResponse{Hits: []search.SearchHit{{ID: "a"}}}}}
-	failing := Deps{Chaos: facet, Search: fixedSearch{err: errors.New("down")}}
-	res := callOn(t, failing, "search", map[string]any{"query": "q"})
+	failing := Deps{Chaos: facet, Search: fixedSearch{err: errDown}}
+	res := callOn(t, failing, search2, map[string]any{testQuery: "q"})
 	if !res.IsError || !strings.HasPrefix(textOf(res), "internal: down") {
 		t.Errorf("a failing provider = %q", textOf(res))
 	}
-	ok := callOn(t, deps, "search", map[string]any{"query": "q", "scope": "s", "k": 3})
+	ok := callOn(t, deps, search2, map[string]any{testQuery: "q", "scope": "s", "k": 3})
 	if ok.IsError || textOf(ok) != "1 hit(s)." {
 		t.Errorf("a provider hit = %q", textOf(ok))
 	}
-	empty := callOn(t, Deps{Search: fixedSearch{}}, "search", map[string]any{"query": "q"})
+	empty := callOn(t, Deps{Search: fixedSearch{}}, search2, map[string]any{testQuery: "q"})
 	if textOf(empty) != "0 hit(s)." {
 		t.Errorf("an empty provider = %q", textOf(empty))
 	}
@@ -143,19 +147,21 @@ func callOn(t *testing.T, d Deps, verb string, args map[string]any) *mcp.CallToo
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return res
 }
 
 func TestUTF16SliceIsJavaScriptsSlice(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		text     string
 		from, to int
 		want     string
 	}{
-		{"hello", 1, 3, "el"},
-		{"hello", -3, 5, "llo"},
-		{"hello", 4, 2, ""},
-		{"hello", 0, 99, "hello"},
+		{testHello, 1, 3, "el"},
+		{testHello, -3, 5, "llo"},
+		{testHello, 4, 2, ""},
+		{testHello, 0, 99, testHello},
 		{"a\U0001F600b", 1, 3, "\U0001F600"},
 	}
 	for _, c := range cases {
@@ -171,6 +177,7 @@ func parse(t *testing.T, doc string) *schema {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return s
 }
 
@@ -185,27 +192,58 @@ func TestShapeRulesSpellTheirFirstBreak(t *testing.T) {
 		{"single enum", `{"enum":["a"]}`, `"b"`, `Invalid input: expected "a" at x`},
 		{"object for string", `{"type":"string"}`, `{}`, "Invalid input: expected string, received object at x"},
 		{"null", `{"type":"boolean"}`, `null`, "Invalid input: expected boolean, received null at x"},
-		{"array for object", `{"type":"object","properties":{"a":{"type":"string"}}}`, `[]`, "Invalid input: expected object, received array at x"},
-		{"open type", `{"type":["string","number"]}`, `true`, ""},
+		{
+			"array for object",
+			`{"type":"object","properties":{"a":{"type":"string"}}}`,
+			`[]`,
+			"Invalid input: expected object, received array at x",
+		},
+		{"open type", `{"type":["string","number"]}`, true2, ""},
 		{"no type", `{}`, `1`, ""},
-		{"record value", `{"type":"object","additionalProperties":{"type":"string"}}`, `{"k":1}`, "Invalid input: expected string, received number at x.k"},
-		{"items", `{"type":"array","items":{"type":"string"}}`, `["a",1]`, "Invalid input: expected string, received number at x[1]"},
-		{"union", `{"anyOf":[{"type":"string"},{"type":"number"}]}`, `true`, "Invalid input: expected number, received boolean at x"},
+		{
+			"record value",
+			`{"type":"object","additionalProperties":{"type":"string"}}`,
+			`{"k":1}`,
+			"Invalid input: expected string, received number at x.k",
+		},
+		{
+			"items",
+			`{"type":"array","items":{"type":"string"}}`,
+			`["a",1]`,
+			"Invalid input: expected string, received number at x[1]",
+		},
+		{
+			"union",
+			`{"anyOf":[{"type":"string"},{"type":"number"}]}`,
+			true2,
+			"Invalid input: expected number, received boolean at x",
+		},
 		{"union fits", `{"anyOf":[{"type":"string"},{"type":"number"}]}`, `1`, ""},
 	}
-	for _, c := range cases {
+	for _, client := range cases {
 		var v any
-		if err := json.Unmarshal([]byte(c.value), &v); err != nil {
+		err := json.Unmarshal([]byte(client.value), &v)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if got := shapeIssue("x", parse(t, c.doc), v, true); got != c.want {
-			t.Errorf("%s = %q, want %q", c.name, got, c.want)
+		if got := shapeIssue("x", parse(t, client.doc), v, true); got != client.want {
+			t.Errorf("%s = %q, want %q", client.name, got, client.want)
 		}
 	}
-	if got := shapeIssue("", parse(t, `{"type":"string"}`), 1.0, true); got != "Invalid input: expected string, received number" {
+	if got := shapeIssue(
+		"",
+		parse(t, `{"type":"string"}`),
+		1.0,
+		true,
+	); got != "Invalid input: expected string, received number" {
 		t.Errorf("a root issue names no path: %q", got)
 	}
-	if got := shapeIssue("x", parse(t, `{"type":"object"}`), nil, false); got != "Invalid input: expected object, received undefined at x" {
+	if got := shapeIssue(
+		"x",
+		parse(t, `{"type":"object"}`),
+		nil,
+		false,
+	); got != "Invalid input: expected object, received undefined at x" {
 		t.Errorf("a missing field = %q", got)
 	}
 	if got := shapeIssue("x", parse(t, `{"const":"a"}`), nil, false); got != `Invalid input: expected "a" at x` {
@@ -217,7 +255,12 @@ func TestShapeRulesSpellTheirFirstBreak(t *testing.T) {
 	if got := shapeIssue("x", parse(t, `{"type":["a","b"]}`), nil, false); !strings.Contains(got, "received undefined") {
 		t.Errorf("a missing union type = %q", got)
 	}
-	if got := shapeIssue("x", parse(t, `{"type":"object","additionalProperties":{"type":"string"}}`), nil, false); !strings.Contains(got, "expected record") {
+	if got := shapeIssue(
+		"x",
+		parse(t, `{"type":"object","additionalProperties":{"type":"string"}}`),
+		nil,
+		false,
+	); !strings.Contains(got, "expected record") {
 		t.Errorf("a missing record = %q", got)
 	}
 	if got := shapeIssue("x", parse(t, `{}`), nil, false); !strings.Contains(got, "expected unknown") {
@@ -232,27 +275,33 @@ func TestShapeRulesSpellTheirFirstBreak(t *testing.T) {
 }
 
 func TestParseSchemaRefusesADocumentItCannotRead(t *testing.T) {
+	t.Parallel()
 	for _, doc := range []string{
 		`{`, `{"properties":{"a":`, `{"properties":{"a":"x"}}`, `{"properties":"x"}`, `{"items":"x"}`,
 		`{"oneOf":["x"]}`, `{"properties":{"a":{"items":"x"}}}`,
 	} {
-		if _, err := parseSchema(json.RawMessage(doc)); err == nil {
+		_, err := parseSchema(json.RawMessage(doc))
+		if err == nil {
 			t.Errorf("parseSchema(%s) read a document it cannot", doc)
 		}
 	}
-	if _, err := orderedKeys(json.RawMessage(`{"a":`)); err == nil {
+	_, err := orderedKeys(json.RawMessage(`{"a":`))
+	if err == nil {
 		t.Error("orderedKeys of a cut document must fail")
 	}
-	if _, err := orderedKeys(json.RawMessage(``)); err == nil {
+	_, err = orderedKeys(json.RawMessage(``))
+	if err == nil {
 		t.Error("orderedKeys of nothing must fail")
 	}
-	if _, err := orderedKeys(json.RawMessage(`{1:2}`)); err == nil {
+	_, err = orderedKeys(json.RawMessage(`{1:2}`))
+	if err == nil {
 		t.Error("orderedKeys of a non-object must fail")
 	}
 }
 
 func TestDoorCheckReadsThroughUnionsAndArrays(t *testing.T) {
-	s := parse(t, `{"type":"object","additionalProperties":false,"properties":{
+	t.Parallel()
+	schema := parse(t, `{"type":"object","additionalProperties":false,"properties":{
 		"list":{"type":"array","items":{"oneOf":[
 			{"type":"object","additionalProperties":false,"properties":{"op":{"const":"a"},"x":{"type":"string"}}},
 			{"type":"object","additionalProperties":false,"properties":{"op":{"const":"b"}}}]}},
@@ -268,11 +317,24 @@ func TestDoorCheckReadsThroughUnionsAndArrays(t *testing.T) {
 		`{"extra":1}`:                   "no such field: extra",
 	} {
 		var call map[string]any
-		if err := json.Unmarshal([]byte(doc), &call); err != nil {
+		err := json.Unmarshal([]byte(doc), &call)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if got := doorCheck(s, call); got != want {
+		if got := doorCheck(schema, call); got != want {
 			t.Errorf("doorCheck(%s) = %q, want %q", doc, got, want)
 		}
 	}
 }
+
+const testInternalBoom = "internal: boom"
+
+const testNotes = "notes"
+
+const testQuery = "query"
+
+const testHello = "hello"
+
+var errBoom = errors.New("boom")
+
+var errDown = errors.New("down")

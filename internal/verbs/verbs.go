@@ -47,6 +47,7 @@ func (d Deps) env(name string) string {
 	if d.Getenv != nil {
 		return d.Getenv(name)
 	}
+
 	return os.Getenv(name)
 }
 
@@ -59,48 +60,49 @@ type registry struct {
 }
 
 // NewServer builds the MCP server with every verb its facets allow.
-func NewServer(version string, d Deps) *mcp.Server {
-	r := &registry{server: mcpserve.New(Star, version), deps: d}
-	r.search()
-	if d.Revisions != nil {
-		r.revisions()
+func NewServer(version string, deps Deps) *mcp.Server {
+	reader := &registry{server: mcpserve.New(Star, version), deps: deps}
+	reader.search()
+	if deps.Revisions != nil {
+		reader.revisions()
 	}
-	if d.Focus != nil && d.Containers != nil {
-		r.look()
+	if deps.Focus != nil && deps.Containers != nil {
+		reader.look()
 	}
-	if d.Focus != nil {
-		r.unpin()
+	if deps.Focus != nil {
+		reader.unpin()
 	}
-	chaos, containers := d.Chaos != nil, d.Containers != nil
+	chaos, containers := deps.Chaos != nil, deps.Containers != nil
 	if chaos && containers {
-		r.dissolve()
-		r.exportNote()
-		r.materialize()
+		reader.dissolve()
+		reader.exportNote()
+		reader.materialize()
 	}
 	if chaos {
-		r.createNote()
-		r.copyReference()
-		r.deleteVerbs()
+		reader.createNote()
+		reader.copyReference()
+		reader.deleteVerbs()
 	}
-	if chaos && d.Tags != nil {
-		r.tagVerbs()
-		r.setProperties()
+	if chaos && deps.Tags != nil {
+		reader.tagVerbs()
+		reader.setProperties()
 	}
 	if containers {
-		r.writeContainer()
-		r.moveBlocks()
-		r.readContainer()
-		r.readContainers()
-		r.containerHistory()
+		reader.writeContainer()
+		reader.moveBlocks()
+		reader.readContainer()
+		reader.readContainers()
+		reader.containerHistory()
 	}
-	if containers && d.Containers.GC != nil {
-		r.blobCensus()
+	if containers && deps.Containers.GC != nil {
+		reader.blobCensus()
 	}
-	r.tagSeed()
-	if d.Telemetry != nil {
-		r.writingDeltas()
+	reader.tagSeed()
+	if deps.Telemetry != nil {
+		reader.writingDeltas()
 	}
-	return r.server
+
+	return reader.server
 }
 
 // add registers one verb: its advertised identity, its schemas and a handler
@@ -131,6 +133,7 @@ func (r *registry) add(name string, h handler) {
 		if refused := checkCall(parsed, raw); refused != nil {
 			return refused, nil
 		}
+
 		return h(ctx, raw), nil
 	})
 }
@@ -142,6 +145,7 @@ func mustParse(name string, raw []byte) *schema {
 	if err != nil {
 		panic(fmt.Sprintf("verbs: %s input schema: %v", name, err))
 	}
+
 	return s
 }
 
@@ -150,22 +154,25 @@ func mustRead(fs embed.FS, name string) []byte {
 	if err != nil {
 		panic(fmt.Sprintf("verbs: %v", err))
 	}
+
 	return b
 }
 
 // checkCall holds a call to its schema: the door's required and closure rules,
 // then the shape rules. A body that is not a JSON object passes: the handler
 // refuses it.
-func checkCall(s *schema, raw json.RawMessage) *mcp.CallToolResult {
+func checkCall(text *schema, raw json.RawMessage) *mcp.CallToolResult {
 	var call map[string]any
-	if err := json.Unmarshal(raw, &call); err != nil || call == nil {
+	err := json.Unmarshal(raw, &call)
+	if err != nil || call == nil {
 		return nil
 	}
-	if detail := doorCheck(s, call); detail != "" {
+	if detail := doorCheck(text, call); detail != "" {
 		return refuse(mcpserve.CodeBadArgs, detail)
 	}
-	if detail := shapeIssue("", s, call, true); detail != "" {
+	if detail := shapeIssue("", text, call, true); detail != "" {
 		return refuse(mcpserve.CodeBadArgs, detail)
 	}
+
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
@@ -13,7 +14,7 @@ import (
 
 func (r *registry) createNote() {
 	chaos := r.deps.Chaos
-	r.add("create_note", typed(func(ctx context.Context, a struct {
+	r.add(createNote, typed(func(ctx context.Context, arg struct {
 		Title  string   `json:"title"`
 		Parent *string  `json:"parent"`
 		Tags   []string `json:"tags"`
@@ -24,7 +25,7 @@ func (r *registry) createNote() {
 			minter = r.deps.Containers.Blobs
 		}
 		res, err := notes.CreateNote(ctx, chaos.Dial, chaos.Scope,
-			notes.CreateNoteInput{Title: a.Title, Parent: a.Parent, Tags: a.Tags, Type: a.Type}, r.deps.Tags, minter)
+			notes.CreateNoteInput{Title: arg.Title, Parent: arg.Parent, Tags: arg.Tags, Type: arg.Type}, r.deps.Tags, minter)
 		if err != nil {
 			return noteFailure(err)
 		}
@@ -32,6 +33,7 @@ func (r *registry) createNote() {
 		if res.Created {
 			state = "created"
 		}
+
 		return answer(fmt.Sprintf("note %s (%s)", res.NodeID, state), res)
 	}))
 }
@@ -39,17 +41,18 @@ func (r *registry) createNote() {
 // noteHandle is a note verb's handle: the container id, else the source path,
 // each counted only when non-empty.
 func noteHandle(verb string, id, path *string) (string, string, *mcp.CallToolResult) {
-	var i, p string
+	var idx, pool string
 	if id != nil {
-		i = *id
+		idx = *id
 	}
 	if path != nil {
-		p = *path
+		pool = *path
 	}
-	if i == "" && p == "" {
+	if idx == "" && pool == "" {
 		return "", "", refuse("bad_args", verb+" needs a container_id or a source_path")
 	}
-	return i, p, nil
+
+	return idx, pool, nil
 }
 
 func (r *registry) resolveNote(ctx context.Context, id, path string) (string, error) {
@@ -60,6 +63,7 @@ func (r *registry) resolveNote(ctx context.Context, id, path string) (string, er
 	if err != nil || len(hits) == 0 {
 		return "", err
 	}
+
 	return hits[0], nil
 }
 
@@ -95,33 +99,46 @@ func (r *registry) exportNote() {
 			return failure(err)
 		}
 		text := ""
+		var textSb98 strings.Builder
 		for i, s := range body {
 			if i > 0 {
-				text += "\n\n"
+				textSb98.WriteString("\n\n")
 			}
-			text += s.Text
+			textSb98.WriteString(s.Text)
 		}
+		text += textSb98.String()
 		var yaml *string
 		if fm, ok := notes.FrontmatterOf(edges); ok {
 			yaml = &fm
 		}
 		markdown := notes.WithFrontmatter(text, yaml)
+
 		return answer(fmt.Sprintf("%d block(s), %d chars.", len(body), jsLen(markdown)),
 			map[string]any{"container_id": node, "markdown": markdown, "block_count": len(body)})
 	}))
 }
 
-var provenanceKeys = []string{"source_path", "raw_hash", "source_kind", "mtime", "ctime", "title", "schema_type", "file_path", "dissolved_at"}
+var provenanceKeys = []string{
+	"source_path",
+	"raw_hash",
+	"source_kind",
+	"mtime",
+	"ctime",
+	title2,
+	"schema_type",
+	"file_path",
+	"dissolved_at",
+}
 
 func (r *registry) materialize() {
 	chaos := r.deps.Chaos
 	bodies := tree.NewBodies(r.deps.Containers, "")
 	r.add("materialize_note", typed(func(ctx context.Context, a handleArgs) *mcp.CallToolResult {
-		id, path, bad := noteHandle("materialize_note", a.ContainerID, a.SourcePath)
+		ident, path, bad := noteHandle("materialize_note", a.ContainerID, a.SourcePath)
 		if bad != nil {
 			return bad
 		}
-		node, err := r.resolveNote(ctx, id, path)
+		node, err := r.resolveNote(ctx, ident, path)
 		if err != nil {
 			return failure(err)
 		}
@@ -134,10 +151,11 @@ func (r *registry) materialize() {
 			edges = found
 		}
 		if node == "" || len(edges) == 0 {
-			missing := id
+			missing := ident
 			if missing == "" {
 				missing = path
 			}
+
 			return refuse("not_found", missing)
 		}
 		body, err := bodies.ReadBody(ctx, node)
@@ -161,6 +179,7 @@ func (r *registry) materialize() {
 		blocks := make([]tree.Section, 0, len(body))
 		blocks = append(blocks, body...)
 		out["blocks"], out["tags"], out["provenance"] = blocks, tags, provenance
+
 		return answer(fmt.Sprintf("%d block(s), %d tag(s).", len(blocks), len(tags)), out)
 	}))
 }
@@ -168,7 +187,7 @@ func (r *registry) materialize() {
 func (r *registry) dissolve() {
 	chaos := r.deps.Chaos
 	bodies := tree.NewBodies(r.deps.Containers, "")
-	r.add("dissolve_note", typed(func(ctx context.Context, a struct {
+	r.add("dissolve_note", typed(func(ctx context.Context, arg struct {
 		SourcePath string `json:"source_path"`
 		Blocks     []struct {
 			Text string `json:"text"`
@@ -181,13 +200,13 @@ func (r *registry) dissolve() {
 		Ctime      *string `json:"ctime"`
 		RawHash    *string `json:"raw_hash"`
 	}) *mcp.CallToolResult {
-		blocks := make([]string, len(a.Blocks))
-		for i, b := range a.Blocks {
+		blocks := make([]string, len(arg.Blocks))
+		for i, b := range arg.Blocks {
 			blocks[i] = b.Text
 		}
 		res, err := notes.DissolveContainer(ctx, bodies, chaos.Dial, chaos.Scope, r.deps.Tags, notes.DissolveContainerInput{
-			SourcePath: a.SourcePath, Blocks: blocks, Title: a.Title, SchemaType: a.SchemaType,
-			SourceKind: a.SourceKind, Mtime: a.Mtime, Ctime: a.Ctime, FilePath: a.FilePath, RawHash: a.RawHash,
+			SourcePath: arg.SourcePath, Blocks: blocks, Title: arg.Title, SchemaType: arg.SchemaType,
+			SourceKind: arg.SourceKind, Mtime: arg.Mtime, Ctime: arg.Ctime, FilePath: arg.FilePath, RawHash: arg.RawHash,
 		})
 		if err != nil {
 			return noteFailure(err)
@@ -195,6 +214,7 @@ func (r *registry) dissolve() {
 		if res.Generation != notes.GenerationNooped {
 			r.publishNote(ctx, res.NodeID, "human")
 		}
-		return answer(fmt.Sprintf("Dissolved %s -> note %s (%s).", a.SourcePath, res.NodeID, res.Generation), res)
+
+		return answer(fmt.Sprintf("Dissolved %s -> note %s (%s).", arg.SourcePath, res.NodeID, res.Generation), res)
 	}))
 }

@@ -24,9 +24,11 @@ func servedOpenAPI(t *testing.T) any {
 		t.Fatal(err)
 	}
 	var doc any
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	err = json.Unmarshal(raw, &doc)
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	return doc
 }
 
@@ -37,9 +39,11 @@ func committedDocument(t *testing.T) any {
 		t.Fatal(err)
 	}
 	var doc any
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	err = json.Unmarshal(raw, &doc)
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	return doc
 }
 
@@ -73,6 +77,7 @@ func TestOpenAPIDiffReportsASemanticDifference(t *testing.T) {
 }
 
 func TestAllowancesLeaveWhatDiffers(t *testing.T) {
+	t.Parallel()
 	doc := map[string]any{
 		"x-mcp-tools": map[string]any{"t": map[string]any{
 			"execution": map[string]any{"taskSupport": "optional"},

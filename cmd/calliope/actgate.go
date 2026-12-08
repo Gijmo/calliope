@@ -51,6 +51,7 @@ func invalid(detail string) *notes.ActRefusal {
 func verbOf(path string) string {
 	rest := strings.TrimPrefix(path, verbPathPrefix)
 	verb, _, _ := strings.Cut(rest, "/")
+
 	return verb
 }
 
@@ -66,7 +67,8 @@ func assembled(path string, body []byte) (json.RawMessage, bool) {
 		dec := json.NewDecoder(bytes.NewReader(body))
 		dec.UseNumber()
 		var parsed any
-		if err := dec.Decode(&parsed); err != nil || dec.More() {
+		err := dec.Decode(&parsed)
+		if err != nil || dec.More() {
 			return nil, false
 		}
 		obj, ok := parsed.(map[string]any)
@@ -82,6 +84,7 @@ func assembled(path string, body []byte) (json.RawMessage, bool) {
 		args["dry_run"] = false
 	}
 	out, err := json.Marshal(args)
+
 	return out, err == nil
 }
 
@@ -90,111 +93,160 @@ func (g actGate) humanHandle(azp string) (string, bool) {
 	if !ok || g.trustDomain == "" || !notes.HandleRE.MatchString(handle) {
 		return "", false
 	}
+
 	return handle, true
 }
 
 // wrap is the handler the REST door runs every request through.
 func (g actGate) wrap(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c := caller.From(r)
-		if c.Assertion.Present() {
-			g.asserted(w, r, c, next)
+	return http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		client := caller.From(req)
+		if client.Assertion.Present() {
+			g.asserted(writer, req, client, next)
+
 			return
 		}
-		if !isWrite(r) {
-			next.ServeHTTP(w, r)
+		if !isWrite(req) {
+			next.ServeHTTP(writer, req)
+
 			return
 		}
-		ctx := r.Context()
-		if author, ok := g.callerAuthor(c, verbOf(r.URL.Path)); ok {
-			next.ServeHTTP(w, r.WithContext(chaosdial.WithAuthor(ctx, author)))
+		ctx := req.Context()
+		if author, ok := g.callerAuthor(client, verbOf(req.URL.Path)); ok {
+			next.ServeHTTP(writer, req.WithContext(chaosdial.WithAuthor(ctx, author)))
+
 			return
 		}
-		if subject, ok := g.callerSubject(c); ok {
-			next.ServeHTTP(w, r.WithContext(chaosdial.WithCallerSubject(ctx, subject)))
+		if subject, ok := g.callerSubject(client); ok {
+			next.ServeHTTP(writer, req.WithContext(chaosdial.WithCallerSubject(ctx, subject)))
+
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(writer, req)
 	})
 }
 
-func (g actGate) callerAuthor(c caller.Caller, verb string) (chaosdial.Author, bool) {
-	if g.trustDomain == "" || c.Service == "" {
+func (g actGate) callerAuthor(client caller.Caller, verb string) (chaosdial.Author, bool) {
+	if g.trustDomain == "" || client.Service == "" {
 		return chaosdial.Author{}, false
 	}
-	handle, ok := strings.CutPrefix(c.Subject, spiffeScheme+g.trustDomain+"/human/")
+	handle, ok := strings.CutPrefix(client.Subject, spiffeScheme+g.trustDomain+"/human/")
 	if !ok || !notes.HandleRE.MatchString(handle) {
 		return chaosdial.Author{}, false
 	}
 	jti := ""
-	if c.Txn != "" {
-		jti = "txn:" + c.Txn
+	if client.Txn != "" {
+		jti = "txn:" + client.Txn
 	}
-	return chaosdial.Author{AuthoredBy: "human/" + handle, Subject: c.Subject, Via: c.Service, JTI: jti, Verb: verb}, true
+
+	return chaosdial.Author{
+		AuthoredBy: "human/" + handle,
+		Subject:    client.Subject,
+		Via:        client.Service,
+		JTI:        jti,
+		Verb:       verb,
+	}, true
 }
 
-func (g actGate) callerSubject(c caller.Caller) (string, bool) {
-	if g.trustDomain == "" || c.Service == "" {
+func (g actGate) callerSubject(client caller.Caller) (string, bool) {
+	if g.trustDomain == "" || client.Service == "" {
 		return "", false
 	}
-	rest, ok := strings.CutPrefix(c.Subject, spiffeScheme+g.trustDomain+"/")
-	if !ok || len(c.Subject) > maxSubject || !subjectPath.MatchString(rest) {
+	rest, ok := strings.CutPrefix(client.Subject, spiffeScheme+g.trustDomain+"/")
+	if !ok || len(client.Subject) > maxSubject || !subjectPath.MatchString(rest) {
 		return "", false
 	}
-	return c.Subject, true
+
+	return client.Subject, true
 }
 
-func (g actGate) asserted(w http.ResponseWriter, r *http.Request, c caller.Caller, next http.Handler) {
-	a := c.Assertion
-	if a.Act == "" || a.Jti == "" || a.ArgsSHA256 == "" || a.Azp == "" {
-		refusal(w, invalid("malformed"))
+func (g actGate) asserted(writer http.ResponseWriter, req *http.Request, client caller.Caller, next http.Handler) {
+	assertion := client.Assertion
+	if assertion.Act == "" || assertion.Jti == "" || assertion.ArgsSHA256 == "" || assertion.Azp == "" {
+		refusal(writer, invalid("malformed"))
+
 		return
 	}
-	if !isWrite(r) {
-		refusal(w, &notes.ActRefusal{Status: http.StatusForbidden, Code: notes.CodeActForbidden, Detail: "an act assertion rides only the note write verbs"})
+	if !isWrite(req) {
+		refusal(
+			writer,
+			&notes.ActRefusal{
+				Status: http.StatusForbidden,
+				Code:   notes.CodeActForbidden,
+				Detail: "an act assertion rides only the note write verbs",
+			},
+		)
+
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+	body, err := io.ReadAll(io.LimitReader(req.Body, maxBody+1))
 	if err != nil || len(body) > maxBody {
-		refusal(w, &notes.ActRefusal{Status: http.StatusRequestEntityTooLarge, Code: notes.CodeActInvalid, Detail: "unreadable body"})
+		refusal(
+			writer,
+			&notes.ActRefusal{Status: http.StatusRequestEntityTooLarge, Code: notes.CodeActInvalid, Detail: "unreadable body"},
+		)
+
 		return
 	}
-	verb := verbOf(r.URL.Path)
+	verb := verbOf(req.URL.Path)
 	tool := toolPrefix + verb
-	if a.Act != tool {
-		refusal(w, &notes.ActRefusal{Status: http.StatusForbidden, Code: notes.CodeActForbidden, Detail: "the assertion names another act"})
+	if assertion.Act != tool {
+		refusal(
+			writer,
+			&notes.ActRefusal{
+				Status: http.StatusForbidden,
+				Code:   notes.CodeActForbidden,
+				Detail: "the assertion names another act",
+			},
+		)
+
 		return
 	}
-	args, ok := assembled(r.URL.Path, body)
-	if !ok {
-		refusal(w, invalid("malformed"))
+	args, found := assembled(req.URL.Path, body)
+	if !found {
+		refusal(writer, invalid("malformed"))
+
 		return
 	}
-	if err := a.Check(tool, args); err != nil {
-		refusal(w, invalid("args do not match the assertion"))
+	if err := assertion.Check(tool, args); err != nil {
+		refusal(writer, invalid("args do not match the assertion"))
+
 		return
 	}
-	handle, ok := g.humanHandle(a.Azp)
-	if !ok {
-		refusal(w, invalid("azp is not a human of this trust domain"))
+	handle, found := g.humanHandle(assertion.Azp)
+	if !found {
+		refusal(writer, invalid("azp is not a human of this trust domain"))
+
 		return
 	}
-	fresh, err := g.jti.ClaimJti(r.Context(), a.Jti, time.Now().Add(spentJtiTTL).Unix())
+	fresh, err := g.jti.ClaimJti(req.Context(), assertion.Jti, time.Now().Add(spentJtiTTL).Unix())
 	if err != nil {
-		refusal(w, &notes.ActRefusal{Status: http.StatusServiceUnavailable, Code: notes.CodeActUnavailable, Detail: "single use could not be recorded"})
+		refusal(
+			writer,
+			&notes.ActRefusal{
+				Status: http.StatusServiceUnavailable,
+				Code:   notes.CodeActUnavailable,
+				Detail: "single use could not be recorded",
+			},
+		)
+
 		return
 	}
 	if !fresh {
-		refusal(w, &notes.ActRefusal{Status: http.StatusUnauthorized, Code: notes.CodeActReplayed, Detail: "already used"})
+		refusal(
+			writer,
+			&notes.ActRefusal{Status: http.StatusUnauthorized, Code: notes.CodeActReplayed, Detail: "already used"},
+		)
+
 		return
 	}
 	author := chaosdial.Author{
 		AuthoredBy: "human/" + handle,
 		Subject:    spiffeScheme + g.trustDomain + "/human/" + handle,
-		Via:        c.Service, JTI: a.Jti, Verb: verb,
+		Via:        client.Service, JTI: assertion.Jti, Verb: verb,
 	}
-	replay := r.WithContext(chaosdial.WithAuthor(r.Context(), author))
+	replay := req.WithContext(chaosdial.WithAuthor(req.Context(), author))
 	replay.Body = io.NopCloser(bytes.NewReader(body))
 	replay.ContentLength = int64(len(body))
-	next.ServeHTTP(w, replay)
+	next.ServeHTTP(writer, replay)
 }

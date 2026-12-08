@@ -26,7 +26,7 @@ import (
 	"git.notusmi.com/rob/stellar-core-go/telemetry"
 )
 
-func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+func quiet() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 func TestMainExitsWithTheCodeExecuteReturns(t *testing.T) {
 	code := -1
@@ -45,7 +45,7 @@ func TestSubcommandsRunTheirChecks(t *testing.T) {
 	if code, handled := subcommand([]string{"healthcheck"}); !handled || code != 1 {
 		t.Errorf("healthcheck = %d %v", code, handled)
 	}
-	t.Setenv("CALLIOPE_MCP_BACKEND", "fixture")
+	t.Setenv("CALLIOPE_MCP_BACKEND", fixture)
 	if code, handled := subcommand([]string{"readycheck"}); !handled || code == 0 {
 		t.Errorf("readycheck with no door = %d %v", code, handled)
 	}
@@ -74,12 +74,13 @@ func TestExecuteServesUntilSIGTERMAndReportsAConfigFailure(t *testing.T) {
 	}
 	port := freePort(t)
 	t.Setenv(rest.EnvPlaintextPort, port)
-	t.Setenv("CALLIOPE_MCP_BACKEND", "fixture")
+	t.Setenv("CALLIOPE_MCP_BACKEND", fixture)
 	t.Setenv("STELLAR_CALLS_SINK", "stdout")
 	done := make(chan int, 1)
 	go func() { done <- execute(nil) }()
 	awaitReady(t, port, done)
-	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+	err := syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if code := <-done; code != 0 {
@@ -120,13 +121,14 @@ func stubBoot(t *testing.T, db pgdb.DB) {
 	prevConnect, prevProducer, prevTelemetry := connect, newProducer, startTelemetry
 	connect = func(context.Context, string, dbauth.SVIDSource) (pgdb.DB, func(), error) {
 		if db == nil {
-			return nil, nil, errors.New("no database")
+			return nil, nil, errNoDatabase
 		}
+
 		return db, func() {}, nil
 	}
 	newProducer = func(string, string) (producer, error) { return &memoryProducer{}, nil }
 	startTelemetry = func(context.Context, telemetry.Config, time.Duration) telemetry.Shutdown {
-		return func(context.Context) error { return errors.New("late") }
+		return func(context.Context) error { return errLate }
 	}
 	t.Cleanup(func() { connect, newProducer, startTelemetry = prevConnect, prevProducer, prevTelemetry })
 }
@@ -140,6 +142,7 @@ func bootConfig(t *testing.T, env map[string]string) Config {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return cfg
 }
 
@@ -154,7 +157,8 @@ func TestServeOnTheDatabaseBackendBootsAndStops(t *testing.T) {
 	go func() { done <- serve(ctx, cfg, quiet()) }()
 	awaitReady(t, port, make(chan int))
 	cancel()
-	if err := <-done; err != nil {
+	err := <-done
+	if err != nil {
 		t.Errorf("serve = %v", err)
 	}
 }
@@ -162,63 +166,88 @@ func TestServeOnTheDatabaseBackendBootsAndStops(t *testing.T) {
 func TestServeRefusesToStartWhenABootStepFails(t *testing.T) {
 	t.Run("connect", func(t *testing.T) {
 		stubBoot(t, nil)
-		if err := serve(context.Background(), bootConfig(t, map[string]string{}), quiet()); err == nil {
+		err := serve(context.Background(), bootConfig(t, map[string]string{}), quiet())
+		if err == nil {
 			t.Error("a database that will not open must refuse")
 		}
 	})
 	t.Run("schema", func(t *testing.T) {
-		stubBoot(t, fakeDB{err: errors.New("down")})
-		if err := serve(context.Background(), bootConfig(t, map[string]string{}), quiet()); err == nil {
+		stubBoot(t, fakeDB{err: errDown})
+		err := serve(context.Background(), bootConfig(t, map[string]string{}), quiet())
+		if err == nil {
 			t.Error("a schema that will not bootstrap must refuse")
 		}
 	})
 	t.Run("producer", func(t *testing.T) {
 		stubBoot(t, fakeDB{})
-		newProducer = func(string, string) (producer, error) { return nil, errors.New("no broker") }
+		newProducer = func(string, string) (producer, error) { return nil, errNoBroker }
 		cfg := bootConfig(t, map[string]string{"KAFKA_BOOTSTRAP": "broker:9092"})
-		if err := serve(context.Background(), cfg, quiet()); err == nil {
+		err := serve(context.Background(), cfg, quiet())
+		if err == nil {
 			t.Error("a consciousness producer that will not open must refuse")
 		}
 		cfg = bootConfig(t, map[string]string{"CALLIOPE_CONSCIOUSNESS_EMIT": "0"})
-		if err := serve(context.Background(), cfg, quiet()); err == nil {
+		err = serve(context.Background(), cfg, quiet())
+		if err == nil {
 			t.Error("a telemetry producer that will not open must refuse")
 		}
 	})
 	t.Run("door", func(t *testing.T) {
 		stubBoot(t, fakeDB{})
 		cfg := bootConfig(t, map[string]string{rest.EnvPlaintextPort: ""})
-		if err := serve(context.Background(), cfg, quiet()); err == nil {
+		err := serve(context.Background(), cfg, quiet())
+		if err == nil {
 			t.Error("a door with no port must refuse")
 		}
 	})
 }
 
 func TestMountDoorRefusesWhatCannotBeServed(t *testing.T) {
-	be := fixtureBackend(func(string) string { return "" })
-	server := verbs.NewServer("t", verbs.Deps{Chaos: be.chaos})
-	if err := mountDoor(context.Background(), http.NewServeMux(), server, nil, nil, func(string) string { return "" }, nil); err == nil {
+	backend := fixtureBackend(func(string) string { return "" })
+	server := verbs.NewServer("t", verbs.Deps{Chaos: backend.chaos})
+	err := mountDoor(context.Background(), http.NewServeMux(), server, nil, nil, func(string) string { return "" }, nil)
+	if err == nil {
 		t.Error("a door with no registry must refuse")
 	}
 	t.Setenv(rest.EnvPlaintextPort, "")
 	getenv := func(string) string { return "" }
-	if err := mountDoor(context.Background(), http.NewServeMux(), verbs.NewServer("t", verbs.Deps{Chaos: be.chaos}), prometheus.NewRegistry(), nil, getenv, nil); err == nil {
+	err = mountDoor(
+		context.Background(),
+		http.NewServeMux(),
+		verbs.NewServer("t", verbs.Deps{Chaos: backend.chaos}),
+		prometheus.NewRegistry(),
+		nil,
+		getenv,
+		nil,
+	)
+	if err == nil {
 		t.Error("a door with no port must refuse")
 	}
 	port := freePort(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	open := func(name string) string {
 		if name == rest.EnvPlaintextPort {
 			return port
 		}
+
 		return ""
 	}
-	if err := mountDoor(ctx, http.NewServeMux(), verbs.NewServer("t", verbs.Deps{Chaos: be.chaos}), prometheus.NewRegistry(), nil, open, nil); err != nil {
+	err = mountDoor(
+		ctx,
+		http.NewServeMux(),
+		verbs.NewServer("t", verbs.Deps{Chaos: backend.chaos}),
+		prometheus.NewRegistry(),
+		nil,
+		open,
+		nil,
+	)
+	if err != nil {
 		t.Errorf("an ungated door = %v", err)
 	}
 }
 
 func TestRefusalWriterAnswersTheStatusItsCodeCarries(t *testing.T) {
+	t.Parallel()
 	bare := statusOfRefusal(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", rest.ResultEnvelopeType)
 		w.WriteHeader(http.StatusUnprocessableEntity)
@@ -244,49 +273,52 @@ func TestRefusalWriterAnswersTheStatusItsCodeCarries(t *testing.T) {
 }
 
 func TestUnvariedDropsTheVaryHeader(t *testing.T) {
-	h := unvaried(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	t.Parallel()
+	handler := unvaried(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Vary", "Accept")
 		w.WriteHeader(http.StatusOK)
 	}))
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	if rec.Header().Get("Vary") != "" {
 		t.Error("Vary survived WriteHeader")
 	}
-	h = unvaried(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler = unvaried(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Vary", "Accept")
 		_, _ = io.WriteString(w, "x")
 	}))
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	if rec.Header().Get("Vary") != "" {
 		t.Error("Vary survived Write")
 	}
 }
 
 func TestNonObjectBodyCheckPassesWhatItDoesNotJudge(t *testing.T) {
+	t.Parallel()
 	reached := 0
-	h := refuseNonObjectBody(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached++ }))
+	handler := refuseNonObjectBody(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached++ }))
 	nobody := httptest.NewRequest(http.MethodPost, "/v1/x", nil)
 	nobody.Body = nil
-	h.ServeHTTP(httptest.NewRecorder(), nobody)
-	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/x", nil))
+	handler.ServeHTTP(httptest.NewRecorder(), nobody)
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/x", nil))
 	big := httptest.NewRequest(http.MethodPost, "/v1/x", bytes.NewReader(make([]byte, maxBody+10)))
-	h.ServeHTTP(httptest.NewRecorder(), big)
+	handler.ServeHTTP(httptest.NewRecorder(), big)
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/x", strings.NewReader(`[1]`)))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/x", strings.NewReader(`[1]`)))
 	if reached != 3 || rec.Code != http.StatusBadRequest {
 		t.Errorf("reached %d, array body = %d", reached, rec.Code)
 	}
 }
 
 func TestGateRefusesAnAssertionWhoseBodyCannotBeRead(t *testing.T) {
+	t.Parallel()
 	jti, err := notes.NewMemoryJtiStore(nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	gate := actGate{jti: jti, trustDomain: "notusmi.com"}
-	h := gate.wrap(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the verb ran") }))
+	handler := gate.wrap(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the verb ran") }))
 	req := httptest.NewRequest(http.MethodPost, "/v1/create_note", bytes.NewReader(make([]byte, maxBody+10)))
 	for k, v := range map[string]string{
 		"X-Kairos-Assertion-Act": "calliope_create_note", "X-Kairos-Assertion-Jti": "j",
@@ -295,20 +327,30 @@ func TestGateRefusesAnAssertionWhoseBodyCannotBeRead(t *testing.T) {
 		req.Header.Set(k, v)
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("an oversize assertion body = %d, want 413", rec.Code)
 	}
 }
 
 func TestPgFacetsReadTheTenantScopesFromTheEnvironment(t *testing.T) {
-	be := pgFacets(fakeDB{}, func() {}, Config{Getenv: func(k string) string {
+	t.Parallel()
+	backend := pgFacets(fakeDB{}, func() {}, Config{Getenv: func(k string) string {
 		if k == "CALLIOPE_DOCUMENTS_SCOPE" {
 			return "docs"
 		}
+
 		return ""
 	}})
-	if got := be.containers.Scope("documents"); got != "docs" {
+	if got := backend.containers.Scope("documents"); got != "docs" {
 		t.Errorf("documents scope = %q", got)
 	}
 }
+
+var errNoDatabase = errors.New("no database")
+
+var errLate = errors.New("late")
+
+var errDown = errors.New("down")
+
+var errNoBroker = errors.New("no broker")

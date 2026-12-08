@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"strings"
 )
@@ -39,16 +38,17 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		OTLPEndpoint: strings.TrimSpace(getenv("OTEL_EXPORTER_OTLP_ENDPOINT")),
 		Getenv:       getenv,
 	}
-	if getenv("CALLIOPE_MCP_BACKEND") == "fixture" {
-		cfg.Backend = "fixture"
+	if getenv("CALLIOPE_MCP_BACKEND") == fixture {
+		cfg.Backend = fixture
 	}
-	for _, seed := range strings.Split(getenv("KAFKA_BOOTSTRAP"), ",") {
+	for seed := range strings.SplitSeq(getenv("KAFKA_BOOTSTRAP"), ",") {
 		if seed = strings.TrimSpace(seed); seed != "" {
 			cfg.Brokers = append(cfg.Brokers, seed)
 		}
 	}
 	if cfg.Backend == "pg" && cfg.DatabaseURL == "" {
-		return cfg, errors.New("calliope: DATABASE_URL is required for the pg backend; set it, or select a backend explicitly via CALLIOPE_MCP_BACKEND")
+		return cfg, errCalliopeDatabaseURLIsRequired
 	}
+
 	return cfg, nil
 }

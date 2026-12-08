@@ -16,21 +16,25 @@ import (
 )
 
 func (r *registry) search() {
-	r.add("search", typed(func(ctx context.Context, a struct {
+	r.add(search2, typed(func(ctx context.Context, arg struct {
 		Query string  `json:"query"`
 		Scope *string `json:"scope"`
 		K     *int    `json:"k"`
 	}) *mcp.CallToolResult {
-		res := search.SearchResponse{Hits: []search.SearchHit{}, ArmsQueried: []search.SearchArm{}, ArmsDark: []search.SearchArm{search.ArmFTS, search.ArmSemantic}}
+		res := search.SearchResponse{
+			Hits:        []search.SearchHit{},
+			ArmsQueried: []search.SearchArm{},
+			ArmsDark:    []search.SearchArm{search.ArmFTS, search.ArmSemantic},
+		}
 		if r.deps.Search != nil {
-			scope, k := "", 0
-			if a.Scope != nil {
-				scope = *a.Scope
+			scope, key := "", 0
+			if arg.Scope != nil {
+				scope = *arg.Scope
 			}
-			if a.K != nil {
-				k = *a.K
+			if arg.K != nil {
+				key = *arg.K
 			}
-			found, err := r.deps.Search.Search(ctx, a.Query, scope, k)
+			found, err := r.deps.Search.Search(ctx, arg.Query, scope, key)
 			if err != nil {
 				return failure(err)
 			}
@@ -55,19 +59,23 @@ func (r *registry) search() {
 			}
 			dark = " (dark: " + strings.Join(words, ", ") + ")"
 		}
+
 		return answer(fmt.Sprintf("%d hit(s)%s.", len(res.Hits), dark), res)
 	}))
 }
 
 func (r *registry) revisions() {
 	store := r.deps.Revisions
-	r.add("file_revisions", typed(func(ctx context.Context, a struct {
+	r.add("file_revisions", typed(func(ctx context.Context, arg struct {
 		ID       *int64  `json:"id"`
 		FilePath *string `json:"file_path"`
 		Repo     *string `json:"repo"`
 		Limit    *int    `json:"limit"`
 	}) *mcp.CallToolResult {
-		rows, err := store.Revisions(ctx, notes.RevisionQuery{ID: a.ID, FilePath: a.FilePath, Repo: a.Repo, Limit: a.Limit})
+		rows, err := store.Revisions(
+			ctx,
+			notes.RevisionQuery{ID: arg.ID, FilePath: arg.FilePath, Repo: arg.Repo, Limit: arg.Limit},
+		)
 		if err != nil {
 			return failure(err)
 		}
@@ -77,6 +85,7 @@ func (r *registry) revisions() {
 			row.CapturedAt = dateTime(row.CapturedAt)
 			out = append(out, row)
 		}
+
 		return answer(fmt.Sprintf("%d revision(s).", len(out)), map[string]any{"revisions": out})
 	}))
 	r.add("revision_deltas", typed(func(ctx context.Context, a struct {
@@ -89,6 +98,7 @@ func (r *registry) revisions() {
 		if rows == nil {
 			rows = []notes.RevisionDeltaRow{}
 		}
+
 		return answer(fmt.Sprintf("%d delta(s).", len(rows)), map[string]any{"deltas": rows})
 	}))
 }
@@ -100,6 +110,7 @@ func dateTime(v *string) *string {
 	if s, ok := instant.AsDateTime(*v); ok {
 		return &s
 	}
+
 	return nil
 }
 
@@ -122,32 +133,42 @@ func utf16Slice(text string, from, to int) string {
 		if i < 0 {
 			i += len(units)
 		}
+
 		return max(0, min(i, len(units)))
 	}
 	f, t := clamp(from), clamp(to)
 	if f >= t {
 		return ""
 	}
+
 	return string(utf16.Decode(units[f:t]))
 }
 
-func (r *registry) resolve(ctx context.Context, bodies tree.NoteBodies, p bus.BodyPointer, receivedAt string) (resolvedPointer, error) {
-	sections, err := bodies.ReadBody(ctx, p.Node)
+func (r *registry) resolve(
+	ctx context.Context,
+	bodies tree.NoteBodies,
+	bodyPointer bus.BodyPointer,
+	receivedAt string,
+) (resolvedPointer, error) {
+	sections, err := bodies.ReadBody(ctx, bodyPointer.Node)
 	if err != nil {
 		return resolvedPointer{}, err
 	}
-	for _, s := range sections {
-		if s.ID != p.Section {
+	for _, section := range sections {
+		if section.ID != bodyPointer.Section {
 			continue
 		}
-		out := resolvedPointer{Pointer: p, ReceivedAt: receivedAt, Drift: "none"}
-		if utf16Slice(s.Text, p.OffsetFrom, p.OffsetTo) != p.Text && !strings.Contains(s.Text, p.Text) {
-			text := s.Text
+		out := resolvedPointer{Pointer: bodyPointer, ReceivedAt: receivedAt, Drift: "none"}
+		if utf16Slice(section.Text, bodyPointer.OffsetFrom, bodyPointer.OffsetTo) != bodyPointer.Text &&
+			!strings.Contains(section.Text, bodyPointer.Text) {
+			text := section.Text
 			out.Drift, out.CurrentText = "drifted", &text
 		}
+
 		return out, nil
 	}
-	return resolvedPointer{Pointer: p, ReceivedAt: receivedAt, Drift: "gone"}, nil
+
+	return resolvedPointer{Pointer: bodyPointer, ReceivedAt: receivedAt, Drift: "gone"}, nil
 }
 
 func (r *registry) look() {
@@ -180,39 +201,45 @@ func (r *registry) look() {
 		if focus != nil {
 			text = fmt.Sprintf("%s · %s · drift: %s", focus.Pointer.Node, focus.Pointer.Section, focus.Drift)
 		}
+
 		return answer(fmt.Sprintf("%s · %d pin(s)", text, len(pins)), map[string]any{"focus": focus, "pins": pins})
 	})
 }
 
 func (r *registry) unpin() {
-	r.add("unpin", typed(func(_ context.Context, a struct {
+	r.add("unpin", typed(func(_ context.Context, arg struct {
 		PinID string `json:"pin_id"`
 	}) *mcp.CallToolResult {
-		if !r.deps.Focus.Unpin(a.PinID) {
-			return refuse("not_found", a.PinID+" names no pin in the register")
+		if !r.deps.Focus.Unpin(arg.PinID) {
+			return refuse("not_found", arg.PinID+" names no pin in the register")
 		}
-		return answer("unpinned "+a.PinID, map[string]any{"removed": true, "pin_id": a.PinID})
+
+		return answer("unpinned "+arg.PinID, map[string]any{"removed": true, "pin_id": arg.PinID})
 	}))
 }
 
 func (r *registry) copyReference() {
 	dial := r.deps.Chaos.Dial
-	r.add("copy_reference", typed(func(ctx context.Context, a struct {
+	r.add("copy_reference", typed(func(ctx context.Context, arg struct {
 		NodeID string `json:"node_id"`
 	}) *mcp.CallToolResult {
-		known, err := dial.ResolveNodes(ctx, []string{a.NodeID})
+		known, err := dial.ResolveNodes(ctx, []string{arg.NodeID})
 		if err != nil {
 			return failure(err)
 		}
-		title, ok := known[a.NodeID]
+		title, ok := known[arg.NodeID]
 		if !ok {
-			return refuse("not_found", a.NodeID+" resolves to no node on the notes graph")
+			return refuse("not_found", arg.NodeID+" resolves to no node on the notes graph")
 		}
-		clean := strings.TrimSpace(strings.Join(strings.FieldsFunc(title, func(c rune) bool { return c == '\r' || c == '\n' }), " "))
+		clean := strings.TrimSpace(strings.Join(strings.FieldsFunc(title, func(c rune) bool {
+			return c == '\r' ||
+				c == '\n'
+		}), " "))
 		wikilink := "[[" + clean + "]]"
-		compound := wikilink + " (" + a.NodeID + ")"
+		compound := wikilink + " (" + arg.NodeID + ")"
+
 		return answer(compound, map[string]any{
-			"compound": compound, "wikilink": wikilink, "id": a.NodeID, "title": clean, "address_form": "node",
+			"compound": compound, "wikilink": wikilink, "id": arg.NodeID, title2: clean, "address_form": "node",
 		})
 	}))
 }

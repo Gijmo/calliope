@@ -23,6 +23,7 @@ func get(t *testing.T, req *http.Request) (int, []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return resp.StatusCode, raw
 }
 
@@ -41,10 +42,10 @@ func TestRestwireRoutesFileRevisionsByRepoToAServedForm(t *testing.T) {
 	if seeded.ID == "" {
 		t.Fatal("the file_revisions/reads case is not on the tape")
 	}
-	r := startDoor(t, seeded, &logBuffer{})
+	running := startDoor(t, seeded, &logBuffer{})
 	ctx := context.Background()
 
-	docReq, err := http.NewRequestWithContext(ctx, http.MethodGet, r.base+"/openapi.json", nil)
+	docReq, err := http.NewRequestWithContext(ctx, http.MethodGet, running.base+"/openapi.json", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,9 +62,14 @@ func TestRestwireRoutesFileRevisionsByRepoToAServedForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(call.RawQuery, "repo=vault") {
-		t.Fatalf("restwire chose %s %s?%s, want the query form the document advertises", call.Method, call.Path, call.RawQuery)
+		t.Fatalf(
+			"restwire chose %s %s?%s, want the query form the document advertises",
+			call.Method,
+			call.Path,
+			call.RawQuery,
+		)
 	}
-	chosen, err := call.HTTP(ctx, r.base)
+	chosen, err := call.HTTP(ctx, running.base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +77,7 @@ func TestRestwireRoutesFileRevisionsByRepoToAServedForm(t *testing.T) {
 	if gotStatus != http.StatusOK {
 		t.Fatalf("%s answered %d: %s", chosen.URL, gotStatus, gotBody)
 	}
-	pathForm, err := http.NewRequestWithContext(ctx, http.MethodGet, r.base+"/v1/file_revisions/repo/vault", nil)
+	pathForm, err := http.NewRequestWithContext(ctx, http.MethodGet, running.base+"/v1/file_revisions/repo/vault", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

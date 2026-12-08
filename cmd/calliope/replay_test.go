@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -38,7 +39,14 @@ const (
 	pinned       = "2026-12-03T12:00:00.000Z"
 )
 
-var recordedHeaders = []string{"allow", "idempotent-replayed", "preference-applied", "access-control-allow-origin", "access-control-allow-private-network", "vary"}
+var recordedHeaders = []string{
+	"allow",
+	"idempotent-replayed",
+	"preference-applied",
+	"access-control-allow-origin",
+	"access-control-allow-private-network",
+	"vary",
+}
 
 type tapeFile struct {
 	Door  string     `json:"door"`
@@ -104,18 +112,19 @@ func (c *capture) Produce(_ context.Context, records ...*kgo.Record) error {
 	if c.fault != nil {
 		return c.fault
 	}
-	for _, r := range records {
-		value, err := parseEmitted(r.Value)
+	for _, record := range records {
+		value, err := parseEmitted(record.Value)
 		if err != nil {
 			return err
 		}
 		var key *string
-		if r.Key != nil {
-			k := string(r.Key)
+		if record.Key != nil {
+			k := string(record.Key)
 			key = &k
 		}
-		c.got = append(c.got, tapeEmit{Topic: r.Topic, Key: key, Value: value})
+		c.got = append(c.got, tapeEmit{Topic: record.Topic, Key: key, Value: value})
 	}
+
 	return nil
 }
 
@@ -124,6 +133,7 @@ func (c *capture) take() []tapeEmit {
 	defer c.mu.Unlock()
 	out := c.got
 	c.got = nil
+
 	return out
 }
 
@@ -137,6 +147,7 @@ type logBuffer struct {
 func (b *logBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return b.buf.Write(p)
 }
 
@@ -144,7 +155,7 @@ func (b *logBuffer) records() []map[string]any {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	var out []map[string]any
-	for _, line := range strings.Split(strings.TrimSpace(b.buf.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(b.buf.String()), "\n") {
 		var entry struct {
 			Msg    string `json:"msg"`
 			Record string `json:"record"`
@@ -157,6 +168,7 @@ func (b *logBuffer) records() []map[string]any {
 			out = append(out, rec)
 		}
 	}
+
 	return out
 }
 
@@ -168,6 +180,7 @@ func (b *logBuffer) reset() {
 
 type jtiFault struct {
 	notes.JtiStore
+
 	message *string
 }
 
@@ -175,17 +188,19 @@ func (j *jtiFault) ClaimJti(ctx context.Context, jti string, exp int64) (bool, e
 	if *j.message != "" {
 		return false, errors.New(*j.message)
 	}
+
 	return j.JtiStore.ClaimJti(ctx, jti, exp)
 }
 
 func freePort(t *testing.T) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = ln.Close() }()
-	return strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	defer func() { _ = listener.Close() }()
+
+	return strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
 }
 
 // running is one case's fresh door.
@@ -199,23 +214,23 @@ type running struct {
 	jtiFault *string
 }
 
-func startDoor(t *testing.T, c tapeCase, logs *logBuffer) *running {
+func startDoor(t *testing.T, client tapeCase, logs *logBuffer) *running {
 	t.Helper()
 	port := freePort(t)
 	env := map[string]string{rest.EnvPlaintextPort: port}
-	for k, v := range c.Env {
-		env[k] = v
-	}
+	maps.Copy(env, client.Env)
 	getenv := func(name string) string { return env[name] }
-	be := fixtureBackend(getenv)
+	backend := fixtureBackend(getenv)
 	ctx := context.Background()
-	for _, row := range c.Setup.Seed.Revisions {
-		if err := be.revisions.ImportRevision(ctx, row); err != nil {
+	for _, row := range client.Setup.Seed.Revisions {
+		err := backend.revisions.ImportRevision(ctx, row)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, row := range c.Setup.Seed.Deltas {
-		if err := be.revisions.ImportDelta(ctx, row); err != nil {
+	for _, row := range client.Setup.Seed.Deltas {
+		err := backend.revisions.ImportDelta(ctx, row)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -226,32 +241,45 @@ func startDoor(t *testing.T, c tapeCase, logs *logBuffer) *running {
 	}
 	focus := &bus.FocusRegister{}
 	var telemetry bus.Producer = emitted
-	if c.Setup.Faults.Telemetry != nil {
-		telemetry = &capture{fault: errors.New(*c.Setup.Faults.Telemetry)}
+	if client.Setup.Faults.Telemetry != nil {
+		telemetry = &capture{fault: errors.New(*client.Setup.Faults.Telemetry)}
 	}
 	deps := verbs.Deps{
-		Revisions: be.revisions, Chaos: be.chaos, Tags: be.tags, Containers: be.containers,
+		Revisions: backend.revisions, Chaos: backend.chaos, Tags: backend.tags, Containers: backend.containers,
 		Focus: focus, Telemetry: telemetry, Getenv: getenv,
 		Consciousness: bus.NewConsciousnessPublisher(emitted, func() time.Time { return now }),
 	}
 	jtiMessage := ""
-	r := &running{base: "http://127.0.0.1:" + port, emitted: emitted, logs: logs, be: be, focus: focus, jtiFault: &jtiMessage}
-	gate := &actGate{jti: &jtiFault{JtiStore: be.revisions, message: &jtiMessage}, trustDomain: notes.ActConfigFromEnv(getenv).TrustDomain}
+	reader := &running{
+		base:     "http://127.0.0.1:" + port,
+		emitted:  emitted,
+		logs:     logs,
+		be:       backend,
+		focus:    focus,
+		jtiFault: &jtiMessage,
+	}
+	gate := &actGate{
+		jti:         &jtiFault{JtiStore: backend.revisions, message: &jtiMessage},
+		trustDomain: notes.ActConfigFromEnv(getenv).TrustDomain,
+	}
 	reg := ops.Registry(ops.RegistryOpts{Star: Star, Version: "test"})
 	mux := http.NewServeMux()
 	probes(mux, readyOn())
 	mux.Handle("/metrics", unvaried(ops.HandlerForRegistry(reg)))
 	dctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	if err := mountDoor(dctx, mux, verbs.NewServer("test", deps), reg, nil, getenv, gate); err != nil {
+	err = mountDoor(dctx, mux, verbs.NewServer("test", deps), reg, nil, getenv, gate)
+	if err != nil {
 		t.Fatalf("mountDoor: %v", err)
 	}
-	return r
+
+	return reader
 }
 
 func readyOn() *ops.Ready {
 	r := &ops.Ready{}
 	r.Set(true)
+
 	return r
 }
 
@@ -283,14 +311,17 @@ func loadTapes(t *testing.T) []tapeFile {
 			t.Fatal(err)
 		}
 		var instance any
-		if err := json.Unmarshal(raw, &instance); err != nil {
+		err = json.Unmarshal(raw, &instance)
+		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if err := resolved.Validate(instance); err != nil {
+		err = resolved.Validate(instance)
+		if err != nil {
 			t.Errorf("%s does not validate against %s: %v", filepath.Base(name), schemaFile, err)
 		}
 		var file tapeFile
-		if err := json.Unmarshal(raw, &file); err != nil {
+		err = json.Unmarshal(raw, &file)
+		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if file.Door == "sidecar" {
@@ -301,6 +332,7 @@ func loadTapes(t *testing.T) []tapeFile {
 		}
 		out = append(out, file)
 	}
+
 	return out
 }
 
@@ -310,7 +342,8 @@ func orderedQuery(raw json.RawMessage) (url.Values, []string, error) {
 		return vals, nil, nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
-	if _, err := dec.Token(); err != nil {
+	_, err := dec.Token()
+	if err != nil {
 		return nil, nil, err
 	}
 	var order []string
@@ -321,12 +354,14 @@ func orderedQuery(raw json.RawMessage) (url.Values, []string, error) {
 		}
 		key, _ := tok.(string)
 		var value string
-		if err := dec.Decode(&value); err != nil {
+		err = dec.Decode(&value)
+		if err != nil {
 			return nil, nil, err
 		}
 		vals.Set(key, value)
 		order = append(order, key)
 	}
+
 	return vals, order, nil
 }
 
@@ -339,6 +374,7 @@ func encodeQuery(raw json.RawMessage) (string, error) {
 	for i, k := range order {
 		parts[i] = url.QueryEscape(k) + "=" + url.QueryEscape(vals.Get(k))
 	}
+
 	return "?" + strings.Join(parts, "&"), nil
 }
 
@@ -419,6 +455,7 @@ func (r *running) observe(t *testing.T, req *tapeRequest) observed {
 			parsed = doc
 		}
 	}
+
 	return observed{Status: resp.StatusCode, ContentType: mediaType, Headers: seen, Body: parsed}
 }
 
@@ -439,6 +476,7 @@ func expandBody(body any) any {
 	if json.Unmarshal(raw, &doc) != nil {
 		return body
 	}
+
 	return doc
 }
 
@@ -455,17 +493,28 @@ func responseDiff(want *tapeResponse, got observed) []string {
 	for k, v := range want.Headers {
 		headers[k] = v
 	}
-	expected := map[string]any{"status": float64(want.Status), "content_type": want.ContentType, "headers": headers, "body": body}
+	expected := map[string]any{
+		testStatus:      float64(want.Status),
+		testContentType: want.ContentType,
+		"headers":       headers,
+		testBody:        body,
+	}
 	var extra []string
 	switch {
 	case names != nil:
-		expected["body"] = got.Body
+		expected[testBody] = got.Body
 		extra = metricsDiff(names, got.Body)
 	case isOpenAPIFile(want.Body):
-		expected["body"] = got.Body
+		expected[testBody] = got.Body
 		extra = openapiDiff(body, got.Body, nil)
 	}
-	actual := map[string]any{"status": float64(got.Status), "content_type": got.ContentType, "headers": got.Headers, "body": got.Body}
+	actual := map[string]any{
+		testStatus:      float64(got.Status),
+		testContentType: got.ContentType,
+		"headers":       got.Headers,
+		testBody:        got.Body,
+	}
+
 	return append(diff(expected, actual, "response"), extra...)
 }
 
@@ -473,6 +522,7 @@ func responseDiff(want *tapeResponse, got observed) []string {
 // openapi.json, which the replay holds to the served document semantically.
 func isOpenAPIFile(body any) bool {
 	m, ok := body.(map[string]any)
+
 	return ok && len(m) == 1 && m["$file"] == "openapi.json"
 }
 
@@ -487,6 +537,7 @@ func (r *running) emits() []tapeEmit {
 		got = append(got, tapeEmit{Topic: witnessTopic, Value: rec})
 	}
 	r.logs.reset()
+
 	return got
 }
 
@@ -503,6 +554,7 @@ func emitsDiff(want, got []tapeEmit) []string {
 			actual = append(actual, e)
 		}
 	}
+
 	return diff(toAny(want), toAny(actual), "emits")
 }
 
@@ -513,6 +565,7 @@ func toAny(emits []tapeEmit) any {
 	if out == nil {
 		return []any{}
 	}
+
 	return out
 }
 
@@ -522,8 +575,10 @@ func (r *running) fault(t *testing.T, f map[string]json.RawMessage) {
 		switch name {
 		case "chaos_admit":
 			var recorded []json.RawMessage
-			if err := json.Unmarshal(raw, &recorded); err != nil || recorded == nil {
+			err := json.Unmarshal(raw, &recorded)
+			if err != nil || recorded == nil {
 				r.be.fixture.AcceptAll()
+
 				break
 			}
 			violations := make([]any, len(recorded))
@@ -580,17 +635,21 @@ type hold struct {
 var unreproducible = map[string]hold{
 	"door.json: door/routing-refusals#16": {
 		status: http.StatusNotFound,
-		reason: "a bare GET /v1 is redirected to /v1/ by the dedicated listener's own mux in stellar-core-go's rest package, which no Options field, Wrap or PlainRoute can shadow; the recorded text 404 is the TypeScript door's.",
+		reason: "a bare GET /v1 is redirected to /v1/ by the dedicated listener's own mux in stellar-core-go's rest " +
+			"package, which no Options field, Wrap or PlainRoute can shadow; the recorded text 404 is the TypeScript door's.",
 	},
 	"revisions.json: file_revisions/reads#4": {
-		reason: "the Go door advertises the query form of file_revisions and serves it: GET /v1/file_revisions?repo=other answers 200, where the TypeScript door refused it 400 bad_args.",
+		reason: "the Go door advertises the query form of file_revisions and serves it: GET /v1/file_revisions?repo=other " +
+			"answers 200, where the TypeScript door refused it 400 bad_args.",
 	},
 	"revisions.json: file_revisions/reads#9": {
-		reason: "the Go door advertises the query form of file_revisions and serves it: GET /v1/file_revisions?repo=vault&file_path=b.md answers 200, where the TypeScript door refused it 400 bad_args.",
+		reason: "the Go door advertises the query form of file_revisions and serves it: GET " +
+			"/v1/file_revisions?repo=vault&file_path=b.md answers 200, where the TypeScript door refused it 400 bad_args.",
 	},
 }
 
 func TestHeldStepsExist(t *testing.T) {
+	t.Parallel()
 	steps := map[string]*tapeStep{}
 	for _, file := range loadTapes(t) {
 		for _, c := range file.Cases {
@@ -610,50 +669,62 @@ func TestHeldStepsExist(t *testing.T) {
 	}
 }
 
-func replay(t *testing.T, c tapeCase, logs *logBuffer) {
-	r := startDoor(t, c, logs)
-	for i, step := range c.Steps {
+func replay(t *testing.T, client tapeCase, logs *logBuffer) {
+	running := startDoor(t, client, logs)
+	for idx, step := range client.Steps {
 		switch {
 		case len(step.FocusMessage) > 0:
-			bus.HandleTelemetryMessage(r.focus, step.FocusMessage, func() time.Time {
+			bus.HandleTelemetryMessage(running.focus, step.FocusMessage, func() time.Time {
 				now, _ := time.Parse(time.RFC3339Nano, pinned)
+
 				return now
 			})
 		case step.Fault != nil:
-			r.fault(t, step.Fault)
+			running.fault(t, step.Fault)
 		case step.Chaos != nil:
-			if _, err := r.be.fixture.Admit(context.Background(), step.Chaos, r.be.chaos.Scope, nil); err != nil {
-				t.Fatalf("step %d: chaos admit: %v", i, err)
+			_, err := running.be.fixture.Admit(context.Background(), step.Chaos, running.be.chaos.Scope, nil)
+			if err != nil {
+				t.Fatalf("step %d: chaos admit: %v", idx, err)
 			}
 		case step.Request != nil:
-			r.emitted.take()
+			running.emitted.take()
 			logs.reset()
-			got := r.observe(t, step.Request)
-			if h, ok := unreproducible[fmt.Sprintf("%s#%d", c.ID, i)]; ok {
+			got := running.observe(t, step.Request)
+			if h, ok := unreproducible[fmt.Sprintf("%s#%d", client.ID, idx)]; ok {
 				if h.status != 0 && got.Status != h.status {
-					t.Errorf("step %d answered %d, want %d", i, got.Status, h.status)
+					t.Errorf("step %d answered %d, want %d", idx, got.Status, h.status)
 				}
+
 				continue
 			}
 			issues := responseDiff(step.Response, got)
 			if step.Emits == nil {
 				issues = append(issues, "emits: the step carries none: unrecorded")
 			} else {
-				issues = append(issues, emitsDiff(*step.Emits, r.emits())...)
+				issues = append(issues, emitsDiff(*step.Emits, running.emits())...)
 			}
 			if got.Status == http.StatusAccepted {
 				if m, ok := got.Body.(map[string]any); ok {
 					if id, ok := m["id"].(string); ok {
-						r.opID = id
+						running.opID = id
 					}
 				}
 			}
 			if len(issues) > 0 {
-				t.Errorf("step %d (%s %s): %s\n  observed: %s", i, step.Request.Method, step.Request.Path,
-					strings.Join(issues, "\n  "), render(map[string]any{"status": got.Status, "content_type": got.ContentType, "body": got.Body}))
+				t.Errorf("step %d (%s %s): %s\n  observed: %s", idx, step.Request.Method, step.Request.Path,
+					strings.Join(
+						issues,
+						"\n  ",
+					), render(map[string]any{testStatus: got.Status, testContentType: got.ContentType, testBody: got.Body}))
 			}
 		default:
-			t.Fatalf("step %d is none of request, focus_message, fault or chaos", i)
+			t.Fatalf("step %d is none of request, focus_message, fault or chaos", idx)
 		}
 	}
 }
+
+const testStatus = "status"
+
+const testContentType = "content_type"
+
+const testBody = "body"

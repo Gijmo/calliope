@@ -36,7 +36,8 @@ func (p Platform) flavor() (string, error) {
 	case Windows:
 		return "windows-amd64", nil
 	}
-	return "", fmt.Errorf("platform %q: want linux or windows", string(p))
+
+	return "", fmt.Errorf("%w %q: want linux or windows", errPlatform, string(p))
 }
 
 // exe is name with the platform's executable suffix.
@@ -44,6 +45,7 @@ func (p Platform) exe(name string) string {
 	if p == Windows {
 		return name + ".exe"
 	}
+
 	return name
 }
 
@@ -70,52 +72,54 @@ func (o Options) jarURL() (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	return fmt.Sprintf("%s/embedded-postgres-binaries-%s/%s/embedded-postgres-binaries-%s-%s.jar",
 		o.BaseURL, flavor, pgVersion, flavor, pgVersion), nil
 }
 
 // Assemble fetches the Postgres binaries into Out/pg and builds chaosstore
 // from the chaos repository beside them.
-func Assemble(ctx context.Context, o Options) (err error) {
-	jarURL, err := o.jarURL()
+func Assemble(ctx context.Context, options Options) (err error) {
+	jarURL, err := options.jarURL()
 	if err != nil {
 		return err
 	}
-	pgDir := filepath.Join(o.Out, "pg")
-	work := filepath.Join(o.Out, ".work")
+	pgDir := filepath.Join(options.Out, "pg")
+	work := filepath.Join(options.Out, ".work")
 	if err := reset(pgDir, work); err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(work)) }()
-	fmt.Fprintf(o.Log, "fetching %s\n", jarURL)
+	fmt.Fprintf(options.Log, "fetching %s\n", jarURL)
 	jar := filepath.Join(work, "pg.jar")
-	if err := download(ctx, o.Client, jarURL, jar); err != nil {
+	if err := download(ctx, options.Client, jarURL, jar); err != nil {
 		return err
 	}
 	txz, err := extractTxz(jar, work)
 	if err != nil {
 		return err
 	}
-	if err := o.Run(ctx, "", nil, "tar", "-xJf", txz, "-C", pgDir); err != nil {
+	if err := options.Run(ctx, "", nil, "tar", "-xJf", txz, "-C", pgDir); err != nil {
 		return err
 	}
-	initdb := filepath.Join(pgDir, "bin", o.Platform.exe("initdb"))
+	initdb := filepath.Join(pgDir, "bin", options.Platform.exe(initdb))
 	if _, err := os.Stat(initdb); err != nil {
-		return fmt.Errorf("payload malformed: %s missing", initdb)
+		return fmt.Errorf("%w: %s missing", errPayloadMalformed, initdb)
 	}
-	if _, err := os.Stat(filepath.Join(o.Chaos, "cmd", "chaos")); err != nil {
-		return fmt.Errorf("chaos repo not found at %s (--chaos / CHAOS_REPO)", o.Chaos)
+	if _, err := os.Stat(filepath.Join(options.Chaos, "cmd", "chaos")); err != nil {
+		return fmt.Errorf("%w %s (--chaos / CHAOS_REPO)", errChaosRepoNotFoundAt, options.Chaos)
 	}
-	store := filepath.Join(o.Out, o.Platform.exe("chaosstore"))
-	fmt.Fprintf(o.Log, "building chaosstore (%s) from %s\n", o.Platform, o.Chaos)
+	store := filepath.Join(options.Out, options.Platform.exe("chaosstore"))
+	fmt.Fprintf(options.Log, "building chaosstore (%s) from %s\n", options.Platform, options.Chaos)
 	var env []string
-	if o.Platform == Windows {
+	if options.Platform == Windows {
 		env = []string{"GOOS=windows", "GOARCH=amd64"}
 	}
-	if err := o.Run(ctx, o.Chaos, env, "go", "build", "-mod=vendor", "-o", store, "./cmd/chaos"); err != nil {
+	if err := options.Run(ctx, options.Chaos, env, "go", "build", "-mod=vendor", "-o", store, "./cmd/chaos"); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Log, "payload ready: %s\n", o.Out)
+	fmt.Fprintf(options.Log, "payload ready: %s\n", options.Out)
+
 	return nil
 }
 
@@ -125,6 +129,7 @@ func reset(dirs ...string) error {
 	for _, dir := range dirs {
 		errs = append(errs, os.RemoveAll(dir), os.MkdirAll(dir, 0o755))
 	}
+
 	return errors.Join(errs...)
 }
 
@@ -141,14 +146,15 @@ func download(ctx context.Context, client *http.Client, url, dest string) error 
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("pg fetch: HTTP %d", res.StatusCode)
+		return fmt.Errorf("%w %d", errPgFetchHTTP, res.StatusCode)
 	}
-	f, err := os.Create(dest)
+	file, err := os.Create(dest)
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(f, res.Body)
-	return errors.Join(err, f.Close())
+	_, err = io.Copy(file, res.Body)
+
+	return errors.Join(err, file.Close())
 }
 
 // extractTxz writes the jar's .txz entry into dir and returns its path.
@@ -158,28 +164,31 @@ func extractTxz(jar, dir string) (string, error) {
 		return "", err
 	}
 	defer zr.Close()
-	for _, f := range zr.File {
-		if !strings.HasSuffix(f.Name, ".txz") {
+	for _, file := range zr.File {
+		if !strings.HasSuffix(file.Name, ".txz") {
 			continue
 		}
-		dest := filepath.Join(dir, filepath.Base(f.Name))
-		return dest, copyEntry(f, dest)
+		dest := filepath.Join(dir, filepath.Base(file.Name))
+
+		return dest, copyEntry(file, dest)
 	}
-	return "", errors.New("no .txz inside the zonky jar")
+
+	return "", errNoTxzInsideTheZonky
 }
 
 // copyEntry writes the zip entry to dest.
 func copyEntry(f *zip.File, dest string) error {
-	rc, err := f.Open()
+	readCloser, err := f.Open()
 	if err != nil {
 		return err
 	}
 	out, err := os.Create(dest)
 	if err != nil {
-		return errors.Join(err, rc.Close())
+		return errors.Join(err, readCloser.Close())
 	}
-	_, err = io.Copy(out, rc)
-	return errors.Join(err, rc.Close(), out.Close())
+	_, err = io.Copy(out, readCloser)
+
+	return errors.Join(err, readCloser.Close(), out.Close())
 }
 
 // execRunner runs the command with this process's environment plus env,
@@ -190,8 +199,10 @@ func execRunner(ctx context.Context, dir string, env []string, name string, args
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	err := cmd.Run()
+	if err != nil {
 		return fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
 	}
+
 	return nil
 }

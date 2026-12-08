@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -81,7 +82,8 @@ func loadRestCases(t *testing.T) []tapeCase {
 			t.Fatal(err)
 		}
 		var file tapeFile
-		if err := json.Unmarshal(raw, &file); err != nil {
+		err = json.Unmarshal(raw, &file)
+		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if file.Door == "sidecar" {
@@ -92,6 +94,7 @@ func loadRestCases(t *testing.T) []tapeCase {
 			out = append(out, c)
 		}
 	}
+
 	return out
 }
 
@@ -115,64 +118,73 @@ var parsedInputs = sync.OnceValue(func() map[string]*schema {
 		}
 		out[name] = s
 	}
+
 	return out
 })
 
-func newRig(t *testing.T, c tapeCase) *rig {
+func newRig(t *testing.T, client tapeCase) *rig {
 	t.Helper()
-	b := &budget{}
+	buf := &budget{}
 	revs := notes.NewFixtureRevisionStore()
 	ctx := context.Background()
-	for _, row := range c.Setup.Seed.Revisions {
-		if err := revs.ImportRevision(ctx, row); err != nil {
+	for _, row := range client.Setup.Seed.Revisions {
+		err := revs.ImportRevision(ctx, row)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, row := range c.Setup.Seed.Deltas {
-		if err := revs.ImportDelta(ctx, row); err != nil {
+	for _, row := range client.Setup.Seed.Deltas {
+		err := revs.ImportDelta(ctx, row)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	fixture := chaosdial.NewFixture()
-	dial := &faultDial{Dial: chaosdial.Attributing(fixture, revs), placed: fixture, b: b}
+	dial := &faultDial{Dial: chaosdial.Attributing(fixture, revs), placed: fixture, b: buf}
 	prose := blobs.NewFixtureStore()
 	now, err := time.Parse(time.RFC3339Nano, pinnedAt)
 	if err != nil {
 		t.Fatal(err)
 	}
 	telemetry := &sink{}
-	if c.Setup.Faults.Telemetry != nil {
-		telemetry.Err = errors.New(*c.Setup.Faults.Telemetry)
+	if client.Setup.Faults.Telemetry != nil {
+		telemetry.Err = errors.New(*client.Setup.Faults.Telemetry)
 	}
-	r := &rig{b: b, fixture: fixture, prose: prose, focus: &bus.FocusRegister{}}
+	reader := &rig{b: buf, fixture: fixture, prose: prose, focus: &bus.FocusRegister{}}
 	deps := Deps{
-		Revisions:     &faultRevisions{RevisionStore: revs, b: b},
-		Chaos:         &chaosdial.Facet{Dial: dial, Scope: "notes"},
-		Tags:          &faultTags{TagStore: notes.NewFixtureTagStore(), b: b},
-		Focus:         r.focus,
-		Containers:    &tree.Facet{Blobs: &faultProse{ProseStore: prose, b: b}, Dial: dial, GC: &faultGC{GcStore: blobs.NewFixtureGc(prose), b: b}},
-		Consciousness: bus.NewConsciousnessPublisher(&faultProducer{inner: &sink{}, b: b}, func() time.Time { return now }),
-		Telemetry:     &faultProducer{inner: telemetry, b: b},
-		Getenv:        func(name string) string { return c.Env[name] },
+		Revisions: &faultRevisions{RevisionStore: revs, b: buf},
+		Chaos:     &chaosdial.Facet{Dial: dial, Scope: testNotes},
+		Tags:      &faultTags{TagStore: notes.NewFixtureTagStore(), b: buf},
+		Focus:     reader.focus,
+		Containers: &tree.Facet{
+			Blobs: &faultProse{ProseStore: prose, b: buf},
+			Dial:  dial,
+			GC:    &faultGC{GcStore: blobs.NewFixtureGc(prose), b: buf},
+		},
+		Consciousness: bus.NewConsciousnessPublisher(&faultProducer{inner: &sink{}, b: buf}, func() time.Time { return now }),
+		Telemetry:     &faultProducer{inner: telemetry, b: buf},
+		Getenv:        func(name string) string { return client.Env[name] },
 	}
 	server := NewServer("test", deps)
 	a, z := mcp.NewInMemoryTransports()
 	if _, err := server.Connect(ctx, a, nil); err != nil {
 		t.Fatal(err)
 	}
-	r.session, err = mcp.NewClient(&mcp.Implementation{Name: "tape", Version: "1"}, nil).Connect(ctx, z, nil)
+	reader.session, err = mcp.NewClient(&mcp.Implementation{Name: "tape", Version: "1"}, nil).Connect(ctx, z, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = r.session.Close() })
-	return r
+	t.Cleanup(func() { _ = reader.session.Close() })
+
+	return reader
 }
 
 // toolCall is the verb and arguments a recorded request makes, or false when
 // the request is the door's own business (a refusal, a poll, a replay).
 func toolCall(step tapeStep) (string, map[string]any, bool) {
 	req := step.Request
-	if req == nil || step.Response == nil || step.Response.ContentType != "application/vnd.stellar.result+json" || req.RawBody != nil {
+	if req == nil || step.Response == nil || step.Response.ContentType != "application/vnd.stellar.result+json" ||
+		req.RawBody != nil {
 		return "", nil, false
 	}
 	for k := range req.Headers {
@@ -182,7 +194,7 @@ func toolCall(step tapeStep) (string, map[string]any, bool) {
 	}
 	segs := strings.Split(strings.TrimPrefix(req.Path, "/v1/"), "/")
 	verb := segs[0]
-	s, known := parsedInputs()[verb]
+	schema, known := parsedInputs()[verb]
 	if !known {
 		return "", nil, false
 	}
@@ -201,38 +213,37 @@ func toolCall(step tapeStep) (string, map[string]any, bool) {
 		if json.Unmarshal(req.Body, &body) != nil || body == nil {
 			return "", nil, false
 		}
-		for k, v := range body {
-			args[k] = v
-		}
+		maps.Copy(args, body)
 	}
 	if len(req.Query) > 0 {
 		var query map[string]string
 		if json.Unmarshal(req.Query, &query) != nil {
 			return "", nil, false
 		}
-		for k, v := range query {
-			p := s.prop(k)
+		for key, val := range query {
+			p := schema.prop(key)
 			if p == nil || len(p.types) == 0 {
 				return "", nil, false
 			}
 			switch p.types[0] {
 			case "integer":
-				n, err := strconv.ParseInt(v, 10, 64)
+				n, err := strconv.ParseInt(val, 10, 64)
 				if err != nil {
 					return "", nil, false
 				}
-				args[k] = n
+				args[key] = n
 			case "boolean":
-				b, err := strconv.ParseBool(v)
+				b, err := strconv.ParseBool(val)
 				if err != nil {
 					return "", nil, false
 				}
-				args[k] = b
+				args[key] = b
 			default:
-				args[k] = v
+				args[key] = val
 			}
 		}
 	}
+
 	return verb, args, true
 }
 
@@ -243,15 +254,18 @@ func (r *rig) call(t *testing.T, verb string, args map[string]any) map[string]an
 		t.Fatalf("%s: %v", verb, err)
 	}
 	text := ""
+	var textSb246 strings.Builder
 	for _, c := range res.Content {
 		if tc, ok := c.(*mcp.TextContent); ok {
-			text += tc.Text
+			textSb246.WriteString(tc.Text)
 		}
 	}
+	text += textSb246.String()
 	raw, _ := json.Marshal(res.StructuredContent)
 	var structured any
 	_ = json.Unmarshal(raw, &structured)
-	return map[string]any{"text": text, "structuredContent": structured, "isError": res.IsError}
+
+	return map[string]any{testText: text, "structuredContent": structured, "isError": res.IsError}
 }
 
 func (r *rig) apply(t *testing.T, step tapeStep) {
@@ -260,12 +274,14 @@ func (r *rig) apply(t *testing.T, step tapeStep) {
 	case len(step.FocusMessage) > 0:
 		bus.HandleTelemetryMessage(r.focus, step.FocusMessage, func() time.Time {
 			now, _ := time.Parse(time.RFC3339Nano, pinnedAt)
+
 			return now
 		})
 	case step.Fault != nil:
 		r.fault(step.Fault)
 	case step.Chaos != nil:
-		if _, err := r.fixture.Admit(context.Background(), step.Chaos, "notes", nil); err != nil {
+		_, err := r.fixture.Admit(context.Background(), step.Chaos, testNotes, nil)
+		if err != nil {
 			t.Fatalf("chaos step: %v", err)
 		}
 	}
@@ -278,6 +294,7 @@ func (r *rig) fault(f map[string]json.RawMessage) {
 			var recorded []json.RawMessage
 			if json.Unmarshal(raw, &recorded) != nil || recorded == nil {
 				r.fixture.AcceptAll()
+
 				continue
 			}
 			violations := make([]any, len(recorded))
@@ -298,16 +315,17 @@ func (r *rig) fault(f map[string]json.RawMessage) {
 func TestToolsAnswerTheTape(t *testing.T) {
 	for _, c := range loadRestCases(t) {
 		t.Run(c.ID, func(t *testing.T) {
-			r := newRig(t, c)
-			for i, step := range c.Steps {
+			rig := newRig(t, c)
+			for idx, step := range c.Steps {
 				verb, args, ok := toolCall(step)
 				if !ok {
-					r.apply(t, step)
+					rig.apply(t, step)
+
 					continue
 				}
-				got := r.call(t, verb, args)
+				got := rig.call(t, verb, args)
 				if issues := diff(step.Response.Body, got, "result"); len(issues) > 0 {
-					t.Errorf("step %d (%s): %s", i, verb, strings.Join(issues, "\n  "))
+					t.Errorf("step %d (%s): %s", idx, verb, strings.Join(issues, "\n  "))
 				}
 			}
 		})
@@ -318,25 +336,25 @@ func TestToolsAnswerTheTape(t *testing.T) {
 // call failing, for every n it makes: a failed call is a refusal, never a
 // panic, and every path a fault can take is walked.
 func TestEveryFacetCallMayFail(t *testing.T) {
-	for _, c := range loadRestCases(t) {
-		t.Run(c.ID, func(t *testing.T) {
-			for k, step := range c.Steps {
+	for _, tapeCase := range loadRestCases(t) {
+		t.Run(tapeCase.ID, func(t *testing.T) {
+			for key, step := range tapeCase.Steps {
 				verb, args, ok := toolCall(step)
 				if !ok {
 					continue
 				}
-				for n := 1; n <= maxSweep; n++ {
-					r := newRig(t, c)
-					for _, prior := range c.Steps[:k] {
+				for count := 1; count <= maxSweep; count++ {
+					rig := newRig(t, tapeCase)
+					for _, prior := range tapeCase.Steps[:key] {
 						if pv, pa, ok := toolCall(prior); ok {
-							r.call(t, pv, pa)
+							rig.call(t, pv, pa)
 						} else {
-							r.apply(t, prior)
+							rig.apply(t, prior)
 						}
 					}
-					r.b.calls, r.b.failAt = 0, n
-					r.call(t, verb, args)
-					if r.b.calls < n {
+					rig.b.calls, rig.b.failAt = 0, count
+					rig.call(t, verb, args)
+					if rig.b.calls < count {
 						break
 					}
 				}

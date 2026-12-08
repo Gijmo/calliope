@@ -27,7 +27,15 @@ func doorOptions() rest.Options {
 // door, STELLAR_REST_PLAINTEXT_PORT, calliope's only listener. wrap, when set,
 // runs every request first: the authorship gate. An error means calliope
 // refuses to start. The closer runs when ctx ends.
-func mountDoor(ctx context.Context, mux *http.ServeMux, server *mcp.Server, reg prometheus.Registerer, brokers []string, getenv func(string) string, gate *actGate) error {
+func mountDoor(
+	ctx context.Context,
+	mux *http.ServeMux,
+	server *mcp.Server,
+	reg prometheus.Registerer,
+	brokers []string,
+	getenv func(string) string,
+	gate *actGate,
+) error {
 	if err := mcpserve.Arm(ctx, server, mcpserve.DoorOpts{
 		Star: Star, Brokers: brokers, Registerer: reg, InputSchemaMode: mcpserve.InputSchemaOff,
 	}); err != nil {
@@ -49,11 +57,13 @@ func mountDoor(ctx context.Context, mux *http.ServeMux, server *mcp.Server, reg 
 		return err
 	}
 	context.AfterFunc(ctx, closeREST)
+
 	return nil
 }
 
 func withWrap(o rest.Options, wrap func(http.Handler) http.Handler) rest.Options {
 	o.Wrap = wrap
+
 	return o
 }
 
@@ -73,19 +83,22 @@ func statusOfRefusal(next http.Handler) http.Handler {
 
 type refusalWriter struct {
 	http.ResponseWriter
+
 	status  int
 	pending bool
 }
 
 func (w *refusalWriter) WriteHeader(code int) {
-	if code == http.StatusUnprocessableEntity && strings.HasPrefix(w.Header().Get("Content-Type"), rest.ResultEnvelopeType) {
+	if code == http.StatusUnprocessableEntity &&
+		strings.HasPrefix(w.Header().Get("Content-Type"), rest.ResultEnvelopeType) {
 		w.status, w.pending = code, true
+
 		return
 	}
 	w.ResponseWriter.WriteHeader(code)
 }
 
-func (w *refusalWriter) Write(b []byte) (int, error) {
+func (w *refusalWriter) Write(raw []byte) (int, error) {
 	if w.pending {
 		w.pending = false
 		code := w.status
@@ -94,12 +107,13 @@ func (w *refusalWriter) Write(b []byte) (int, error) {
 				Code string `json:"code"`
 			} `json:"structuredContent"`
 		}
-		if json.Unmarshal(b, &env) == nil && env.Structured.Code != "" {
+		if json.Unmarshal(raw, &env) == nil && env.Structured.Code != "" {
 			code = rest.RefusalStatus(env.Structured.Code)
 		}
 		w.ResponseWriter.WriteHeader(code)
 	}
-	return w.ResponseWriter.Write(b)
+
+	return w.ResponseWriter.Write(raw)
 }
 
 func (w *refusalWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -114,27 +128,31 @@ func edge(next http.Handler) http.Handler {
 // the sentence the fleet's callers read; a body that is not JSON at all is the
 // adapter's to refuse.
 func refuseNonObjectBody(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Body == nil || (r.Method != http.MethodPost && r.Method != http.MethodDelete) || !strings.HasPrefix(r.URL.Path, "/v1/") {
-			next.ServeHTTP(w, r)
+	return http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		if req.Body == nil || (req.Method != http.MethodPost && req.Method != http.MethodDelete) ||
+			!strings.HasPrefix(req.URL.Path, "/v1/") {
+			next.ServeHTTP(writer, req)
+
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
-		r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), r.Body))
+		body, err := io.ReadAll(io.LimitReader(req.Body, maxBody+1))
+		req.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), req.Body))
 		if err != nil || len(body) > maxBody {
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(writer, req)
+
 			return
 		}
 		trimmed := bytes.TrimSpace(body)
 		var obj map[string]json.RawMessage
 		if len(trimmed) > 0 && json.Valid(trimmed) && (json.Unmarshal(trimmed, &obj) != nil || obj == nil) {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("X-Star", Star)
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"code":"bad_args","detail":"the body is not a JSON object"}`))
+			writer.Header().Set("Content-Type", "application/json")
+			writer.Header().Set("X-Star", Star)
+			writer.WriteHeader(http.StatusBadRequest)
+			_, _ = writer.Write([]byte(`{"code":"bad_args","detail":"the body is not a JSON object"}`))
+
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(writer, req)
 	})
 }
 
@@ -155,5 +173,6 @@ func (w *varyless) WriteHeader(code int) {
 
 func (w *varyless) Write(b []byte) (int, error) {
 	w.Header().Del("Vary")
+
 	return w.ResponseWriter.Write(b)
 }

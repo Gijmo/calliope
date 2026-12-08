@@ -7,6 +7,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -47,62 +48,67 @@ func (s *schema) prop(name string) *schema {
 			return p.node
 		}
 	}
+
 	return nil
 }
 
 func parseSchema(raw json.RawMessage) (*schema, error) {
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
+	err := json.Unmarshal(raw, &fields)
+	if err != nil {
 		return nil, err
 	}
-	s := &schema{}
-	if t, ok := fields["type"]; ok {
+	text := &schema{}
+	if tester, ok := fields["type"]; ok {
 		var one string
 		var many []string
 		switch {
-		case json.Unmarshal(t, &one) == nil:
-			s.types = []string{one}
-		case json.Unmarshal(t, &many) == nil:
-			s.types = many
-			s.anyType = len(many) > 1
+		case json.Unmarshal(tester, &one) == nil:
+			text.types = []string{one}
+		case json.Unmarshal(tester, &many) == nil:
+			text.types = many
+			text.anyType = len(many) > 1
 		}
 	}
-	if p, ok := fields["properties"]; ok {
+	if pool, ok := fields["properties"]; ok {
 		var children map[string]json.RawMessage
-		if err := json.Unmarshal(p, &children); err != nil {
+		err := json.Unmarshal(pool, &children)
+		if err != nil {
 			return nil, err
 		}
-		names, _ := orderedKeys(p)
-		s.hasProps = true
+		names, _ := orderedKeys(pool)
+		text.hasProps = true
 		for _, name := range names {
 			child, err := parseSchema(children[name])
 			if err != nil {
 				return nil, err
 			}
-			s.props = append(s.props, property{name, child})
+			text.props = append(text.props, property{name, child})
 		}
 	}
-	if err := parseChildren(s, fields); err != nil {
+	err = parseChildren(text, fields)
+	if err != nil {
 		return nil, err
 	}
-	parseBounds(s, fields)
-	return s, nil
+	parseBounds(text, fields)
+
+	return text, nil
 }
 
-func parseChildren(s *schema, fields map[string]json.RawMessage) error {
+func parseChildren(text *schema, fields map[string]json.RawMessage) error {
 	if r, ok := fields["required"]; ok {
-		_ = json.Unmarshal(r, &s.required)
+		_ = json.Unmarshal(r, &text.required)
 	}
 	if r, ok := fields["items"]; ok {
 		items, err := parseSchema(r)
 		if err != nil {
 			return err
 		}
-		s.items = items
+		text.items = items
 	}
 	for _, key := range []string{"oneOf", "anyOf"} {
 		r, ok := fields[key]
-		if !ok || len(s.branches) > 0 {
+		if !ok || len(text.branches) > 0 {
 			continue
 		}
 		var list []json.RawMessage
@@ -114,32 +120,38 @@ func parseChildren(s *schema, fields map[string]json.RawMessage) error {
 			if err != nil {
 				return err
 			}
-			s.branches = append(s.branches, branch)
+			text.branches = append(text.branches, branch)
 		}
 	}
 	if r, ok := fields["additionalProperties"]; ok {
 		var flag bool
 		if json.Unmarshal(r, &flag) == nil {
-			s.closed = !flag
+			text.closed = !flag
 		} else if shape, err := parseSchema(r); err == nil {
-			s.valueShape = shape
+			text.valueShape = shape
 		}
 	}
 	if r, ok := fields["enum"]; ok {
-		_ = json.Unmarshal(r, &s.enum)
+		_ = json.Unmarshal(r, &text.enum)
 	}
 	if r, ok := fields["const"]; ok {
-		s.hasConst = true
-		_ = json.Unmarshal(r, &s.constVal)
+		text.hasConst = true
+		_ = json.Unmarshal(r, &text.constVal)
 	}
+
 	return nil
 }
 
-func parseBounds(s *schema, fields map[string]json.RawMessage) {
+func parseBounds(text *schema, fields map[string]json.RawMessage) {
 	if r, ok := fields["pattern"]; ok {
-		_ = json.Unmarshal(r, &s.pattern)
+		_ = json.Unmarshal(r, &text.pattern)
 	}
-	ints := map[string]**int{"minLength": &s.minLength, "maxLength": &s.maxLength, "minItems": &s.minItems, "maxItems": &s.maxItems}
+	ints := map[string]**int{
+		"minLength": &text.minLength,
+		"maxLength": &text.maxLength,
+		"minItems":  &text.minItems,
+		"maxItems":  &text.maxItems,
+	}
 	for key, dst := range ints {
 		if r, ok := fields[key]; ok {
 			var n int
@@ -148,7 +160,12 @@ func parseBounds(s *schema, fields map[string]json.RawMessage) {
 			}
 		}
 	}
-	floats := map[string]**float64{"minimum": &s.minimum, "maximum": &s.maximum, "exclusiveMinimum": &s.exclMin, "exclusiveMaximum": &s.exclMax}
+	floats := map[string]**float64{
+		"minimum":          &text.minimum,
+		"maximum":          &text.maximum,
+		"exclusiveMinimum": &text.exclMin,
+		"exclusiveMaximum": &text.exclMax,
+	}
 	for key, dst := range floats {
 		if r, ok := fields[key]; ok {
 			var n float64
@@ -162,7 +179,8 @@ func parseBounds(s *schema, fields map[string]json.RawMessage) {
 // orderedKeys is the keys of a JSON object in document order.
 func orderedKeys(raw json.RawMessage) ([]string, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
-	if _, err := dec.Token(); err != nil {
+	_, err := dec.Token()
+	if err != nil {
 		return nil, err
 	}
 	var keys []string
@@ -174,10 +192,12 @@ func orderedKeys(raw json.RawMessage) ([]string, error) {
 		name, _ := tok.(string)
 		keys = append(keys, name)
 		var skip json.RawMessage
-		if err := dec.Decode(&skip); err != nil {
+		err = dec.Decode(&skip)
+		if err != nil {
 			return nil, err
 		}
 	}
+
 	return keys, nil
 }
 
@@ -186,9 +206,9 @@ func orderedKeys(raw json.RawMessage) ([]string, error) {
 // undeclared root field of a closed schema; then an undeclared field of a closed
 // record below the root, by path. It answers the refusal detail, or "" when the
 // call holds.
-func doorCheck(s *schema, call map[string]any) string {
+func doorCheck(text *schema, call map[string]any) string {
 	var missing []string
-	for _, name := range s.required {
+	for _, name := range text.required {
 		if v, ok := call[name]; !ok || v == nil {
 			missing = append(missing, name)
 		}
@@ -201,10 +221,10 @@ func doorCheck(s *schema, call map[string]any) string {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	if s.closed {
+	if text.closed {
 		var unknown []string
 		for _, k := range keys {
-			if s.prop(k) == nil {
+			if text.prop(k) == nil {
 				unknown = append(unknown, k)
 			}
 		}
@@ -214,13 +234,14 @@ func doorCheck(s *schema, call map[string]any) string {
 	}
 	var nested []string
 	for _, k := range keys {
-		if child := s.prop(k); child != nil {
+		if child := text.prop(k); child != nil {
 			nested = append(nested, undeclared(k, child, call[k])...)
 		}
 	}
 	if len(nested) > 0 {
 		return "no such field: " + strings.Join(nested, ", ")
 	}
+
 	return ""
 }
 
@@ -228,42 +249,44 @@ func doorCheck(s *schema, call map[string]any) string {
 // const fields the value carries with the same value.
 func candidates(s *schema, value map[string]any) []*schema {
 	var out []*schema
-	for _, b := range s.branches {
-		if !slices.Contains(b.types, "object") && !b.hasProps {
+	for _, schema := range s.branches {
+		if !slices.Contains(schema.types, "object") && !schema.hasProps {
 			continue
 		}
 		fits := true
-		for _, p := range b.props {
+		for _, p := range schema.props {
 			if p.node.hasConst && value[p.name] != p.node.constVal {
 				fits = false
 			}
 		}
 		if fits {
-			out = append(out, b)
+			out = append(out, schema)
 		}
 	}
+
 	return out
 }
 
-func undeclared(path string, s *schema, value any) []string {
+func undeclared(path string, text *schema, value any) []string {
 	if list, ok := value.([]any); ok {
 		var out []string
 		for i, e := range list {
 			var items *schema
-			if s != nil {
-				items = s.items
+			if text != nil {
+				items = text.items
 			}
 			out = append(out, undeclared(fmt.Sprintf("%s[%d]", path, i), items, e)...)
 		}
+
 		return out
 	}
 	obj, ok := value.(map[string]any)
-	if !ok || s == nil {
+	if !ok || text == nil {
 		return nil
 	}
-	shapes := candidates(s, obj)
-	if s.hasProps {
-		shapes = []*schema{s}
+	shapes := candidates(text, obj)
+	if text.hasProps {
+		shapes = []*schema{text}
 	}
 	if len(shapes) == 0 {
 		return nil
@@ -274,22 +297,25 @@ func undeclared(path string, s *schema, value any) []string {
 	}
 	slices.Sort(keys)
 	var out []string
-	for _, k := range keys {
+	for _, key := range keys {
 		var owner *schema
 		for _, sh := range shapes {
-			if sh.prop(k) != nil {
+			if sh.prop(key) != nil {
 				owner = sh
+
 				break
 			}
 		}
 		if owner == nil {
 			if allClosed(shapes) {
-				out = append(out, path+"."+k)
+				out = append(out, path+"."+key)
 			}
+
 			continue
 		}
-		out = append(out, undeclared(path+"."+k, owner.prop(k), obj[k])...)
+		out = append(out, undeclared(path+"."+key, owner.prop(key), obj[key])...)
 	}
+
 	return out
 }
 
@@ -299,72 +325,77 @@ func allClosed(shapes []*schema) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
 // shapeIssue is the first rule a value breaks under s, spelled as the fleet's
 // callers have always read it ("<rule> at <path>"), or "" when it holds. present
 // is false for a field the call left out.
-func shapeIssue(path string, s *schema, v any, present bool) string {
+func shapeIssue(path string, text *schema, v any, present bool) string {
 	at := func(msg string) string {
 		if msg == "" || path == "" {
 			return msg
 		}
+
 		return msg + " at " + path
 	}
 	if !present {
-		return at(missingMessage(s))
+		return at(missingMessage(text))
 	}
-	if len(s.branches) > 0 {
-		return unionIssue(path, s, v, at)
+	if len(text.branches) > 0 {
+		return unionIssue(path, text, v, at)
 	}
-	if len(s.enum) > 0 && !slices.Contains(s.enum, v) {
-		return at(enumMessage(s.enum))
+	if len(text.enum) > 0 && !slices.Contains(text.enum, v) {
+		return at(enumMessage(text.enum))
 	}
-	if msg := typeIssue(s, v); msg != "" {
+	if msg := typeIssue(text, v); msg != "" {
 		return at(msg)
 	}
-	if s.hasConst && v != s.constVal {
-		return at(fmt.Sprintf("Invalid input: expected %s", quoteJSON(s.constVal)))
+	if text.hasConst && v != text.constVal {
+		return at("Invalid input: expected " + quoteJSON(text.constVal))
 	}
 	switch val := v.(type) {
 	case string:
-		return at(stringIssue(s, val))
+		return at(stringIssue(text, val))
 	case float64:
-		return at(numberIssue(s, val))
+		return at(numberIssue(text, val))
 	case []any:
-		return arrayIssue(path, s, val, at)
+		return arrayIssue(path, text, val, at)
 	case map[string]any:
-		return objectIssue(path, s, val)
+		return objectIssue(path, text, val)
 	}
+
 	return ""
 }
 
-func unionIssue(path string, s *schema, v any, at func(string) string) string {
-	if obj, isObject := v.(map[string]any); isObject && discriminatorKey(s) != "" {
-		key := discriminatorKey(s)
+func unionIssue(path string, text *schema, val any, at func(string) string) string {
+	if obj, isObject := val.(map[string]any); isObject && discriminatorKey(text) != "" {
+		key := discriminatorKey(text)
 		var hits []*schema
-		for _, b := range s.branches {
+		for _, b := range text.branches {
 			if p := b.prop(key); p != nil && p.hasConst && p.constVal == obj[key] {
 				hits = append(hits, b)
 			}
 		}
 		if len(hits) == 1 {
-			return shapeIssue(path, hits[0], v, true)
+			return shapeIssue(path, hits[0], val, true)
 		}
 		if path != "" {
 			key = path + "." + key
 		}
-		return "Invalid discriminator value. Expected " + discriminatorWords(s) + " at " + key
+
+		return "Invalid discriminator value. Expected " + discriminatorWords(text) + " at " + key
 	}
 	var last string
-	for _, b := range s.branches {
-		msg := shapeIssue(path, b, v, true)
+	for _, b := range text.branches {
+		msg := shapeIssue(path, b, val, true)
 		if msg == "" {
 			return ""
 		}
 		last = msg
 	}
+
 	return last
 }
 
@@ -376,6 +407,7 @@ func discriminatorKey(s *schema) string {
 			}
 		}
 	}
+
 	return ""
 }
 
@@ -385,36 +417,39 @@ func discriminatorWords(s *schema) string {
 		for _, p := range b.props {
 			if p.node.hasConst {
 				words = append(words, fmt.Sprintf("'%v'", p.node.constVal))
+
 				break
 			}
 		}
 	}
+
 	return strings.Join(words, " | ")
 }
 
-func expectedName(s *schema) string {
+func expectedName(text *schema) string {
 	switch {
-	case s.valueShape != nil && !s.hasProps:
+	case text.valueShape != nil && !text.hasProps:
 		return "record"
-	case len(s.types) == 0:
+	case len(text.types) == 0:
 		return "unknown"
 	}
-	switch s.types[0] {
+	switch text.types[0] {
 	case "integer":
-		return "number"
+		return number2
 	default:
-		return s.types[0]
+		return text.types[0]
 	}
 }
 
-func missingMessage(s *schema) string {
-	if len(s.enum) > 0 {
-		return enumMessage(s.enum)
+func missingMessage(text *schema) string {
+	if len(text.enum) > 0 {
+		return enumMessage(text.enum)
 	}
-	if s.hasConst {
-		return fmt.Sprintf("Invalid input: expected %s", quoteJSON(s.constVal))
+	if text.hasConst {
+		return "Invalid input: expected " + quoteJSON(text.constVal)
 	}
-	return fmt.Sprintf("Invalid input: expected %s, received undefined", expectedName(s))
+
+	return fmt.Sprintf("Invalid input: expected %s, received undefined", expectedName(text))
 }
 
 func enumMessage(enum []any) string {
@@ -425,6 +460,7 @@ func enumMessage(enum []any) string {
 	for i, e := range enum {
 		words[i] = quoteJSON(e)
 	}
+
 	return "Invalid option: expected one of " + strings.Join(words, "|")
 }
 
@@ -433,6 +469,7 @@ func quoteJSON(v any) string {
 	if err != nil {
 		return fmt.Sprint(v)
 	}
+
 	return string(raw)
 }
 
@@ -443,7 +480,7 @@ func kindOf(v any) string {
 	case bool:
 		return "boolean"
 	case float64:
-		return "number"
+		return number2
 	case string:
 		return "string"
 	case []any:
@@ -453,115 +490,124 @@ func kindOf(v any) string {
 	}
 }
 
-func typeIssue(s *schema, v any) string {
-	if len(s.types) == 0 || s.anyType {
+func typeIssue(text *schema, val any) string {
+	if len(text.types) == 0 || text.anyType {
 		return ""
 	}
-	want := s.types[0]
-	got := kindOf(v)
+	want := text.types[0]
+	got := kindOf(val)
 	switch {
-	case want == "integer" && got == "number":
-		if n := v.(float64); n != math.Trunc(n) {
+	case want == "integer" && got == number2:
+		if n := val.(float64); n != math.Trunc(n) {
 			return "Invalid input: expected int, received number"
 		}
+
 		return ""
 	case want == got:
 		return ""
 	}
-	return fmt.Sprintf("Invalid input: expected %s, received %s", expectedName(s), got)
+
+	return fmt.Sprintf("Invalid input: expected %s, received %s", expectedName(text), got)
 }
 
-func stringIssue(s *schema, v string) string {
-	n := len([]rune(v))
-	if s.minLength != nil && n < *s.minLength {
-		return fmt.Sprintf("Too small: expected string to have >=%d characters", *s.minLength)
+func stringIssue(text *schema, val string) string {
+	n := len([]rune(val))
+	if text.minLength != nil && n < *text.minLength {
+		return fmt.Sprintf("Too small: expected string to have >=%d characters", *text.minLength)
 	}
-	if s.maxLength != nil && n > *s.maxLength {
-		return fmt.Sprintf("Too big: expected string to have <=%d characters", *s.maxLength)
+	if text.maxLength != nil && n > *text.maxLength {
+		return fmt.Sprintf("Too big: expected string to have <=%d characters", *text.maxLength)
 	}
-	if s.pattern != "" && !matches(s.pattern, v) {
-		return fmt.Sprintf("Invalid string: must match pattern /%s/", s.pattern)
+	if text.pattern != "" && !matches(text.pattern, val) {
+		return fmt.Sprintf("Invalid string: must match pattern /%s/", text.pattern)
 	}
+
 	return ""
 }
 
 var patterns = map[string]*regexp.Regexp{}
 
-func matches(pattern, v string) bool {
+func matches(pattern, val string) bool {
 	re, ok := patterns[pattern]
 	if !ok {
 		re = regexp.MustCompile(strings.ReplaceAll(pattern, `\/`, "/"))
 		patterns[pattern] = re
 	}
-	return re.MatchString(v)
+
+	return re.MatchString(val)
 }
 
-func numberIssue(s *schema, v float64) string {
+func numberIssue(text *schema, val float64) string {
 	switch {
-	case s.minimum != nil && v < *s.minimum:
-		return fmt.Sprintf("Too small: expected number to be >=%s", number(*s.minimum))
-	case s.exclMin != nil && v <= *s.exclMin:
-		return fmt.Sprintf("Too small: expected number to be >%s", number(*s.exclMin))
-	case s.maximum != nil && v > *s.maximum:
-		return fmt.Sprintf("Too big: expected number to be <=%s", number(*s.maximum))
-	case s.exclMax != nil && v >= *s.exclMax:
-		return fmt.Sprintf("Too big: expected number to be <%s", number(*s.exclMax))
+	case text.minimum != nil && val < *text.minimum:
+		return "Too small: expected number to be >=" + number(*text.minimum)
+	case text.exclMin != nil && val <= *text.exclMin:
+		return "Too small: expected number to be >" + number(*text.exclMin)
+	case text.maximum != nil && val > *text.maximum:
+		return "Too big: expected number to be <=" + number(*text.maximum)
+	case text.exclMax != nil && val >= *text.exclMax:
+		return "Too big: expected number to be <" + number(*text.exclMax)
 	}
+
 	return ""
 }
 
 func number(n float64) string {
 	if n == math.Trunc(n) && math.Abs(n) < 1e15 {
-		return fmt.Sprintf("%d", int64(n))
+		return strconv.FormatInt(int64(n), 10)
 	}
+
 	return fmt.Sprintf("%g", n)
 }
 
-func arrayIssue(path string, s *schema, v []any, at func(string) string) string {
-	if s.minItems != nil && len(v) < *s.minItems {
-		return at(fmt.Sprintf("Too small: expected array to have >=%d items", *s.minItems))
+func arrayIssue(path string, text *schema, val []any, at func(string) string) string {
+	if text.minItems != nil && len(val) < *text.minItems {
+		return at(fmt.Sprintf("Too small: expected array to have >=%d items", *text.minItems))
 	}
-	if s.maxItems != nil && len(v) > *s.maxItems {
-		return at(fmt.Sprintf("Too big: expected array to have <=%d items", *s.maxItems))
+	if text.maxItems != nil && len(val) > *text.maxItems {
+		return at(fmt.Sprintf("Too big: expected array to have <=%d items", *text.maxItems))
 	}
-	if s.items == nil {
+	if text.items == nil {
 		return ""
 	}
-	for i, e := range v {
-		if msg := shapeIssue(fmt.Sprintf("%s[%d]", path, i), s.items, e, true); msg != "" {
+	for i, e := range val {
+		if msg := shapeIssue(fmt.Sprintf("%s[%d]", path, i), text.items, e, true); msg != "" {
 			return msg
 		}
 	}
+
 	return ""
 }
 
-func objectIssue(path string, s *schema, v map[string]any) string {
+func objectIssue(path string, text *schema, val map[string]any) string {
 	join := func(name string) string {
 		if path == "" {
 			return name
 		}
+
 		return path + "." + name
 	}
-	for _, p := range s.props {
-		child, present := v[p.name]
-		if !present && !slices.Contains(s.required, p.name) {
+	for _, p := range text.props {
+		child, present := val[p.name]
+		if !present && !slices.Contains(text.required, p.name) {
 			continue
 		}
 		if msg := shapeIssue(join(p.name), p.node, child, present); msg != "" {
 			return msg
 		}
 	}
-	if s.valueShape != nil && !s.hasProps {
-		keys := make([]string, 0, len(v))
-		for k := range v {
+	if text.valueShape != nil && !text.hasProps {
+		keys := make([]string, 0, len(val))
+		for k := range val {
 			keys = append(keys, k)
 		}
 		slices.Sort(keys)
 		for _, k := range keys {
-			if msg := shapeIssue(join(k), s.valueShape, v[k], true); msg != "" {
+			if msg := shapeIssue(join(k), text.valueShape, val[k], true); msg != "" {
 				return msg
 			}
 		}
 	}
+
 	return ""
 }
