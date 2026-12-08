@@ -29,6 +29,7 @@ Package bus is calliope's edge to the rest of the fleet: the Kafka producers \(t
 - [type AglaiaRefusalError](<#AglaiaRefusalError>)
   - [func \(r \*AglaiaRefusalError\) Error\(\) string](<#AglaiaRefusalError.Error>)
 - [type BodyPointer](<#BodyPointer>)
+  - [func \(p \*BodyPointer\) UnmarshalJSON\(raw \[\]byte\) error](<#BodyPointer.UnmarshalJSON>)
 - [type Caller](<#Caller>)
 - [type ConsciousnessPublisher](<#ConsciousnessPublisher>)
   - [func MakeConsciousnessPublisher\(getenv func\(string\) string, open func\(bootstrap, clientID string\) \(Producer, error\), log \*slog.Logger\) \(\*ConsciousnessPublisher, error\)](<#MakeConsciousnessPublisher>)
@@ -326,6 +327,15 @@ type BodyPointer struct {
     TS  string `json:"ts"`
 }
 ```
+
+<a name="BodyPointer.UnmarshalJSON"></a>
+### func \(\*BodyPointer\) UnmarshalJSON
+
+```go
+func (p *BodyPointer) UnmarshalJSON(raw []byte) error
+```
+
+UnmarshalJSON reads a pointer under offset\_from and offset\_to or under the offsetFrom and offsetTo spellings the editor still produces; the snake\_case key wins when both are present.
 
 <a name="Caller"></a>
 ## type Caller
