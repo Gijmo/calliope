@@ -23,9 +23,15 @@ type idsArgs struct {
 
 func (r *registry) deleteVerbs() {
 	chaos := r.deps.Chaos
-	r.add("delete_note", typed(func(ctx context.Context, a idsArgs) *mcp.CallToolResult {
-		if a.Purge == nil || !*a.Purge {
-			res, err := notes.SuppressNotes(ctx, chaos.Dial, chaos.Scope, notes.SuppressInput{IDs: a.IDs, DryRun: a.DryRun}, hideable)
+	r.add("delete_note", typed(func(ctx context.Context, arg idsArgs) *mcp.CallToolResult {
+		if arg.Purge == nil || !*arg.Purge {
+			res, err := notes.SuppressNotes(
+				ctx,
+				chaos.Dial,
+				chaos.Scope,
+				notes.SuppressInput{IDs: arg.IDs, DryRun: arg.DryRun},
+				hideable,
+			)
 			if err != nil {
 				return noteFailure(err)
 			}
@@ -40,10 +46,26 @@ func (r *registry) deleteVerbs() {
 			if res.DryRun {
 				verb = "would suppress"
 			}
-			t := res.Totals
-			return answer(fmt.Sprintf("%s %d note(s), %d already suppressed, %d not found.", verb, t.Suppressed, t.AlreadySuppressed, t.NotFound), res)
+			suppressTotals := res.Totals
+
+			return answer(
+				fmt.Sprintf(
+					"%s %d note(s), %d already suppressed, %d not found.",
+					verb,
+					suppressTotals.Suppressed,
+					suppressTotals.AlreadySuppressed,
+					suppressTotals.NotFound,
+				),
+				res,
+			)
 		}
-		res, err := notes.DeleteNotes(ctx, chaos.Dial, chaos.Scope, r.deps.Tags, notes.DeleteNotesInput{IDs: a.IDs, DryRun: a.DryRun, Placements: a.Placements})
+		res, err := notes.DeleteNotes(
+			ctx,
+			chaos.Dial,
+			chaos.Scope,
+			r.deps.Tags,
+			notes.DeleteNotesInput{IDs: arg.IDs, DryRun: arg.DryRun, Placements: arg.Placements},
+		)
 		if err != nil {
 			return noteFailure(err)
 		}
@@ -58,12 +80,23 @@ func (r *registry) deleteVerbs() {
 		if res.DryRun {
 			verb = "would purge"
 		}
-		t := res.Totals
+		deleteTotals := res.Totals
 		body := struct {
 			Mode string `json:"mode"`
 			notes.DeleteNotesResult
 		}{"purge", res}
-		return answer(fmt.Sprintf("%s %d note(s), %d not found, %d block(s), %d tag row(s).", verb, t.Deleted, t.NotFound, t.Blocks, t.TagRows), body)
+
+		return answer(
+			fmt.Sprintf(
+				"%s %d note(s), %d not found, %d block(s), %d tag row(s).",
+				verb,
+				deleteTotals.Deleted,
+				deleteTotals.NotFound,
+				deleteTotals.Blocks,
+				deleteTotals.TagRows,
+			),
+			body,
+		)
 	}))
 	r.add("restore_note", typed(func(ctx context.Context, a idsArgs) *mcp.CallToolResult {
 		res, err := notes.RestoreNotes(ctx, chaos.Dial, chaos.Scope, a.IDs, hideable)
@@ -76,7 +109,11 @@ func (r *registry) deleteVerbs() {
 			}
 		}
 		t := res.Totals
-		return answer(fmt.Sprintf("restored %d note(s), %d not suppressed, %d not found.", t.Restored, t.NotSuppressed, t.NotFound), res)
+
+		return answer(
+			fmt.Sprintf("restored %d note(s), %d not suppressed, %d not found.", t.Restored, t.NotSuppressed, t.NotFound),
+			res,
+		)
 	}))
 }
 
@@ -90,6 +127,7 @@ func (r *registry) tagVerbs() {
 		if err != nil {
 			return failure(err)
 		}
+
 		return answer(fmt.Sprintf("%d note(s) carry %s.", len(res.NodeIDs), res.Tag), res)
 	}))
 	r.add("list_tags", func(ctx context.Context, _ json.RawMessage) *mcp.CallToolResult {
@@ -104,13 +142,14 @@ func (r *registry) tagVerbs() {
 		if res.Tags == nil {
 			res.Tags = []notes.TagCount{}
 		}
+
 		return answer(fmt.Sprintf("%d tag(s).", len(res.Tags)), res)
 	})
 }
 
 func (r *registry) setProperties() {
 	chaos := r.deps.Chaos
-	r.add("set_properties", typed(func(ctx context.Context, a struct {
+	r.add("set_properties", typed(func(ctx context.Context, arg struct {
 		ContainerID string `json:"container_id"`
 		Properties  []struct {
 			Predicate string `json:"predicate"`
@@ -123,8 +162,13 @@ func (r *registry) setProperties() {
 		Frontmatter *string  `json:"frontmatter"`
 		Retract     bool     `json:"retract"`
 	}) *mcp.CallToolResult {
-		in := notes.SetPropertiesInput{ContainerID: a.ContainerID, Tags: a.Tags, Frontmatter: a.Frontmatter, Retract: a.Retract}
-		for i, p := range a.Properties {
+		setPropertiesInput := notes.SetPropertiesInput{
+			ContainerID: arg.ContainerID,
+			Tags:        arg.Tags,
+			Frontmatter: arg.Frontmatter,
+			Retract:     arg.Retract,
+		}
+		for i, p := range arg.Properties {
 			prop := notes.Property{Predicate: p.Predicate, Values: []notes.PropertyValue{}}
 			for j, v := range p.Values {
 				if (v.Literal == nil) == (v.Node == nil) {
@@ -132,12 +176,22 @@ func (r *registry) setProperties() {
 				}
 				prop.Values = append(prop.Values, notes.PropertyValue{Literal: v.Literal, Node: v.Node})
 			}
-			in.Properties = append(in.Properties, prop)
+			setPropertiesInput.Properties = append(setPropertiesInput.Properties, prop)
 		}
-		res, err := notes.SetProperties(ctx, chaos.Dial, chaos.Scope, r.deps.Tags, in)
+		res, err := notes.SetProperties(ctx, chaos.Dial, chaos.Scope, r.deps.Tags, setPropertiesInput)
 		if err != nil {
 			return noteFailure(err)
 		}
-		return answer(fmt.Sprintf("+%d -%d edge(s), +%d -%d tag(s).", len(res.Added), len(res.Removed), len(res.TagsAdded), len(res.TagsRemoved)), res)
+
+		return answer(
+			fmt.Sprintf(
+				"+%d -%d edge(s), +%d -%d tag(s).",
+				len(res.Added),
+				len(res.Removed),
+				len(res.TagsAdded),
+				len(res.TagsRemoved),
+			),
+			res,
+		)
 	}))
 }

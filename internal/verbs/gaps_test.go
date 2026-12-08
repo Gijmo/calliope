@@ -26,9 +26,10 @@ func newWorld() *world {
 	fixture := chaosdial.NewFixture()
 	prose := blobs.NewFixtureStore()
 	producer := &bus.MemoryProducer{}
+
 	return &world{fixture: fixture, producer: producer, deps: Deps{
 		Revisions:     notes.NewFixtureRevisionStore(),
-		Chaos:         &chaosdial.Facet{Dial: fixture, Scope: "notes"},
+		Chaos:         &chaosdial.Facet{Dial: fixture, Scope: testNotes},
 		Tags:          notes.NewFixtureTagStore(),
 		Focus:         &bus.FocusRegister{},
 		Containers:    &tree.Facet{Blobs: prose, Dial: fixture, GC: blobs.NewFixtureGc(prose)},
@@ -44,32 +45,36 @@ func (w *world) call(t *testing.T, verb string, args map[string]any) map[string]
 		t.Fatalf("%s refused: %s", verb, textOf(res))
 	}
 	m, _ := res.StructuredContent.(map[string]any)
+
 	return m
 }
 
 func (w *world) mint(t *testing.T, title string) string {
 	t.Helper()
-	return w.call(t, "create_note", map[string]any{"title": title})["node_id"].(string)
+
+	return w.call(t, createNote, map[string]any{title2: title})["node_id"].(string)
 }
 
 func (w *world) add(t *testing.T, container string, op map[string]any) map[string]any {
 	t.Helper()
-	return w.call(t, "write_container", map[string]any{"container": container, "ops": []any{op}})
+
+	return w.call(t, writeContainer, map[string]any{container2: container, "ops": []any{op}})
 }
 
 func (w *world) firstBlock(t *testing.T, node string) map[string]any {
 	t.Helper()
-	return w.call(t, "read_container", map[string]any{"container": node})["blocks"].([]any)[0].(map[string]any)
+
+	return w.call(t, "read_container", map[string]any{container2: node})["blocks"].([]any)[0].(map[string]any)
 }
 
 func TestAnEditRepublishesTheContainersThatPlaceIt(t *testing.T) {
-	w := newWorld()
-	origin, placer := w.mint(t, "Alpha"), w.mint(t, "Beta")
-	block := w.firstBlock(t, origin)
+	world := newWorld()
+	origin, placer := world.mint(t, "Alpha"), world.mint(t, "Beta")
+	block := world.firstBlock(t, origin)
 	slot, blob := block["slot"].(string), block["blobId"].(string)
-	w.add(t, placer, map[string]any{"op": "add", "ref": slot, "position": "a1"})
-	w.producer.Reset()
-	saved := w.add(t, origin, map[string]any{"op": "update", "slot": slot, "oldBlobId": blob, "text": "changed"})
+	world.add(t, placer, map[string]any{"op": testAdd, "ref": slot, testPosition: "a1"})
+	world.producer.Reset()
+	saved := world.add(t, origin, map[string]any{"op": "update", "slot": slot, "oldBlobId": blob, testText: "changed"})
 	if saved["noop"] != false {
 		t.Errorf("the edit netted out: %v", saved)
 	}
@@ -89,13 +94,13 @@ func TestPublishingWithoutAPublisherOrTagsDoesNothing(t *testing.T) {
 }
 
 func TestASuppressedNoteIsRetractedNotProjected(t *testing.T) {
-	w := newWorld()
-	node := w.mint(t, "Alpha")
-	w.add(t, node, map[string]any{"op": "add", "text": "words", "position": "a1"})
-	w.call(t, "delete_note", map[string]any{"ids": []any{node}, "dry_run": false})
-	w.producer.Reset()
-	(&registry{deps: w.deps}).publishNote(context.Background(), node, "")
-	records := w.producer.Records()
+	world := newWorld()
+	node := world.mint(t, "Alpha")
+	world.add(t, node, map[string]any{"op": testAdd, testText: "words", testPosition: "a1"})
+	world.call(t, "delete_note", map[string]any{"ids": []any{node}, "dry_run": false})
+	world.producer.Reset()
+	(&registry{deps: world.deps}).publishNote(context.Background(), node, "")
+	records := world.producer.Records()
 	if len(records) != 1 || records[0].Value != nil {
 		t.Errorf("a suppressed note is one tombstone, got %d record(s)", len(records))
 	}
@@ -103,12 +108,14 @@ func TestASuppressedNoteIsRetractedNotProjected(t *testing.T) {
 
 type stampedDial struct {
 	chaosdial.Dial
+
 	edges   []chaosdial.NodeEdge
 	history []chaosdial.HistoryEntry
 }
 
 func (d stampedDial) Edges(ctx context.Context, token string) ([]chaosdial.NodeEdge, error) {
 	held, err := d.Dial.Edges(ctx, token)
+
 	return append(held, d.edges...), err
 }
 
@@ -117,16 +124,16 @@ func (d stampedDial) History(context.Context, []string, []string, string) ([]cha
 }
 
 func TestProjectNoteTakesTheArchiveFlagAndStampsFromEdgesAndHistory(t *testing.T) {
-	w := newWorld()
-	node := w.mint(t, "Alpha")
-	w.add(t, node, map[string]any{"op": "add", "text": "words", "position": "a1"})
+	world := newWorld()
+	node := world.mint(t, "Alpha")
+	world.add(t, node, map[string]any{"op": testAdd, testText: "words", testPosition: "a1"})
 	first, last := "2026-01-02T03:04:05.000Z", "2026-02-03T04:05:06.000Z"
 	dial := stampedDial{
-		Dial:    w.fixture,
-		edges:   []chaosdial.NodeEdge{{Predicate: "isArchived", Value: "true"}},
+		Dial:    world.fixture,
+		edges:   []chaosdial.NodeEdge{{Predicate: "isArchived", Value: true2}},
 		history: []chaosdial.HistoryEntry{{Tx: 1, At: &first}, {Tx: 2, At: &last}},
 	}
-	facet := &tree.Facet{Blobs: w.deps.Containers.Blobs, Dial: dial, GC: w.deps.Containers.GC}
+	facet := &tree.Facet{Blobs: world.deps.Containers.Blobs, Dial: dial, GC: world.deps.Containers.GC}
 	p, err := projectNote(context.Background(), facet, node, "")
 	if err != nil || p == nil {
 		t.Fatalf("projectNote = %v, %v", p, err)
@@ -137,6 +144,7 @@ func TestProjectNoteTakesTheArchiveFlagAndStampsFromEdgesAndHistory(t *testing.T
 }
 
 func TestTrimmedDropsTrailingSpace(t *testing.T) {
+	t.Parallel()
 	if got := trimmed(" \t a b \n"); got != "a b" {
 		t.Errorf("trimmed = %q", got)
 	}
@@ -174,62 +182,74 @@ func emptyList(t *testing.T, m map[string]any, key string) {
 }
 
 func TestAnEmptyStoreAnswerAnEmptyListNotNull(t *testing.T) {
-	w := newWorld()
-	w.deps.Tags = nilTags{w.deps.Tags}
-	emptyList(t, w.call(t, "list_tags", map[string]any{}), "tags")
+	world := newWorld()
+	world.deps.Tags = nilTags{world.deps.Tags}
+	emptyList(t, world.call(t, "list_tags", map[string]any{}), "tags")
 
-	w = newWorld()
-	w.deps.Revisions = nilDeltas{w.deps.Revisions}
-	emptyList(t, w.call(t, "revision_deltas", map[string]any{"revision_id": 1}), "deltas")
+	world = newWorld()
+	world.deps.Revisions = nilDeltas{world.deps.Revisions}
+	emptyList(t, world.call(t, "revision_deltas", map[string]any{"revision_id": 1}), "deltas")
 
-	w = newWorld()
-	w.deps.Containers = &tree.Facet{Blobs: w.deps.Containers.Blobs, Dial: nilHistory{w.fixture}, GC: w.deps.Containers.GC}
-	emptyList(t, w.call(t, "container_history", map[string]any{"container": zeros}), "transactions")
+	world = newWorld()
+	world.deps.Containers = &tree.Facet{
+		Blobs: world.deps.Containers.Blobs,
+		Dial:  nilHistory{world.fixture},
+		GC:    world.deps.Containers.GC,
+	}
+	emptyList(t, world.call(t, "container_history", map[string]any{container2: zeros}), "transactions")
 }
 
 func TestStyxAddressesResolveToTheirContainers(t *testing.T) {
-	w := newWorld()
-	node := w.mint(t, "Alpha")
-	w.fixture.AssignStyx(node, "able-frost-casual")
-	if got := w.call(t, "read_container", map[string]any{"container": "able-frost-casual"}); got["blocks"] == nil {
+	world := newWorld()
+	node := world.mint(t, "Alpha")
+	world.fixture.AssignStyx(node, "able-frost-casual")
+	if got := world.call(t, "read_container", map[string]any{container2: "able-frost-casual"}); got["blocks"] == nil {
 		t.Errorf("a styx address reads its container: %v", got)
 	}
-	batch := w.call(t, "read_containers", map[string]any{"containers": []any{"able-frost-casual", node}})
+	batch := world.call(t, "read_containers", map[string]any{"containers": []any{"able-frost-casual", node}})
 	if list, _ := batch["containers"].([]any); len(list) == 0 {
 		t.Errorf("a styx address reads in a batch: %v", batch)
 	}
 }
 
 func TestSuppressingANoteHidesItsPins(t *testing.T) {
-	w := newWorld()
-	node := w.mint(t, "Alpha")
-	saved := w.add(t, node, map[string]any{"op": "add", "text": "stable text", "position": "a1"})
+	world := newWorld()
+	node := world.mint(t, "Alpha")
+	saved := world.add(t, node, map[string]any{"op": testAdd, testText: "stable text", testPosition: "a1"})
 	slot := saved["minted"].(map[string]any)["0"].(string)
 	stamp := "2026-12-03T11:00:00.000Z"
 	message, err := json.Marshal(map[string]any{
 		"v": 1, "type": "pointer-pin", "ts": stamp, "nodeId": node, "eventId": "e1", "pinId": "pin-1",
-		"pointer": map[string]any{"kind": "body", "node": node, "section": slot, "offsetFrom": 0, "offsetTo": 6, "text": "stable", "ts": stamp},
+		"pointer": map[string]any{
+			"kind":       "body",
+			"node":       node,
+			"section":    slot,
+			"offsetFrom": 0,
+			"offsetTo":   6,
+			testText:     "stable",
+			"ts":         stamp,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	bus.HandleTelemetryMessage(w.deps.Focus, message, nil)
-	if pins := w.call(t, "look", map[string]any{})["pins"].([]any); len(pins) != 1 {
+	bus.HandleTelemetryMessage(world.deps.Focus, message, nil)
+	if pins := world.call(t, "look", map[string]any{})["pins"].([]any); len(pins) != 1 {
 		t.Fatalf("a live note shows its pin, got %d", len(pins))
 	}
-	w.call(t, "delete_note", map[string]any{"ids": []any{node}, "dry_run": false})
-	emptyList(t, w.call(t, "look", map[string]any{}), "pins")
+	world.call(t, "delete_note", map[string]any{"ids": []any{node}, "dry_run": false})
+	emptyList(t, world.call(t, "look", map[string]any{}), "pins")
 }
 
 func TestAnExportCarriesTheNotesFrontmatter(t *testing.T) {
-	w := newWorld()
-	node := w.mint(t, "Alpha")
-	w.call(t, "set_properties", map[string]any{
+	world := newWorld()
+	node := world.mint(t, "Alpha")
+	world.call(t, "set_properties", map[string]any{
 		"container_id": node,
 		"properties":   []any{map[string]any{"predicate": "status", "values": []any{map[string]any{"literal": "open"}}}},
 		"frontmatter":  "status: open",
 	})
-	exported := w.call(t, "export_note", map[string]any{"container_id": node})
+	exported := world.call(t, "export_note", map[string]any{"container_id": node})
 	if md, _ := exported["markdown"].(string); !strings.Contains(md, "status: open") {
 		t.Errorf("markdown = %q", md)
 	}
@@ -246,7 +266,7 @@ func TestACallWithNoArgumentsRunsAsAnEmptyObject(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = cs.Close() }()
-	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "search"})
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: search2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +286,7 @@ func TestACallWhoseNumberDoesNotDecodeIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = cs.Close() }()
-	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "search", Arguments: json.RawMessage(`{"query":"q","k":5.0}`)})
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: search2, Arguments: json.RawMessage(`{"query":"q","k":5.0}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,22 +296,34 @@ func TestACallWhoseNumberDoesNotDecodeIsRefused(t *testing.T) {
 }
 
 func TestMustParsePanicsOnASchemaItCannotRead(t *testing.T) {
+	t.Parallel()
 	if !panics(func() { mustParse("x", []byte(`{`)) }) {
 		t.Error("a schema that will not read must stop the boot")
 	}
 }
 
 func TestSchemaCornersFallThrough(t *testing.T) {
-	if s, err := parseSchema(json.RawMessage(`{"anyOf":5}`)); err != nil || len(s.branches) != 0 {
+	s, err := parseSchema(json.RawMessage(`{"anyOf":5}`))
+	if err != nil || len(s.branches) != 0 {
 		t.Errorf("a union that is no list has no branches: %v %v", s, err)
 	}
 	if got := shapeIssue("x", parse(t, `{"type":"array"}`), []any{1.0}, true); got != "" {
 		t.Errorf("an array with no item schema holds: %q", got)
 	}
-	if got := shapeIssue("k", parse(t, `{"type":"integer"}`), "x", true); got != "Invalid input: expected number, received string at k" {
+	if got := shapeIssue(
+		"k",
+		parse(t, `{"type":"integer"}`),
+		"x",
+		true,
+	); got != "Invalid input: expected number, received string at k" {
 		t.Errorf("an integer given a string = %q", got)
 	}
-	if got := shapeIssue("e", parse(t, `{"type":"string","enum":["a","b"]}`), 1.0, true); !strings.HasPrefix(got, "Invalid option") {
+	if got := shapeIssue(
+		"e",
+		parse(t, `{"type":"string","enum":["a","b"]}`),
+		1.0,
+		true,
+	); !strings.HasPrefix(got, "Invalid option") {
 		t.Errorf("an enum given the wrong type = %q", got)
 	}
 	plain := parse(t, `{"anyOf":[{"type":"object","properties":{"a":{"type":"string"}}},{"type":"string"}]}`)
@@ -304,3 +336,9 @@ func TestSchemaCornersFallThrough(t *testing.T) {
 		t.Errorf("an undeclared field of a union branch = %q", got)
 	}
 }
+
+const testAdd = "add"
+
+const testPosition = "position"
+
+const testText = "text"

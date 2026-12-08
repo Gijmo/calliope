@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"unicode/utf16"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -28,6 +29,7 @@ func answer(text string, structured any) *mcp.CallToolResult {
 func refusalResult(r chaosdial.RefusalLike) *mcp.CallToolResult {
 	body := r.Body()
 	slog.Info("verb refused", "code", body.Code, "detail", body.Detail)
+
 	return &mcp.CallToolResult{
 		Content:           []mcp.Content{&mcp.TextContent{Text: body.Code + ": " + body.Detail}},
 		StructuredContent: body,
@@ -41,11 +43,11 @@ func refuse(code, detail string) *mcp.CallToolResult {
 
 // failure turns an error a verb did not expect into the refusal that names it.
 func failure(err error) *mcp.CallToolResult {
-	var ce *chaosdial.Error
-	if errors.As(err, &ce) {
+	if ce, ok := errors.AsType[*chaosdial.Error](err); ok {
 		return refusalResult(chaosdial.RefusalLike{Code: ce.Code, Detail: ce.Msg, Violations: ce.Violations})
 	}
 	slog.Warn("verb failed", "err", err.Error())
+
 	return refuse("internal", err.Error())
 }
 
@@ -66,6 +68,7 @@ func writeFailure(err error) *mcp.CallToolResult {
 	case errors.As(err, &patch):
 		return refuse(patch.Code, patch.Detail)
 	}
+
 	return failure(err)
 }
 
@@ -87,8 +90,10 @@ func noteFailure(err error) *mcp.CallToolResult {
 		for _, n := range del.Notes {
 			like.Notes = append(like.Notes, chaosdial.LandedNote{NodeID: n.NodeID})
 		}
+
 		return refusalResult(like)
 	}
+
 	return writeFailure(err)
 }
 
@@ -106,11 +111,11 @@ func withExtras(v any, extra map[string]any) map[string]any {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	out := map[string]any{}
-	if err := dec.Decode(&out); err != nil {
+	err = dec.Decode(&out)
+	if err != nil {
 		panic(fmt.Sprintf("verbs: reading result: %v", err))
 	}
-	for k, e := range extra {
-		out[k] = e
-	}
+	maps.Copy(out, extra)
+
 	return out
 }

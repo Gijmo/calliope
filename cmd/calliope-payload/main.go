@@ -23,7 +23,13 @@ func main() {
 
 // run parses args and assembles the payload through assemble; the return is
 // the exit code.
-func run(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer, assemble func(context.Context, Options) error) int {
+func run(
+	ctx context.Context,
+	args []string,
+	getenv func(string) string,
+	stderr io.Writer,
+	assemble func(context.Context, Options) error,
+) int {
 	fs := flag.NewFlagSet("calliope-payload", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	platform := fs.String("platform", "", "linux or windows (required)")
@@ -32,28 +38,33 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	p := Platform(*platform)
-	if _, err := p.flavor(); err != nil {
+	pool := Platform(*platform)
+	if _, err := pool.flavor(); err != nil {
 		fmt.Fprintln(stderr, "--platform linux|windows is required")
+
 		return 2
 	}
 	outAbs, err := filepath.Abs(cmp.Or(*out, filepath.Join("dist", "babychaos-"+*platform)))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
+
 		return 1
 	}
 	chaosAbs, err := filepath.Abs(cmp.Or(*chaos, getenv("CHAOS_REPO"), filepath.Join("..", "chaos")))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
+
 		return 1
 	}
 	err = assemble(ctx, Options{
-		Platform: p, Out: outAbs, Chaos: chaosAbs, BaseURL: mavenBase,
+		Platform: pool, Out: outAbs, Chaos: chaosAbs, BaseURL: mavenBase,
 		Client: &http.Client{Timeout: 10 * time.Minute}, Run: execRunner, Log: stderr,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
+
 		return 1
 	}
+
 	return 0
 }

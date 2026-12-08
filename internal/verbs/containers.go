@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 
 	"git.notusmi.com/rob/calliope/internal/blobs"
@@ -17,34 +18,40 @@ func tenantOf(t *string) string {
 	if t == nil || *t == "" {
 		return tree.DefaultTenant
 	}
+
 	return *t
 }
 
 func (r *registry) writeContainer() {
 	facet := r.deps.Containers
-	r.add("write_container", typed(func(ctx context.Context, a struct {
+	r.add(writeContainer, typed(func(ctx context.Context, arg struct {
 		Container    string              `json:"container"`
 		Ops          *[]tree.WireOp      `json:"ops"`
 		Slot         *string             `json:"slot"`
 		Replacements *[]tree.Replacement `json:"replacements"`
 		Tenant       *string             `json:"tenant"`
 	}) *mcp.CallToolResult {
-		graph := tenantOf(a.Tenant)
+		graph := tenantOf(arg.Tenant)
 		const exactlyOne = "send exactly one of ops or replacements"
 		var result any
 		var noop bool
 		var text string
 		var edited []string
 		switch {
-		case a.Replacements != nil:
-			if a.Ops != nil {
+		case arg.Replacements != nil:
+			if arg.Ops != nil {
 				return refuse("bad_args", exactlyOne)
 			}
 			slot := ""
-			if a.Slot != nil {
-				slot = *a.Slot
+			if arg.Slot != nil {
+				slot = *arg.Slot
 			}
-			patched, err := tree.PatchContainer(ctx, facet, tree.PatchInput{Container: a.Container, Slot: slot, Replacements: *a.Replacements}, graph)
+			patched, err := tree.PatchContainer(
+				ctx,
+				facet,
+				tree.PatchInput{Container: arg.Container, Slot: slot, Replacements: *arg.Replacements},
+				graph,
+			)
 			if err != nil {
 				return writeFailure(err)
 			}
@@ -58,15 +65,15 @@ func (r *registry) writeContainer() {
 				}
 				text = fmt.Sprintf("patched %d block(s) in tx %d", len(patched.SlotsChanged), tx)
 			}
-		case a.Ops != nil:
-			if a.Slot != nil {
+		case arg.Ops != nil:
+			if arg.Slot != nil {
 				return refuse("bad_args", "slot applies only to replacements")
 			}
-			typed, detail := tree.ContainerOps(*a.Ops)
+			typed, detail := tree.ContainerOps(*arg.Ops)
 			if detail != "" {
 				return refuse("bad_args", detail)
 			}
-			saved, err := tree.WriteContainer(ctx, facet, a.Container, typed, graph)
+			saved, err := tree.WriteContainer(ctx, facet, arg.Container, typed, graph)
 			if err != nil {
 				return writeFailure(err)
 			}
@@ -86,12 +93,10 @@ func (r *registry) writeContainer() {
 		}
 		extra := map[string]any{}
 		if !noop && graph == tree.DefaultTenant {
-			for k, v := range r.afterContainerWrite(ctx, a.Container) {
-				extra[k] = v
-			}
-			r.publishNote(ctx, a.Container, "")
+			maps.Copy(extra, r.afterContainerWrite(ctx, arg.Container))
+			r.publishNote(ctx, arg.Container, "")
 			if len(edited) > 0 {
-				others, err := tree.FanOutContainers(ctx, facet.Dial, edited, a.Container)
+				others, err := tree.FanOutContainers(ctx, facet.Dial, edited, arg.Container)
 				if err != nil {
 					return writeFailure(err)
 				}
@@ -101,36 +106,43 @@ func (r *registry) writeContainer() {
 				}
 			}
 		}
+
 		return answer(text, withExtras(result, extra))
 	}))
 }
 
 func (r *registry) moveBlocks() {
 	facet := r.deps.Containers
-	r.add("move_blocks", typed(func(ctx context.Context, a struct {
+	r.add("move_blocks", typed(func(ctx context.Context, arg struct {
 		From     string   `json:"from"`
 		To       string   `json:"to"`
 		Slots    []string `json:"slots"`
 		Position string   `json:"position"`
 		Tenant   *string  `json:"tenant"`
 	}) *mcp.CallToolResult {
-		moved, err := tree.MoveBlocks(ctx, facet, tree.MoveArgs{From: a.From, To: a.To, Slots: a.Slots, Position: a.Position}, tenantOf(a.Tenant))
+		moved, err := tree.MoveBlocks(
+			ctx,
+			facet,
+			tree.MoveArgs{From: arg.From, To: arg.To, Slots: arg.Slots, Position: arg.Position},
+			tenantOf(arg.Tenant),
+		)
 		if err != nil {
 			return writeFailure(err)
 		}
+
 		return answer(fmt.Sprintf("moved %d block(s)", len(moved.Moved)), moved)
 	}))
 }
 
 func (r *registry) readContainer() {
 	facet := r.deps.Containers
-	r.add("read_container", typed(func(ctx context.Context, a struct {
+	r.add("read_container", typed(func(ctx context.Context, arg struct {
 		Container  string `json:"container"`
 		AsOfTx     *int64 `json:"as_of_tx"`
 		Facts      bool   `json:"facts"`
 		Placements bool   `json:"placements"`
 	}) *mcp.CallToolResult {
-		token := a.Container
+		token := arg.Container
 		if chaosdial.IsStyx(token) {
 			res, err := chaosdial.ResolveStyx(ctx, facet.Dial, []string{token})
 			if err != nil {
@@ -142,27 +154,33 @@ func (r *registry) readContainer() {
 			}
 			token = hit
 		}
-		res, err := tree.ReadContainer(ctx, facet, token, tree.ReadOpts{AsOfTx: a.AsOfTx, Facts: a.Facts, Placements: a.Placements})
+		res, err := tree.ReadContainer(
+			ctx,
+			facet,
+			token,
+			tree.ReadOpts{AsOfTx: arg.AsOfTx, Facts: arg.Facts, Placements: arg.Placements},
+		)
 		if err != nil {
 			return writeFailure(err)
 		}
 		asOf := ""
-		if a.AsOfTx != nil {
-			asOf = fmt.Sprintf(" as of tx %d", *a.AsOfTx)
+		if arg.AsOfTx != nil {
+			asOf = fmt.Sprintf(" as of tx %d", *arg.AsOfTx)
 		}
+
 		return answer(fmt.Sprintf("%d block(s)%s", len(res.Blocks), asOf), res)
 	}))
 }
 
 func (r *registry) readContainers() {
 	facet := r.deps.Containers
-	r.add("read_containers", typed(func(ctx context.Context, a struct {
+	r.add("read_containers", typed(func(ctx context.Context, arg struct {
 		Containers []string `json:"containers"`
 		Texts      *bool    `json:"texts"`
 		Facts      bool     `json:"facts"`
 	}) *mcp.CallToolResult {
-		texts := a.Texts == nil || *a.Texts
-		asked := dedupe(a.Containers)
+		texts := arg.Texts == nil || *arg.Texts
+		asked := dedupe(arg.Containers)
 		var styx []string
 		for _, c := range asked {
 			if chaosdial.IsStyx(c) {
@@ -181,6 +199,7 @@ func (r *registry) readContainers() {
 			if t, ok := resolved.Tokens[c]; ok {
 				return t
 			}
+
 			return c
 		}
 		var readable []string
@@ -195,7 +214,7 @@ func (r *registry) readContainers() {
 			for i, c := range readable {
 				tokens[i] = tokenOf(c)
 			}
-			out, err = tree.ReadContainers(ctx, facet, dedupe(tokens), tree.BatchOpts{Texts: texts, Facts: a.Facts})
+			out, err = tree.ReadContainers(ctx, facet, dedupe(tokens), tree.BatchOpts{Texts: texts, Facts: arg.Facts})
 			if err != nil {
 				return writeFailure(err)
 			}
@@ -220,6 +239,7 @@ func (r *registry) readContainers() {
 				}
 			}
 		}
+
 		return answer(fmt.Sprintf("%d container(s), %d missing", len(out.Containers), len(out.Missing)), out)
 	}))
 }
@@ -231,6 +251,7 @@ func dedupe(in []string) []string {
 			out = append(out, v)
 		}
 	}
+
 	return out
 }
 
@@ -246,23 +267,35 @@ func (r *registry) containerHistory() {
 		if txs == nil {
 			txs = []chaosdial.HistoryEntry{}
 		}
+
 		return answer(fmt.Sprintf("%d transaction(s)", len(txs)), map[string]any{"transactions": txs, "count": len(txs)})
 	}))
 }
 
 func (r *registry) blobCensus() {
 	facet := r.deps.Containers
-	r.add("blob_census", typed(func(ctx context.Context, a struct {
+	r.add("blob_census", typed(func(ctx context.Context, arg struct {
 		Execute *bool `json:"execute"`
 	}) *mcp.CallToolResult {
-		report, err := blobs.RunCensus(ctx, blobs.Deps{GC: facet.GC, Dial: facet.Dial}, blobs.Options{Execute: a.Execute != nil && *a.Execute})
+		report, err := blobs.RunCensus(ctx, blobs.Deps{
+			GC:   facet.GC,
+			Dial: facet.Dial,
+		}, blobs.Options{Execute: arg.Execute != nil &&
+			*arg.Execute})
 		if err != nil {
 			return failure(err)
 		}
 		text := "INCOMPLETE census — nothing marked, nothing reaped"
 		if report.Complete {
-			text = fmt.Sprintf("complete: %d held, %d marked, %d reaped, %d dangling", report.Held, len(report.Marked), len(report.Reaped), len(report.Dangling))
+			text = fmt.Sprintf(
+				"complete: %d held, %d marked, %d reaped, %d dangling",
+				report.Held,
+				len(report.Marked),
+				len(report.Reaped),
+				len(report.Dangling),
+			)
 		}
+
 		return answer(text, report)
 	}))
 }
@@ -273,6 +306,7 @@ func (r *registry) tagSeed() {
 		if refused != nil {
 			return refuse(refused.Code, refused.Detail)
 		}
+
 		return answer(seed.TagStyles, seed)
 	})
 }
@@ -285,6 +319,7 @@ func (r *registry) writingDeltas() {
 		if refused != nil {
 			return refuse(refused.Code, refused.Detail)
 		}
+
 		return answer(fmt.Sprintf("accepted %d onto %s", res.Accepted, res.Topic), res)
 	}))
 }

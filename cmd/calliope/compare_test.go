@@ -20,15 +20,25 @@ var placeholders = map[string]func(any) bool{
 	"<<listener>>": textRule(`^plaintext:\d+$`),
 	"<<number>>": func(v any) bool {
 		n, ok := v.(float64)
+
 		return ok && !math.IsInf(n, 0) && !math.IsNaN(n)
 	},
-	"<<string>>": func(v any) bool { s, ok := v.(string); return ok && s != "" },
-	"<<any>>":    func(v any) bool { return v != nil },
+	"<<string>>": func(v any) bool {
+		s, ok := v.(string)
+
+		return ok && s != ""
+	},
+	"<<any>>": func(v any) bool { return v != nil },
 }
 
 func textRule(pattern string) func(any) bool {
 	re := regexp.MustCompile(pattern)
-	return func(v any) bool { s, ok := v.(string); return ok && re.MatchString(s) }
+
+	return func(v any) bool {
+		s, ok := v.(string)
+
+		return ok && re.MatchString(s)
+	}
 }
 
 func render(v any) string {
@@ -36,6 +46,7 @@ func render(v any) string {
 	if err != nil {
 		return fmt.Sprint(v)
 	}
+
 	return string(raw)
 }
 
@@ -52,6 +63,7 @@ func diff(want, got any, at string) []string {
 			if rule(got) {
 				return nil
 			}
+
 			return mismatch(want, got, at)
 		}
 	case []any:
@@ -63,6 +75,7 @@ func diff(want, got any, at string) []string {
 		for i := range w {
 			out = append(out, diff(w[i], g[i], fmt.Sprintf("%s[%d]", at, i))...)
 		}
+
 		return out
 	case map[string]any:
 		g, ok := got.(map[string]any)
@@ -82,23 +95,25 @@ func diff(want, got any, at string) []string {
 		}
 		slices.Sort(names)
 		var out []string
-		for _, k := range names {
-			wv, inWant := w[k]
-			gv, inGot := g[k]
+		for _, key := range names {
+			wv, inWant := w[key]
+			gv, inGot := g[key]
 			switch {
 			case !inWant:
-				out = append(out, fmt.Sprintf("%s.%s: unexpected %s", at, k, render(gv)))
+				out = append(out, fmt.Sprintf("%s.%s: unexpected %s", at, key, render(gv)))
 			case !inGot:
-				out = append(out, fmt.Sprintf("%s.%s: missing, want %s", at, k, render(wv)))
+				out = append(out, fmt.Sprintf("%s.%s: missing, want %s", at, key, render(wv)))
 			default:
-				out = append(out, diff(wv, gv, at+"."+k)...)
+				out = append(out, diff(wv, gv, at+"."+key)...)
 			}
 		}
+
 		return out
 	}
 	if reflect.DeepEqual(want, got) {
 		return nil
 	}
+
 	return mismatch(want, got, at)
 }
 
@@ -113,6 +128,7 @@ func parseEmitted(value []byte) (any, error) {
 	quoted := sourceID.ReplaceAllString(string(value), `"source_id":"$1"`)
 	var out any
 	err := json.Unmarshal([]byte(quoted), &out)
+
 	return out, err
 }
 
@@ -123,7 +139,7 @@ func metricsDiff(names any, body any) []string {
 		return []string{"response.body: want metrics text"}
 	}
 	have := map[string]bool{}
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if strings.HasPrefix(line, "# TYPE ") {
 			if f := strings.Fields(line); len(f) > 2 {
 				have[f[2]] = true
@@ -136,6 +152,7 @@ func metricsDiff(names any, body any) []string {
 			out = append(out, "response.body: missing metric "+render(n))
 		}
 	}
+
 	return out
 }
 

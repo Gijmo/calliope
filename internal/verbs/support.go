@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"strings"
 
 	"git.notusmi.com/rob/calliope/internal/bus"
 	"git.notusmi.com/rob/calliope/internal/notes"
@@ -17,11 +18,13 @@ import (
 // decode is a bad_args refusal.
 func typed[A any](h func(ctx context.Context, a A) *mcp.CallToolResult) handler {
 	return func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var a A
-		if err := json.Unmarshal(raw, &a); err != nil {
+		var arg A
+		err := json.Unmarshal(raw, &arg)
+		if err != nil {
 			return refuse("bad_args", "decoding arguments: "+err.Error())
 		}
-		return h(ctx, a)
+
+		return h(ctx, arg)
 	}
 }
 
@@ -30,6 +33,7 @@ func (r *registry) hidden(ctx context.Context) (notes.IDSet, error) {
 	if r.deps.Chaos == nil {
 		return notes.IDSet{}, nil
 	}
+
 	return notes.SuppressedNotes(ctx, r.deps.Chaos.Dial, r.deps.Chaos.Scope)
 }
 
@@ -43,6 +47,7 @@ func (r *registry) publishNote(ctx context.Context, node, authorKind string) {
 	hidden, err := r.hidden(ctx)
 	if err == nil && hidden.Has(node) {
 		pub.Retract(ctx, node)
+
 		return
 	}
 	var projection *bus.NoteProjection
@@ -51,6 +56,7 @@ func (r *registry) publishNote(ctx context.Context, node, authorKind string) {
 	}
 	if err != nil {
 		slog.Warn("calliope-consciousness: could not project note", "node", node[:min(16, len(node))], "err", err.Error())
+
 		return
 	}
 	if projection != nil {
@@ -65,7 +71,7 @@ func (r *registry) retract(ctx context.Context, node string) {
 	}
 }
 
-var attributeKeys = []string{"title", "source_path", "mtime", "ctime", "schema_type", "isArchived"}
+var attributeKeys = []string{title2, "source_path", "mtime", "ctime", "schema_type", "isArchived"}
 
 // projectNote assembles the projection of node, or nil when its container holds
 // no prose.
@@ -91,72 +97,77 @@ func projectNote(ctx context.Context, facet *tree.Facet, node, authorKind string
 	attrs := map[string]string{}
 	tags := map[string]struct{}{}
 	name := ""
-	for _, e := range edges {
-		if e.IsNode {
+	for _, nodeEdge := range edges {
+		if nodeEdge.IsNode {
 			continue
 		}
 		switch {
-		case e.Predicate == "hasTag":
-			tags[e.Value] = struct{}{}
-		case e.Predicate == "hasName":
-			name = e.Value
-		case slices.Contains(attributeKeys, e.Predicate):
-			attrs[e.Predicate] = e.Value
+		case nodeEdge.Predicate == "hasTag":
+			tags[nodeEdge.Value] = struct{}{}
+		case nodeEdge.Predicate == "hasName":
+			name = nodeEdge.Value
+		case slices.Contains(attributeKeys, nodeEdge.Predicate):
+			attrs[nodeEdge.Predicate] = nodeEdge.Value
 		}
 	}
 	history, err := tree.ContainerHistory(ctx, facet, node)
 	if err != nil {
 		return nil, err
 	}
-	p := &bus.NoteProjection{Node: node, Body: body, Lifecycle: "active", AuthorKind: authorKind}
-	if attrs["isArchived"] == "true" {
-		p.Lifecycle = "archived"
+	noteProjection := &bus.NoteProjection{Node: node, Body: body, Lifecycle: "active", AuthorKind: authorKind}
+	if attrs["isArchived"] == true2 {
+		noteProjection.Lifecycle = "archived"
 	}
-	p.Title = attrs["title"]
-	if p.Title == "" {
-		p.Title = name
+	noteProjection.Title = attrs[title2]
+	if noteProjection.Title == "" {
+		noteProjection.Title = name
 	}
-	p.SourcePath = attrs["source_path"]
-	p.SchemaType = attrs["schema_type"]
+	noteProjection.SourcePath = attrs["source_path"]
+	noteProjection.SchemaType = attrs["schema_type"]
 	for t := range tags {
-		p.Tags = append(p.Tags, t)
+		noteProjection.Tags = append(noteProjection.Tags, t)
 	}
-	sort.Strings(p.Tags)
+	sort.Strings(noteProjection.Tags)
 	if len(history) > 0 {
 		n := len(history)
-		p.Revision = &n
+		noteProjection.Revision = &n
 	}
-	p.CreatedAt = attrs["ctime"]
-	if p.CreatedAt == "" && len(history) > 0 && history[0].At != nil {
-		p.CreatedAt = *history[0].At
+	noteProjection.CreatedAt = attrs["ctime"]
+	if noteProjection.CreatedAt == "" && len(history) > 0 && history[0].At != nil {
+		noteProjection.CreatedAt = *history[0].At
 	}
-	p.UpdatedAt = attrs["mtime"]
-	if p.UpdatedAt == "" && len(history) > 0 && history[len(history)-1].At != nil {
-		p.UpdatedAt = *history[len(history)-1].At
+	noteProjection.UpdatedAt = attrs["mtime"]
+	if noteProjection.UpdatedAt == "" && len(history) > 0 && history[len(history)-1].At != nil {
+		noteProjection.UpdatedAt = *history[len(history)-1].At
 	}
-	return p, nil
+
+	return noteProjection, nil
 }
 
 func joinBlocks(texts []string) string {
 	out := ""
+	var outSb142 strings.Builder
 	for i, t := range texts {
 		if i > 0 {
-			out += "\n\n"
+			outSb142.WriteString("\n\n")
 		}
-		out += t
+		outSb142.WriteString(t)
 	}
+	out += outSb142.String()
+
 	return out
 }
 
-func trimmed(s string) string {
-	start, end := 0, len(s)
-	for start < end && isSpace(s[start]) {
+func trimmed(text string) string {
+	start, end := 0, len(text)
+	for start < end && isSpace(text[start]) {
 		start++
 	}
-	for end > start && isSpace(s[end-1]) {
+	for end > start && isSpace(text[end-1]) {
 		end--
 	}
-	return s[start:end]
+
+	return text[start:end]
 }
 
 func isSpace(b byte) bool {
@@ -169,13 +180,22 @@ func (r *registry) afterContainerWrite(ctx context.Context, container string) ma
 	if r.deps.Chaos == nil || r.deps.Tags == nil || r.deps.Containers == nil {
 		return nil
 	}
-	delta, err := notes.MaybeReconcileInlineTags(ctx, tree.NewBodies(r.deps.Containers, ""), r.deps.Chaos.Dial, r.deps.Chaos.Scope, r.deps.Tags, container)
+	delta, err := notes.MaybeReconcileInlineTags(
+		ctx,
+		tree.NewBodies(r.deps.Containers, ""),
+		r.deps.Chaos.Dial,
+		r.deps.Chaos.Scope,
+		r.deps.Tags,
+		container,
+	)
 	if err != nil {
-		slog.Error("calliope-mcp: inline-tag reconcile failed", "container", container, "err", err.Error())
+		slog.Error("calliope-mcp: inline-tag reconcile failed", container2, container, "err", err.Error())
+
 		return map[string]any{"tags_error": "Error: " + err.Error()}
 	}
 	if delta == nil {
 		return nil
 	}
+
 	return map[string]any{"tags": delta}
 }

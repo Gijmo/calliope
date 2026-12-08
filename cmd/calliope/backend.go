@@ -32,6 +32,7 @@ type backend struct {
 func lookupOf(getenv func(string) string) func(string) (string, bool) {
 	return func(name string) (string, bool) {
 		v := getenv(name)
+
 		return v, v != ""
 	}
 }
@@ -42,6 +43,7 @@ func fixtureBackend(getenv func(string) string) *backend {
 	dial := chaosdial.Attributing(fixture, revisions)
 	prose := blobs.NewFixtureStore()
 	scope := chaosdial.NotesScope(lookupOf(getenv))
+
 	return &backend{
 		revisions: revisions,
 		chaos:     &chaosdial.Facet{Dial: dial, Scope: scope},
@@ -59,6 +61,7 @@ func fixtureBackend(getenv func(string) string) *backend {
 // connect opens the database; a test replaces it.
 var connect = func(ctx context.Context, dsn string, src dbauth.SVIDSource) (pgdb.DB, func(), error) {
 	pool, err := pgdb.Open(ctx, dsn, src)
+
 	return pool, pool.Close, err
 }
 
@@ -67,6 +70,7 @@ func pgBackend(ctx context.Context, cfg Config, src dbauth.SVIDSource) (*backend
 	if err != nil {
 		return nil, err
 	}
+
 	return pgFacets(db, closer, cfg), nil
 }
 
@@ -76,6 +80,7 @@ func pgFacets(db pgdb.DB, closer func(), cfg Config) *backend {
 	dial := chaosdial.Attributing(chaosdial.NewLive(chaosdial.Options{Lookup: lookupOf(cfg.Getenv)}), revisions)
 	prose := blobs.NewStore(db)
 	tags := notes.NewPgTagStore(db)
+
 	return &backend{
 		revisions: revisions,
 		chaos:     &chaosdial.Facet{Dial: dial, Scope: chaosdial.NotesScope(lookupOf(cfg.Getenv))},
@@ -93,9 +98,11 @@ func pgFacets(db pgdb.DB, closer func(), cfg Config) *backend {
 // the tags. Any failure refuses to serve.
 func (b *backend) ensureSchemas(ctx context.Context) error {
 	for _, ensure := range b.schemas {
-		if err := ensure(ctx); err != nil {
+		err := ensure(ctx)
+		if err != nil {
 			return fmt.Errorf("ensuring schema: %w", err)
 		}
 	}
+
 	return nil
 }

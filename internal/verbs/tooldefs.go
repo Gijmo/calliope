@@ -36,7 +36,7 @@ var defs = map[string]toolDef{
 			"by read_body et al.). Unknown node → a not_found refusal.",
 		readOnly: true, destructive: false, idempotent: true,
 	},
-	"create_note": {
+	createNote: {
 		title: "Create a note (the note-native mint)",
 		description: "C8: mint a Note-kind identity node on the notes graph through the gated " +
 			"two-admit path (createNode, then hasName/hasType/parent edges), auto-parenting " +
@@ -171,7 +171,7 @@ var defs = map[string]toolDef{
 			"Returns { deltas: [...] }.",
 		readOnly: true, destructive: false, idempotent: true,
 	},
-	"search": {
+	search2: {
 		title: "Search bodies",
 		description: "Findability F2: search(query, scope) — ranked hits with snippets over the " +
 			"backend's corpus, RRF-fused across the available arms (full-text, semantic, " +
@@ -208,7 +208,7 @@ var defs = map[string]toolDef{
 			"focus is untouched.",
 		readOnly: false, destructive: true, idempotent: true,
 	},
-	"write_container": {
+	writeContainer: {
 		title: "Write a container (one graph transaction)",
 		description: "Save a container as ONE graph transaction. Send EITHER ops " +
 			"(add/update/reorder/remove; identical content nets out) OR replacements " +

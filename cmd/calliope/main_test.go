@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -17,6 +16,7 @@ import (
 )
 
 func TestSubcommandRefusesAnUnknownWord(t *testing.T) {
+	t.Parallel()
 	if code, handled := subcommand([]string{"serve"}); !handled || code != 2 {
 		t.Errorf("unknown word: %d %v, want 2 true", code, handled)
 	}
@@ -38,7 +38,7 @@ func TestHealthcheckAsksTheRESTDoor(t *testing.T) {
 }
 
 func TestReadycheckOfRefusesAConfigThatWillNotLoad(t *testing.T) {
-	if code := readycheckOf(errors.New("no dsn")); code != 1 {
+	if code := readycheckOf(errNoDsn); code != 1 {
 		t.Errorf("readycheckOf(err) = %d, want 1", code)
 	}
 	t.Setenv("DATABASE_URL", "")
@@ -49,15 +49,16 @@ func TestReadycheckOfRefusesAConfigThatWillNotLoad(t *testing.T) {
 }
 
 func TestLoadConfig(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{}
 	get := func(k string) string { return env[k] }
 	if _, err := LoadConfig(get); err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
 		t.Errorf("pg without a DSN: %v, want a DATABASE_URL refusal", err)
 	}
-	env["CALLIOPE_MCP_BACKEND"] = "fixture"
+	env["CALLIOPE_MCP_BACKEND"] = fixture
 	env["KAFKA_BOOTSTRAP"] = " a:1, ,b:2 "
 	cfg, err := LoadConfig(get)
-	if err != nil || cfg.Backend != "fixture" || len(cfg.Brokers) != 2 || cfg.Brokers[1] != "b:2" {
+	if err != nil || cfg.Backend != fixture || len(cfg.Brokers) != 2 || cfg.Brokers[1] != "b:2" {
 		t.Errorf("fixture config = %+v, %v", cfg, err)
 	}
 	cfg, err = LoadConfig(nil)
@@ -75,21 +76,25 @@ func (f fakeDB) Query(context.Context, string, ...any) (pgx.Rows, error) { retur
 func (f fakeDB) QueryRow(context.Context, string, ...any) pgx.Row        { return nil }
 
 func TestPgBackendBootstrapsEverySchemaAndFailsLoudly(t *testing.T) {
+	t.Parallel()
 	cfg := Config{Getenv: func(string) string { return "" }}
 	closed := false
 	be := pgFacets(fakeDB{}, func() { closed = true }, cfg)
-	if err := be.ensureSchemas(context.Background()); err != nil {
+	err := be.ensureSchemas(context.Background())
+	if err != nil {
 		t.Fatalf("ensureSchemas: %v", err)
 	}
 	be.closer()
 	if !closed {
 		t.Error("the backend's closer did not run")
 	}
-	failing := pgFacets(fakeDB{err: errors.New("down")}, func() {}, cfg)
-	if err := failing.ensureSchemas(context.Background()); err == nil {
+	failing := pgFacets(fakeDB{err: errDown}, func() {}, cfg)
+	err = failing.ensureSchemas(context.Background())
+	if err == nil {
 		t.Error("a schema that will not bootstrap must refuse to serve")
 	}
-	if _, err := pgBackend(context.Background(), Config{}, nil); err == nil {
+	_, err = pgBackend(context.Background(), Config{}, nil)
+	if err == nil {
 		t.Error("pgBackend with no DSN must refuse")
 	}
 }
@@ -97,7 +102,7 @@ func TestPgBackendBootstrapsEverySchemaAndFailsLoudly(t *testing.T) {
 func TestServeRunsTheFixtureStarUntilItsContextEnds(t *testing.T) {
 	port := freePort(t)
 	t.Setenv(rest.EnvPlaintextPort, port)
-	t.Setenv("CALLIOPE_MCP_BACKEND", "fixture")
+	t.Setenv("CALLIOPE_MCP_BACKEND", fixture)
 	t.Setenv("KAFKA_BOOTSTRAP", "")
 	t.Setenv("STELLAR_CALLS_SINK", "stdout")
 	cfg, err := LoadConfig(nil)
@@ -106,7 +111,7 @@ func TestServeRunsTheFixtureStarUntilItsContextEnds(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil))) }()
+	go func() { done <- serve(ctx, cfg, slog.New(slog.DiscardHandler)) }()
 	deadline := time.After(20 * time.Second)
 	for ready := false; !ready; {
 		select {
@@ -126,12 +131,14 @@ func TestServeRunsTheFixtureStarUntilItsContextEnds(t *testing.T) {
 		t.Errorf("healthcheck against a serving star = %d, want 0", code)
 	}
 	cancel()
-	if err := <-done; err != nil {
+	err = <-done
+	if err != nil {
 		t.Errorf("serve = %v, want nil", err)
 	}
 }
 
 func TestProbesAnswerStartingUntilReady(t *testing.T) {
+	t.Parallel()
 	mux := http.NewServeMux()
 	notReady := readyOn()
 	notReady.Set(false)
@@ -158,10 +165,12 @@ func mustRequest(t *testing.T, path string) *http.Request {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return req
 }
 
 func TestNewProducerOpensNothingUntilAsked(t *testing.T) {
+	t.Parallel()
 	if _, err := newProducer("[bad", "calliope-test"); err == nil {
 		t.Error("a bootstrap that is not an address must refuse")
 	}
@@ -171,3 +180,5 @@ func TestNewProducerOpensNothingUntilAsked(t *testing.T) {
 	}
 	p.Close()
 }
+
+var errNoDsn = errors.New("no dsn")

@@ -36,10 +36,13 @@ func execute(args []string) int {
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log)
-	if err := run(log); err != nil {
+	err := run(log)
+	if err != nil {
 		log.Error("calliope exiting", "err", err.Error())
+
 		return 1
 	}
+
 	return 0
 }
 
@@ -55,7 +58,12 @@ func subcommand(args []string) (code int, handled bool) {
 	case "readycheck":
 		return readycheck(), true
 	default:
-		fmt.Fprintf(os.Stderr, "calliope: unknown subcommand %q: this binary takes `healthcheck`, `readycheck` or nothing\n", args[0])
+		fmt.Fprintf(
+			os.Stderr,
+			"calliope: unknown subcommand %q: this binary takes `healthcheck`, `readycheck` or nothing\n",
+			args[0],
+		)
+
 		return 2, true
 	}
 }
@@ -70,14 +78,17 @@ func healthcheck() int {
 // door, on loopback. A config that will not load is a star that is not ready.
 func readycheck() int {
 	_, err := LoadConfig(os.Getenv)
+
 	return readycheckOf(err)
 }
 
 func readycheckOf(err error) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "calliope readycheck: config: %v\n", err)
+
 		return 1
 	}
+
 	return probe.Ready("", "")
 }
 
@@ -88,6 +99,7 @@ func run(log *slog.Logger) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+
 	return serve(ctx, cfg, log)
 }
 
@@ -100,6 +112,7 @@ var (
 		if err != nil {
 			return nil, err
 		}
+
 		return p, nil
 	}
 )
@@ -119,12 +132,13 @@ func probes(mux *http.ServeMux, ready *ops.Ready) {
 		_, _ = io.WriteString(w, text)
 	}
 	mux.HandleFunc("/live", func(w http.ResponseWriter, _ *http.Request) { say(w, http.StatusOK, "ok\n") })
-	mux.HandleFunc("/ready", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/ready", func(writer http.ResponseWriter, _ *http.Request) {
 		if ready.Get() {
-			say(w, http.StatusOK, "ok\n")
+			say(writer, http.StatusOK, "ok\n")
+
 			return
 		}
-		say(w, http.StatusServiceUnavailable, "starting\n")
+		say(writer, http.StatusServiceUnavailable, "starting\n")
 	})
 }
 
@@ -138,13 +152,14 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 	defer func() {
 		fctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := shutdownTelemetry(fctx); err != nil {
+		err := shutdownTelemetry(fctx)
+		if err != nil {
 			log.Warn("telemetry: shutdown incomplete", "err", err.Error())
 		}
 	}()
 
 	var be *backend
-	if cfg.Backend == "fixture" {
+	if cfg.Backend == fixture {
 		be = fixtureBackend(cfg.Getenv)
 	} else {
 		identity := mtls.NewSource(context.Background())
@@ -171,12 +186,14 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 	probes(mux, ready)
 	mux.Handle("/metrics", unvaried(ops.HandlerForRegistry(reg)))
 	gate := &actGate{jti: be.revisions, trustDomain: notes.ActConfigFromEnv(cfg.Getenv).TrustDomain}
-	if err := mountDoor(ctx, mux, server, reg, cfg.Brokers, cfg.Getenv, gate); err != nil {
+	err = mountDoor(ctx, mux, server, reg, cfg.Brokers, cfg.Getenv, gate)
+	if err != nil {
 		return err
 	}
 	ready.Set(true)
 	log.Info("calliope serving", "door", cfg.Getenv(rest.EnvPlaintextPort), "backend", cfg.Backend, "version", Version)
 	<-ctx.Done()
+
 	return nil
 }
 
@@ -196,12 +213,13 @@ func busDeps(cfg Config, be *backend) (verbs.Deps, func(), error) {
 		deps.Search = provider
 	}
 	publisher, err := bus.MakeConsciousnessPublisher(cfg.Getenv, func(bootstrap, clientID string) (bus.Producer, error) {
-		p, err := newProducer(bootstrap, clientID)
+		producer, err := newProducer(bootstrap, clientID)
 		if err != nil {
 			return nil, err
 		}
-		closers = append(closers, p.Close)
-		return p, nil
+		closers = append(closers, producer.Close)
+
+		return producer, nil
 	})
 	if err != nil {
 		return deps, closeAll, err
@@ -219,5 +237,6 @@ func busDeps(cfg Config, be *backend) (verbs.Deps, func(), error) {
 	}
 	closers = append(closers, telemetryProducer.Close)
 	deps.Telemetry = telemetryProducer
+
 	return deps, closeAll, nil
 }

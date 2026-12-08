@@ -34,31 +34,36 @@ func (f *fakeRun) run(_ context.Context, dir string, env []string, name string, 
 		return nil
 	}
 	if f.tarFail {
-		return errors.New("tar failed")
+		return errTarFailed
 	}
 	bin := filepath.Join(args[len(args)-1], "bin")
-	if err := os.MkdirAll(bin, 0o755); err != nil {
+	err := os.MkdirAll(bin, 0o755)
+	if err != nil {
 		return err
 	}
+
 	return os.WriteFile(filepath.Join(bin, f.initdb), nil, 0o755)
 }
 
 func jarBytes(t *testing.T, entries map[string]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
+	writer := zip.NewWriter(&buf)
 	for name, body := range entries {
-		w, err := zw.Create(name)
+		w, err := writer.Create(name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := io.WriteString(w, body); err != nil {
+		_, err = io.WriteString(w, body)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := zw.Close(); err != nil {
+	err := writer.Close()
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	return buf.Bytes()
 }
 
@@ -71,23 +76,27 @@ func serve(t *testing.T, status int, body []byte) (*httptest.Server, *[]*http.Re
 		_, _ = w.Write(body)
 	}))
 	t.Cleanup(srv.Close)
+
 	return srv, &seen
 }
 
 func chaosRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "cmd", "chaos"), 0o755); err != nil {
+	err := os.MkdirAll(filepath.Join(dir, "cmd", "chaos"), 0o755)
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	return dir
 }
 
 func TestAssembleLinux(t *testing.T) {
+	t.Parallel()
 	srv, seen := serve(t, http.StatusOK, jarBytes(t, map[string]string{"x/pg.txz": "xz"}))
 	out := filepath.Join(t.TempDir(), "babychaos-linux")
 	chaos := chaosRepo(t)
-	fr := &fakeRun{initdb: "initdb"}
+	fr := &fakeRun{initdb: initdb}
 	var log bytes.Buffer
 	err := Assemble(context.Background(), Options{
 		Platform: Linux, Out: out, Chaos: chaos, BaseURL: srv.URL, Client: srv.Client(), Run: fr.run, Log: &log,
@@ -114,7 +123,8 @@ func TestAssembleLinux(t *testing.T) {
 	if strings.Join(build.args, " ") != strings.Join(wantArgs, " ") {
 		t.Fatalf("build args %v", build.args)
 	}
-	if _, err := os.Stat(filepath.Join(out, ".work")); !os.IsNotExist(err) {
+	_, err = os.Stat(filepath.Join(out, ".work"))
+	if !os.IsNotExist(err) {
 		t.Fatalf("work directory left behind: %v", err)
 	}
 	if !strings.Contains(log.String(), "payload ready: "+out) {
@@ -123,7 +133,8 @@ func TestAssembleLinux(t *testing.T) {
 }
 
 func TestAssembleWindowsCrossBuilds(t *testing.T) {
-	srv, seen := serve(t, http.StatusOK, jarBytes(t, map[string]string{"pg.txz": "xz"}))
+	t.Parallel()
+	srv, seen := serve(t, http.StatusOK, jarBytes(t, map[string]string{testPgTxz: "xz"}))
 	out := filepath.Join(t.TempDir(), "babychaos-windows")
 	fr := &fakeRun{initdb: "initdb.exe"}
 	err := Assemble(context.Background(), Options{
@@ -145,7 +156,8 @@ func TestAssembleWindowsCrossBuilds(t *testing.T) {
 }
 
 func TestAssembleFaults(t *testing.T) {
-	good := jarBytes(t, map[string]string{"pg.txz": "xz"})
+	t.Parallel()
+	good := jarBytes(t, map[string]string{testPgTxz: "xz"})
 	cases := []struct {
 		name   string
 		status int
@@ -155,28 +167,40 @@ func TestAssembleFaults(t *testing.T) {
 		want   string
 	}{
 		{"http error", http.StatusNotFound, nil, chaosRepo, false, "pg fetch: HTTP 404"},
-		{"no txz", http.StatusOK, jarBytes(t, map[string]string{"readme": "x"}), chaosRepo, false, "no .txz inside the zonky jar"},
+		{"no txz", http.StatusOK, jarBytes(
+			t,
+			map[string]string{"readme": "x"},
+		), chaosRepo, false, "no .txz inside the zonky jar"},
 		{"not a zip", http.StatusOK, []byte("nope"), chaosRepo, false, "zip"},
 		{"tar fails", http.StatusOK, good, chaosRepo, true, "tar failed"},
-		{"chaos missing", http.StatusOK, good, func(t *testing.T) string { return t.TempDir() }, false, "chaos repo not found"},
+		{
+			"chaos missing",
+			http.StatusOK,
+			good,
+			func(t *testing.T) string { return t.TempDir() },
+			false,
+			"chaos repo not found",
+		},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			srv, _ := serve(t, c.status, c.body)
-			fr := &fakeRun{tarFail: c.tar, initdb: "initdb"}
+	for _, client := range cases {
+		t.Run(client.name, func(t *testing.T) {
+			t.Parallel()
+			srv, _ := serve(t, client.status, client.body)
+			fr := &fakeRun{tarFail: client.tar, initdb: initdb}
 			err := Assemble(context.Background(), Options{
-				Platform: Linux, Out: filepath.Join(t.TempDir(), "o"), Chaos: c.chaos(t),
+				Platform: Linux, Out: filepath.Join(t.TempDir(), "o"), Chaos: client.chaos(t),
 				BaseURL: srv.URL, Client: srv.Client(), Run: fr.run, Log: io.Discard,
 			})
-			if err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Fatalf("err %v, want %q", err, c.want)
+			if err == nil || !strings.Contains(err.Error(), client.want) {
+				t.Fatalf("err %v, want %q", err, client.want)
 			}
 		})
 	}
 }
 
 func TestAssembleMalformedPayload(t *testing.T) {
-	srv, _ := serve(t, http.StatusOK, jarBytes(t, map[string]string{"pg.txz": "xz"}))
+	t.Parallel()
+	srv, _ := serve(t, http.StatusOK, jarBytes(t, map[string]string{testPgTxz: "xz"}))
 	noop := func(context.Context, string, []string, string, ...string) error { return nil }
 	err := Assemble(context.Background(), Options{
 		Platform: Linux, Out: filepath.Join(t.TempDir(), "o"), Chaos: chaosRepo(t),
@@ -188,6 +212,7 @@ func TestAssembleMalformedPayload(t *testing.T) {
 }
 
 func TestAssembleRefusesUnknownPlatform(t *testing.T) {
+	t.Parallel()
 	err := Assemble(context.Background(), Options{Platform: "darwin", Out: t.TempDir()})
 	if err == nil || !strings.Contains(err.Error(), "want linux or windows") {
 		t.Fatalf("err %v", err)
@@ -198,19 +223,23 @@ func TestDownloadFaults(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	url := srv.URL
 	srv.Close()
-	if err := download(context.Background(), http.DefaultClient, url, filepath.Join(t.TempDir(), "x")); err == nil {
+	err := download(context.Background(), http.DefaultClient, url, filepath.Join(t.TempDir(), "x"))
+	if err == nil {
 		t.Fatal("want a transport error")
 	}
-	if err := download(context.Background(), http.DefaultClient, "http://[::1", ""); err == nil {
+	err = download(context.Background(), http.DefaultClient, "http://[::1", "")
+	if err == nil {
 		t.Fatal("want a url error")
 	}
 	ok, _ := serve(t, http.StatusOK, []byte("body"))
-	if err := download(context.Background(), ok.Client(), ok.URL, filepath.Join(t.TempDir(), "absent", "x")); err == nil {
+	err = download(context.Background(), ok.Client(), ok.URL, filepath.Join(t.TempDir(), "absent", "x"))
+	if err == nil {
 		t.Fatal("want a create error")
 	}
 }
 
 func TestExecRunner(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := execRunner(context.Background(), dir, []string{"X=1"}, "sh", "-c", `test "$X" = 1`); err != nil {
 		t.Fatal(err)
@@ -228,12 +257,17 @@ func TestRunDefaultsAndSuccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got Options
-	assemble := func(_ context.Context, o Options) error { got = o; return nil }
+	assemble := func(_ context.Context, o Options) error {
+		got = o
+
+		return nil
+	}
 	none := func(string) string { return "" }
-	if code := run(context.Background(), []string{"--platform", "linux"}, none, io.Discard, assemble); code != 0 {
+	if code := run(context.Background(), []string{testPlatform, testLinux}, none, io.Discard, assemble); code != 0 {
 		t.Fatalf("code %d", code)
 	}
-	if got.Platform != Linux || got.Out != filepath.Join(wd, "dist", "babychaos-linux") || got.Chaos != filepath.Join(filepath.Dir(wd), "chaos") {
+	if got.Platform != Linux || got.Out != filepath.Join(wd, "dist", "babychaos-linux") ||
+		got.Chaos != filepath.Join(filepath.Dir(wd), "chaos") {
 		t.Fatalf("options %+v", got)
 	}
 	if got.BaseURL != mavenBase || got.Client == nil || got.Run == nil {
@@ -243,32 +277,41 @@ func TestRunDefaultsAndSuccess(t *testing.T) {
 		if k == "CHAOS_REPO" {
 			return "/srv/chaos"
 		}
+
 		return ""
 	}
-	args := []string{"--platform", "windows", "--out", "/tmp/o"}
-	if code := run(context.Background(), args, env, io.Discard, assemble); code != 0 || got.Chaos != "/srv/chaos" || got.Out != "/tmp/o" {
+	args := []string{testPlatform, "windows", testOut, testTmpO}
+	if code := run(context.Background(), args, env, io.Discard, assemble); code != 0 || got.Chaos != "/srv/chaos" ||
+		got.Out != testTmpO {
 		t.Fatalf("env default: %+v", got)
 	}
-	args = []string{"--platform", "windows", "--out", "/tmp/o", "--chaos", "/flag/chaos"}
+	args = []string{testPlatform, "windows", testOut, testTmpO, "--chaos", "/flag/chaos"}
 	if code := run(context.Background(), args, env, io.Discard, assemble); code != 0 || got.Chaos != "/flag/chaos" {
 		t.Fatalf("flag wins: %+v", got)
 	}
 }
 
 func TestRunRefusals(t *testing.T) {
+	t.Parallel()
 	none := func(string) string { return "" }
-	never := func(context.Context, Options) error { t.Fatal("assembled"); return nil }
+	never := func(context.Context, Options) error {
+		t.Fatal("assembled")
+
+		return nil
+	}
 	var stderr bytes.Buffer
 	if code := run(context.Background(), []string{"--bogus"}, none, &stderr, never); code != 2 {
 		t.Fatalf("bad flag code %d", code)
 	}
 	stderr.Reset()
-	if code := run(context.Background(), nil, none, &stderr, never); code != 2 || !strings.Contains(stderr.String(), "--platform linux|windows is required") {
+	if code := run(context.Background(), nil, none, &stderr, never); code != 2 ||
+		!strings.Contains(stderr.String(), "--platform linux|windows is required") {
 		t.Fatalf("missing platform code %d %q", code, stderr.String())
 	}
 	stderr.Reset()
-	failing := func(context.Context, Options) error { return errors.New("assemble failed") }
-	if code := run(context.Background(), []string{"--platform", "linux"}, none, &stderr, failing); code != 1 || !strings.Contains(stderr.String(), "assemble failed") {
+	failing := func(context.Context, Options) error { return errAssembleFailed }
+	if code := run(context.Background(), []string{testPlatform, testLinux}, none, &stderr, failing); code != 1 ||
+		!strings.Contains(stderr.String(), "assemble failed") {
 		t.Fatalf("assemble failure code %d %q", code, stderr.String())
 	}
 }
@@ -276,28 +319,49 @@ func TestRunRefusals(t *testing.T) {
 func TestRunRefusesWhenTheWorkingDirectoryIsGone(t *testing.T) {
 	gone := t.TempDir()
 	t.Chdir(gone)
-	if err := os.RemoveAll(gone); err != nil {
+	err := os.RemoveAll(gone)
+	if err != nil {
 		t.Fatal(err)
 	}
 	none := func(string) string { return "" }
-	never := func(context.Context, Options) error { t.Fatal("assembled"); return nil }
+	never := func(context.Context, Options) error {
+		t.Fatal("assembled")
+
+		return nil
+	}
 	var stderr bytes.Buffer
-	if code := run(context.Background(), []string{"--platform", "linux", "--out", "rel"}, none, &stderr, never); code != 1 || stderr.Len() == 0 {
+	if code := run(
+		context.Background(),
+		[]string{testPlatform, testLinux, testOut, "rel"},
+		none,
+		&stderr,
+		never,
+	); code != 1 ||
+		stderr.Len() == 0 {
 		t.Fatalf("relative out: code %d %q", code, stderr.String())
 	}
 	stderr.Reset()
-	if code := run(context.Background(), []string{"--platform", "linux", "--out", "/tmp/o", "--chaos", "rel"}, none, &stderr, never); code != 1 || stderr.Len() == 0 {
+	if code := run(
+		context.Background(),
+		[]string{testPlatform, testLinux, testOut, testTmpO, "--chaos", "rel"},
+		none,
+		&stderr,
+		never,
+	); code != 1 ||
+		stderr.Len() == 0 {
 		t.Fatalf("relative chaos: code %d %q", code, stderr.String())
 	}
 }
 
 func TestBuildFailureIsReturned(t *testing.T) {
-	srv, _ := serve(t, http.StatusOK, jarBytes(t, map[string]string{"pg.txz": "xz"}))
-	runner := &fakeRun{initdb: "initdb"}
+	t.Parallel()
+	srv, _ := serve(t, http.StatusOK, jarBytes(t, map[string]string{testPgTxz: "xz"}))
+	runner := &fakeRun{initdb: initdb}
 	failBuild := func(ctx context.Context, dir string, env []string, name string, args ...string) error {
 		if name == "go" {
-			return errors.New("build failed")
+			return errBuildFailed
 		}
+
 		return runner.run(ctx, dir, env, name, args...)
 	}
 	err := Assemble(context.Background(), Options{
@@ -310,6 +374,7 @@ func TestBuildFailureIsReturned(t *testing.T) {
 }
 
 func TestAssembleRefusesAnOutputUnderAFile(t *testing.T) {
+	t.Parallel()
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -321,13 +386,15 @@ func TestAssembleRefusesAnOutputUnderAFile(t *testing.T) {
 }
 
 func TestADownloadCutShortIsAnError(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Length", "100")
 		_, _ = w.Write([]byte("short"))
 		panic(http.ErrAbortHandler)
 	}))
 	defer srv.Close()
-	if err := download(context.Background(), srv.Client(), srv.URL, filepath.Join(t.TempDir(), "x")); err == nil {
+	err := download(context.Background(), srv.Client(), srv.URL, filepath.Join(t.TempDir(), "x"))
+	if err == nil {
 		t.Fatal("want an error")
 	}
 }
@@ -337,29 +404,35 @@ func writeJar(t *testing.T, build func(*zip.Writer)) string {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	build(zw)
-	if err := zw.Close(); err != nil {
+	err := zw.Close()
+	if err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "pg.jar")
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+	err = os.WriteFile(path, buf.Bytes(), 0o644)
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	return path
 }
 
 func TestExtractTxzFaults(t *testing.T) {
+	t.Parallel()
 	good := writeJar(t, func(zw *zip.Writer) {
-		w, _ := zw.Create("pg.txz")
+		w, _ := zw.Create(testPgTxz)
 		_, _ = w.Write([]byte("xz"))
 	})
-	if _, err := extractTxz(good, filepath.Join(t.TempDir(), "absent")); err == nil {
+	_, err := extractTxz(good, filepath.Join(t.TempDir(), "absent"))
+	if err == nil {
 		t.Fatal("want a create error")
 	}
 	unsupported := writeJar(t, func(zw *zip.Writer) {
-		w, _ := zw.CreateRaw(&zip.FileHeader{Name: "pg.txz", Method: 99})
+		w, _ := zw.CreateRaw(&zip.FileHeader{Name: testPgTxz, Method: 99})
 		_, _ = w.Write([]byte("xz"))
 	})
-	if _, err := extractTxz(unsupported, t.TempDir()); err == nil {
+	_, err = extractTxz(unsupported, t.TempDir())
+	if err == nil {
 		t.Fatal("want an open error")
 	}
 }
@@ -376,3 +449,19 @@ func TestMainExits(t *testing.T) {
 		t.Fatalf("exit %d", got)
 	}
 }
+
+const testPgTxz = "pg.txz"
+
+const testPlatform = "--platform"
+
+const testLinux = "linux"
+
+const testOut = "--out"
+
+const testTmpO = "/tmp/o"
+
+var errTarFailed = errors.New("tar failed")
+
+var errAssembleFailed = errors.New("assemble failed")
+
+var errBuildFailed = errors.New("build failed")

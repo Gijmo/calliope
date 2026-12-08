@@ -37,18 +37,19 @@ func listed(t *testing.T, d Deps) []string {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
+
 	return names
 }
 
 func TestRegistrationFollowsTheFacets(t *testing.T) {
-	if got := listed(t, Deps{}); !slices.Equal(got, []string{"search", "tag_seed_read"}) {
+	if got := listed(t, Deps{}); !slices.Equal(got, []string{search2, "tag_seed_read"}) {
 		t.Errorf("bare server serves %v", got)
 	}
 	dial := chaosdial.NewFixture()
 	prose := blobs.NewFixtureStore()
 	full := Deps{
 		Revisions:  notes.NewFixtureRevisionStore(),
-		Chaos:      &chaosdial.Facet{Dial: dial, Scope: "notes"},
+		Chaos:      &chaosdial.Facet{Dial: dial, Scope: testNotes},
 		Tags:       notes.NewFixtureTagStore(),
 		Focus:      &bus.FocusRegister{},
 		Containers: &tree.Facet{Blobs: prose, Dial: dial, GC: blobs.NewFixtureGc(prose)},
@@ -66,42 +67,66 @@ func TestRegistrationFollowsTheFacets(t *testing.T) {
 
 func TestCheckCallSpellsTheFirstRuleBroken(t *testing.T) {
 	cases := []struct{ verb, args, want string }{
-		{"create_note", `{}`, "required: title"},
-		{"create_note", `{"title":"a","bogus":1}`, "no such field: bogus"},
-		{"create_note", `{"title":5}`, "Invalid input: expected string, received number at title"},
-		{"create_note", `{"title":""}`, "Too small: expected string to have >=1 characters at title"},
-		{"create_note", `{"title":"a","parent":"x"}`, "Invalid string: must match pattern /^[0-9a-f]{64}$/ at parent"},
-		{"search", `{"query":"a","k":0}`, "Too small: expected number to be >=1 at k"},
-		{"search", `{"query":"a","k":101}`, "Too big: expected number to be <=100 at k"},
-		{"search", `{"query":"a","k":1.5}`, "Invalid input: expected int, received number at k"},
-		{"write_container", `{"container":"` + zeros + `","tenant":"x","ops":[{"op":"add","text":"t","position":"a"}]}`,
+		{createNote, `{}`, "required: title"},
+		{createNote, `{"title":"a","bogus":1}`, "no such field: bogus"},
+		{createNote, `{"title":5}`, "Invalid input: expected string, received number at title"},
+		{createNote, `{"title":""}`, "Too small: expected string to have >=1 characters at title"},
+		{createNote, `{"title":"a","parent":"x"}`, "Invalid string: must match pattern /^[0-9a-f]{64}$/ at parent"},
+		{search2, `{"query":"a","k":0}`, "Too small: expected number to be >=1 at k"},
+		{search2, `{"query":"a","k":101}`, "Too big: expected number to be <=100 at k"},
+		{search2, `{"query":"a","k":1.5}`, "Invalid input: expected int, received number at k"},
+		{writeContainer, `{"container":"` + zeros + `","tenant":"x","ops":[{"op":"add","text":"t","position":"a"}]}`,
 			`Invalid option: expected one of "notes"|"documents"|"comments"|"governance"|"issues"|"threads" at tenant`},
-		{"write_container", `{"container":"` + zeros + `","ops":[{"op":"nope"}]}`, "Invalid discriminator value. Expected 'add' | 'update' | 'reorder' | 'remove' at ops[0].op"},
-		{"write_container", `{"container":"` + zeros + `","ops":[{"op":"add","text":"t"}]}`, "Invalid input: expected string, received undefined at ops[0].position"},
-		{"write_container", `{"container":"` + zeros + `","ops":[{"op":"add","text":"t","position":"a","extra":1}]}`, "no such field: ops[0].extra"},
-		{"write_container", `{"container":"` + zeros + `","ops":[]}`, "Too small: expected array to have >=1 items at ops"},
-		{"write_container", `{"container":"` + zeros + `","ops":[{"op":"remove","slot":"` + zeros + `","position":"a","blobId":"1","placements":"no"}]}`, `Invalid input: expected "orphan" at ops[0].placements`},
-		{"move_blocks", `{"from":"` + zeros + `","to":"` + zeros + `","slots":["` + zeros + `"],"position":"x"}`, "Invalid string: must match pattern /^[0-9a-f]{64}$/ at position"},
+		{
+			writeContainer,
+			`{"container":"` + zeros + `","ops":[{"op":"nope"}]}`,
+			"Invalid discriminator value. Expected 'add' | 'update' | 'reorder' | 'remove' at ops[0].op",
+		},
+		{
+			writeContainer,
+			`{"container":"` + zeros + `","ops":[{"op":"add","text":"t"}]}`,
+			"Invalid input: expected string, received undefined at ops[0].position",
+		},
+		{
+			writeContainer,
+			`{"container":"` + zeros + `","ops":[{"op":"add","text":"t","position":"a","extra":1}]}`,
+			"no such field: ops[0].extra",
+		},
+		{writeContainer, `{"container":"` + zeros + `","ops":[]}`, "Too small: expected array to have >=1 items at ops"},
+		{
+			writeContainer,
+			`{"container":"` + zeros + `","ops":[{"op":"remove","slot":"` + zeros + `","position":"a","blobId":"1","placements":"no"}]}`,
+			`Invalid input: expected "orphan" at ops[0].placements`,
+		},
+		{
+			"move_blocks",
+			`{"from":"` + zeros + `","to":"` + zeros + `","slots":["` + zeros + `"],"position":"x"}`,
+			"Invalid string: must match pattern /^[0-9a-f]{64}$/ at position",
+		},
 		{"writing_deltas_ingest", `{"events":[1]}`, "Invalid input: expected record, received number at events[0]"},
 		{"writing_deltas_ingest", `{"events":"x"}`, "Invalid input: expected array, received string at events"},
-		{"list_by_tag", `{"tag":"a","include_suppressed":"y"}`, "Invalid input: expected boolean, received string at include_suppressed"},
-		{"search", `{"query":"a"}`, ""},
+		{
+			"list_by_tag",
+			`{"tag":"a","include_suppressed":"y"}`,
+			"Invalid input: expected boolean, received string at include_suppressed",
+		},
+		{search2, `{"query":"a"}`, ""},
 	}
-	for _, c := range cases {
-		s, err := parseSchema(mustRead(inputSchemas, "inputschema/"+c.verb+".schema.json"))
+	for _, client := range cases {
+		s, err := parseSchema(mustRead(inputSchemas, "inputschema/"+client.verb+".schema.json"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := checkCall(s, json.RawMessage(c.args))
+		got := checkCall(s, json.RawMessage(client.args))
 		switch {
-		case c.want == "" && got != nil:
-			t.Errorf("%s %s refused: %v", c.verb, c.args, got.Content)
-		case c.want != "" && got == nil:
-			t.Errorf("%s %s held, want %q", c.verb, c.args, c.want)
+		case client.want == "" && got != nil:
+			t.Errorf("%s %s refused: %v", client.verb, client.args, got.Content)
+		case client.want != "" && got == nil:
+			t.Errorf("%s %s held, want %q", client.verb, client.args, client.want)
 		case got != nil:
 			text := got.Content[0].(*mcp.TextContent).Text
-			if text != "bad_args: "+c.want {
-				t.Errorf("%s %s = %q, want %q", c.verb, c.args, text, "bad_args: "+c.want)
+			if text != "bad_args: "+client.want {
+				t.Errorf("%s %s = %q, want %q", client.verb, client.args, text, "bad_args: "+client.want)
 			}
 		}
 	}
