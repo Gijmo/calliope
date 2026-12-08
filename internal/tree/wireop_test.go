@@ -28,16 +28,16 @@ func TestWireOpReadsSnakeCaseAndLegacyKeys(t *testing.T) {
 		{"both spellings: snake_case wins", `{"op":"remove","slot":"s","position":"a","blob_id":"new","blobId":"old"}`,
 			WireOp{Op: KindRemove, Slot: "s", Position: "a", BlobID: "new"}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, tcase := range cases {
+		t.Run(tcase.name, func(t *testing.T) {
 			t.Parallel()
 			var got WireOp
-			err := json.Unmarshal([]byte(tc.raw), &got)
+			err := json.Unmarshal([]byte(tcase.raw), &got)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("decoded %+v, want %+v", got, tc.want)
+			if !reflect.DeepEqual(got, tcase.want) {
+				t.Errorf("decoded %+v, want %+v", got, tcase.want)
 			}
 		})
 	}

@@ -96,10 +96,24 @@ func pointerOf(over func(*BodyPointer)) BodyPointer {
 // wireMsg is one complete telemetry envelope, extended by over.
 func wireMsg(t *testing.T, over map[string]any) []byte {
 	t.Helper()
-	m := map[string]any{"v": 1, "ts": test20260813t0000, testNodeid: "n1", testEventid: "e1"}
-	maps.Copy(m, over)
+	envelope := map[string]any{"v": 1, "ts": test20260813t0000, testNodeid: "n1", testEventid: "e1"}
+	maps.Copy(envelope, over)
+	for key, value := range envelope {
+		if bodyPointer, ok := value.(BodyPointer); ok {
+			envelope[key] = editorPointer(bodyPointer)
+		}
+	}
 
-	return mustJSON(t, m)
+	return mustJSON(t, envelope)
+}
+
+// editorPointer is a pointer spelled as the editor puts it on the wire.
+func editorPointer(bodyPointer BodyPointer) map[string]any {
+	return map[string]any{
+		"kind": bodyPointer.Kind, "node": bodyPointer.Node, "section": bodyPointer.Section,
+		"offsetFrom": bodyPointer.OffsetFrom, "offsetTo": bodyPointer.OffsetTo,
+		"text": bodyPointer.Text, "ts": bodyPointer.TS,
+	}
 }
 
 func jsonInto(raw []byte, v any) error { return json.Unmarshal(raw, v) }
