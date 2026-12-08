@@ -90,7 +90,7 @@ func pointerOf(over func(*BodyPointer)) BodyPointer {
 		OffsetFrom: 0,
 		OffsetTo:   6,
 		Text:       "stable",
-		Ts:         test20260813t0000,
+		TS:         test20260813t0000,
 	}
 	if over != nil {
 		over(&bodyPointer)

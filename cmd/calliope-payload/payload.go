@@ -86,27 +86,32 @@ func Assemble(ctx context.Context, options Options) (err error) {
 	}
 	pgDir := filepath.Join(options.Out, "pg")
 	work := filepath.Join(options.Out, ".work")
-	if err := reset(pgDir, work); err != nil {
+	err = reset(pgDir, work)
+	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(work)) }()
 	_, _ = fmt.Fprintf(options.Log, "fetching %s\n", jarURL)
 	jar := filepath.Join(work, "pg.jar")
-	if err := download(ctx, options.Client, jarURL, jar); err != nil {
+	err = download(ctx, options.Client, jarURL, jar)
+	if err != nil {
 		return err
 	}
 	txz, err := extractTxz(jar, work)
 	if err != nil {
 		return err
 	}
-	if err := options.Run(ctx, "", nil, "tar", "-xJf", txz, "-C", pgDir); err != nil {
+	err = options.Run(ctx, "", nil, "tar", "-xJf", txz, "-C", pgDir)
+	if err != nil {
 		return err
 	}
 	initdb := filepath.Join(pgDir, "bin", options.Platform.exe(initdb))
-	if _, err := os.Stat(initdb); err != nil {
+	_, err = os.Stat(initdb)
+	if err != nil {
 		return fmt.Errorf("%w: %s missing", errPayloadMalformed, initdb)
 	}
-	if _, err := os.Stat(filepath.Join(options.Chaos, "cmd", "chaos")); err != nil {
+	_, err = os.Stat(filepath.Join(options.Chaos, "cmd", "chaos"))
+	if err != nil {
 		return fmt.Errorf("%w %s (--chaos / CHAOS_REPO)", errChaosRepoNotFoundAt, options.Chaos)
 	}
 	store := filepath.Join(options.Out, options.Platform.exe("chaosstore"))
@@ -115,7 +120,8 @@ func Assemble(ctx context.Context, options Options) (err error) {
 	if options.Platform == Windows {
 		env = []string{"GOOS=windows", "GOARCH=amd64"}
 	}
-	if err := options.Run(ctx, options.Chaos, env, "go", "build", "-mod=vendor", "-o", store, "./cmd/chaos"); err != nil {
+	err = options.Run(ctx, options.Chaos, env, "go", "build", "-mod=vendor", "-o", store, "./cmd/chaos")
+	if err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(options.Log, "payload ready: %s\n", options.Out)
@@ -125,7 +131,7 @@ func Assemble(ctx context.Context, options Options) (err error) {
 
 // reset leaves each directory existing and empty.
 func reset(dirs ...string) error {
-	var errs []error
+	errs := make([]error, 0, 2*len(dirs))
 	for _, dir := range dirs {
 		errs = append(errs, os.RemoveAll(dir), os.MkdirAll(dir, dirMode))
 	}

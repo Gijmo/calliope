@@ -190,13 +190,13 @@ func (f *Fixture) Admit(_ context.Context, ops []Op, scope string, expect []Expe
 	}
 	batchLabels := map[string]string{}
 	minted := []string{}
-	for _, op := range ops {
-		if op.Name() != createnode {
+	for _, operation := range ops {
+		if operation.Name() != createnode {
 			continue
 		}
 		f.seq++
 		token := fmt.Sprintf("%064x", f.seq)
-		kind, label := asStr(op[kind2]), asStr(op[label2])
+		kind, label := asStr(operation[kind2]), asStr(operation[label2])
 		f.byName[nameKey(kind, label)] = token
 		f.labels[token] = label
 		f.kinds[token] = kind
@@ -214,24 +214,24 @@ func (f *Fixture) Admit(_ context.Context, ops []Op, scope string, expect []Expe
 		return raw
 	}
 	f.txSeq++
-	tx := f.txSeq
+	txn := f.txSeq
 	graph := ScopeHash(scope)
-	for _, op := range ops {
-		switch op.Name() {
+	for _, operation := range ops {
+		switch operation.Name() {
 		case addedge:
-			err := f.applyAdd(op, graph, tx, resolveRef)
+			err := f.applyAdd(operation, graph, txn, resolveRef)
 			if err != nil {
 				return AdmitResult{}, err
 			}
 		case removeedge:
-			err := f.applyRemove(op, graph, tx, resolveRef)
+			err := f.applyRemove(operation, graph, txn, resolveRef)
 			if err != nil {
 				return AdmitResult{}, err
 			}
 		}
 	}
 
-	return AdmitResult{Admitted: true, Minted: minted, Violations: []any{}, Tx: &tx}, nil
+	return AdmitResult{Admitted: true, Minted: minted, Violations: []any{}, Tx: &txn}, nil
 }
 
 // FindByName is the node minted (or seeded) under (kind, label), ignoring case
@@ -384,14 +384,14 @@ func (f *Fixture) QuadsFrom(
 		if predicateNames != nil && !slices.Contains(predicateNames, entry.Predicate) {
 			continue
 		}
-		o := ScopeHash(entry.Value)
+		object := ScopeHash(entry.Value)
 		switch entry.Domain {
 		case DomainBlob:
-			o = "blob:" + entry.Value
+			object = "blob:" + entry.Value
 		case DomainNode:
-			o = entry.Value
+			object = entry.Value
 		}
-		out = append(out, QuadRow{S: entry.S, P: ScopeHash(entry.Predicate), O: o, G: "00"})
+		out = append(out, QuadRow{S: entry.S, P: ScopeHash(entry.Predicate), O: object, G: "00"})
 	}
 
 	return out, nil
@@ -550,13 +550,13 @@ func (f *Fixture) expectFailure(idx int, expect Expect) string {
 	return fmt.Sprintf("expect[%d] s=%s predicate=%s g=%s want=held have=rev:%d", idx, expect.S, expect.Predicate, g, rev)
 }
 
-func (f *Fixture) applyAdd(op Op, graph string, tx int64, resolveRef func(any) string) error {
-	from := resolveRef(op[fromID2])
-	toNode, toBlob := op[toNode], op["to_blob"]
+func (f *Fixture) applyAdd(opn Op, graph string, txID int64, resolveRef func(any) string) error {
+	from := resolveRef(opn[fromID2])
+	toNode, toBlob := opn[toNode], opn["to_blob"]
 	hasBlob := toBlob != nil
 	isNode := !hasBlob && toNode != nil
 	edge := &fixtureEdge{graph: graph}
-	edge.Predicate = asStr(op[predicate2])
+	edge.Predicate = asStr(opn[predicate2])
 	edge.IsNode = isNode
 	switch {
 	case hasBlob:
@@ -564,11 +564,11 @@ func (f *Fixture) applyAdd(op Op, graph string, tx int64, resolveRef func(any) s
 	case isNode:
 		edge.Value, edge.Domain = resolveRef(toNode), DomainNode
 	default:
-		edge.Value, edge.Domain = asStr(op[toLiteral]), DomainScalar
+		edge.Value, edge.Domain = asStr(opn[toLiteral]), DomainScalar
 	}
-	dtype, _ := op[dtype].(string)
+	dtype, _ := opn[dtype].(string)
 	if !isNode && !hasBlob && dtype != "" {
-		stored, err := storedLiteral(asStr(op[toLiteral]), dtype)
+		stored, err := storedLiteral(asStr(opn[toLiteral]), dtype)
 		if err != nil {
 			return err
 		}
@@ -586,36 +586,37 @@ func (f *Fixture) applyAdd(op Op, graph string, tx int64, resolveRef func(any) s
 	}
 	f.nodeEdges[from] = append(f.nodeEdges[from], edge)
 	f.FactLog = append(f.FactLog, FactEntry{
-		Tx: tx, S: from, Predicate: edge.Predicate, Value: edge.Value,
+		Tx: txID, S: from, Predicate: edge.Predicate, Value: edge.Value,
 		Domain: edge.Domain, Added: true, Graph: graph,
 	})
 
 	return nil
 }
 
-func (f *Fixture) applyRemove(op Op, graph string, tx int64, resolveRef func(any) string) error {
-	from := resolveRef(op[fromID2])
-	toBlob := op["to_blob"]
+func (f *Fixture) applyRemove(operation Op, graph string, txn int64, resolveRef func(any) string) error {
+	from := resolveRef(operation[fromID2])
+	toBlob := operation["to_blob"]
 	hasBlob := toBlob != nil
 	var value string
 	if hasBlob {
 		value = asStr(toBlob)
-	} else if value = resolveRef(op[toNode]); value == "" {
-		value = asStr(op[toLiteral])
+	} else if value = resolveRef(operation[toNode]); value == "" {
+		value = asStr(operation[toLiteral])
 	}
-	rdtype, _ := op[dtype].(string)
+	rdtype, _ := operation[dtype].(string)
 	rstored := ""
 	if rdtype != "" && !hasBlob {
 		var err error
-		if rstored, err = storedLiteral(value, rdtype); err != nil {
+		rstored, err = storedLiteral(value, rdtype)
+		if err != nil {
 			return err
 		}
 	}
 	inGraph := graph
-	if pin, ok := op[graph2].(string); ok {
+	if pin, ok := operation[graph2].(string); ok {
 		inGraph = pin
 	}
-	predicate := asStr(op[predicate2])
+	predicate := asStr(operation[predicate2])
 	hits := func(entry *fixtureEdge) bool {
 		if entry.Predicate != predicate {
 			return false
@@ -644,7 +645,7 @@ func (f *Fixture) applyRemove(op Op, graph string, tx int64, resolveRef func(any
 	f.nodeEdges[from] = kept
 	if removed != nil {
 		f.FactLog = append(f.FactLog, FactEntry{
-			Tx: tx, S: from, Predicate: removed.Predicate, Value: removed.Value,
+			Tx: txn, S: from, Predicate: removed.Predicate, Value: removed.Value,
 			Domain: removed.Domain, Added: false, Graph: removed.graph,
 		})
 	}

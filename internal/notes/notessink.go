@@ -324,7 +324,7 @@ func landContainer(
 		for _, text := range blocks {
 			sections = append(sections, tree.SectionInput{Text: text})
 		}
-		err := bodies.SaveBody(ctx, minted.NodeID, sections)
+		err = bodies.SaveBody(ctx, minted.NodeID, sections)
 		if err != nil {
 			return SinkResult{}, fmt.Errorf("%w", err)
 		}

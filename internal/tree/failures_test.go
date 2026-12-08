@@ -147,9 +147,9 @@ func (b flakyBlobs) GetTexts(ctx context.Context, ids []string) (map[string]stri
 // returns the rig and what to run on it; a fresh rig backs every run.
 func everyFailure(t *testing.T, plain bool, scenario func(t *testing.T) (*rig, func(f *Facet) error)) {
 	t.Helper()
-	for at := 1; ; at++ {
+	for faultAt := 1; ; faultAt++ {
 		rig, run := scenario(t)
-		file := &failer{at: at}
+		file := &failer{at: faultAt}
 		facet := *rig.facet
 		facet.Blobs = flakyBlobs{ProseStore: rig.facet.Blobs, f: file}
 		base := flakyPlain{Dial: rig.dial, f: file}
@@ -159,7 +159,7 @@ func everyFailure(t *testing.T, plain bool, scenario func(t *testing.T) (*rig, f
 			facet.Dial = flakyDial{flakyPlain: base, placed: rig.dial}
 		}
 		err := run(&facet)
-		if file.n < at {
+		if file.n < faultAt {
 			if err != nil {
 				t.Fatalf("a run that made %d calls failed: %v", file.n, err)
 			}
@@ -167,7 +167,7 @@ func everyFailure(t *testing.T, plain bool, scenario func(t *testing.T) (*rig, f
 			return
 		}
 		if !errors.Is(err, errBoom) {
-			t.Fatalf("failing call %d: err = %v, want the failure", at, err)
+			t.Fatalf("failing call %d: err = %v, want the failure", faultAt, err)
 		}
 	}
 }
@@ -248,10 +248,11 @@ func TestEveryReadFailureIsAnswered(t *testing.T) {
 			return err
 		},
 		"held graphs": func(w placedWorld, f *Facet) error {
-			if _, err := HeldGraphs(bg, f.Dial, w.hashed, w.c, "c0", ContentFact("1")); err != nil {
+			_, err := HeldGraphs(bg, f.Dial, w.hashed, w.c, "c0", ContentFact("1"))
+			if err != nil {
 				return err
 			}
-			_, err := ContentHeldGraphs(bg, f.Dial, w.hashed, "1")
+			_, err = ContentHeldGraphs(bg, f.Dial, w.hashed, "1")
 
 			return err
 		},

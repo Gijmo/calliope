@@ -53,14 +53,14 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 	}
 	originRemoves := []originRemove{}
 
-	for index, op := range ops {
+	for index, operation := range ops {
 		switch {
-		case op.Kind == KindAdd && op.Ref != nil:
-			ref := *op.Ref
+		case operation.Kind == KindAdd && operation.Ref != nil:
+			ref := *operation.Ref
 			if !chaosdial.IsNodeToken(ref) {
 				return nil, placementErr(CodeBadArgs, "write_container: ref %s is not a 64-hex slot token", ref)
 			}
-			if op.Facts != nil {
+			if operation.Facts != nil {
 				return nil, placementErr(CodeBadArgs,
 					"write_container: an add with ref carries no facts (the content's facts live on the origin)")
 			}
@@ -75,28 +75,28 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 			if origin.BlobID == nil {
 				return nil, placementErr(CodeNotFound, "write_container: ref %s names no slot holding content", ref)
 			}
-			to, err := TenantOfSlot(ctx, dial, ref, tenant, facet.scopeOf)
+			dest, err := TenantOfSlot(ctx, dial, ref, tenant, facet.scopeOf)
 			if err != nil {
 				return nil, err
 			}
 			err = facet.policy()(PlacementRequest{
-				Action: ActionPlace, FromTenant: tenant, ToTenant: to, Origin: ref, Container: container,
+				Action: ActionPlace, FromTenant: tenant, ToTenant: dest, Origin: ref, Container: container,
 			})
 			if err != nil {
 				return nil, err
 			}
 			routing.Places[index] = Place{Origin: ref, BlobID: *origin.BlobID}
 			addTenant(tenant)
-		case op.Kind == KindUpdate:
-			state, err := StateOf(ctx, dial, op.Slot)
+		case operation.Kind == KindUpdate:
+			state, err := StateOf(ctx, dial, operation.Slot)
 			if err != nil {
 				return nil, err
 			}
-			target := op.Slot
+			target := operation.Slot
 			if state.Ref != nil {
 				target = *state.Ref
 				extra := []string{}
-				for _, f := range op.Facts {
+				for _, f := range operation.Facts {
 					if f.Predicate != contenthash {
 						extra = append(extra, f.Predicate)
 					}
@@ -104,20 +104,20 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 				if len(extra) > 0 {
 					return nil, placementErr(CodeBadArgs,
 						"write_container: %s is a placement; an edit through it may carry only contentHash (the origin's), not %s",
-						op.Slot, strings.Join(extra, ", "))
+						operation.Slot, strings.Join(extra, ", "))
 				}
-				to, err := TenantOfSlot(ctx, dial, target, tenant, facet.scopeOf)
+				dest, err := TenantOfSlot(ctx, dial, target, tenant, facet.scopeOf)
 				if err != nil {
 					return nil, err
 				}
 				err = facet.policy()(PlacementRequest{
-					Action: ActionWriteThrough, FromTenant: tenant, ToTenant: to, Origin: target, Placement: op.Slot, Container: container,
+					Action: ActionWriteThrough, FromTenant: tenant, ToTenant: dest, Origin: target, Placement: operation.Slot, Container: container,
 				})
 				if err != nil {
 					return nil, err
 				}
 				routing.Routed[index] = target
-				addTenant(to)
+				addTenant(dest)
 			} else {
 				addTenant(tenant)
 			}
@@ -127,10 +127,10 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 						"one", prior, index, target)
 			}
 			edited[target] = index
-		case op.Kind == KindRemove:
+		case operation.Kind == KindRemove:
 			addTenant(tenant)
-			removing[op.Slot] = true
-			state, err := StateOf(ctx, dial, op.Slot)
+			removing[operation.Slot] = true
+			state, err := StateOf(ctx, dial, operation.Slot)
 			if err != nil {
 				return nil, err
 			}
@@ -139,7 +139,7 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 			} else {
 				originRemoves = append(
 					originRemoves,
-					originRemove{index: index, slot: op.Slot, orphan: op.Placements == PlacementsOrphan},
+					originRemove{index: index, slot: operation.Slot, orphan: operation.Placements == PlacementsOrphan},
 				)
 			}
 		default:

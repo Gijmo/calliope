@@ -13,7 +13,7 @@ func TestCanonicalOpsRespellsATypedLiteralAndLeavesTheRestAlone(t *testing.T) {
 		t.Fatalf("two spellings of one instant: %v and %v", z[0][toLiteral], eastern[0][toLiteral])
 	}
 	plain := CanonicalOps([]Op{OpCreate(testNote, "n")})
-	if !reflect.DeepEqual(map[string]any(plain[0]), map[string]any{"op": createnode, kind2: testNote, label2: "n"}) {
+	if !reflect.DeepEqual(plain[0], map[string]any{"op": createnode, kind2: testNote, label2: "n"}) {
 		t.Fatalf("plain op = %v", plain[0])
 	}
 }

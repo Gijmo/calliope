@@ -33,7 +33,7 @@ func values(t *testing.T, f *Fixture, token string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := []string{}
+	out := make([]string, 0, len(edges))
 	for _, e := range edges {
 		out = append(out, e.Value)
 	}
@@ -486,7 +486,7 @@ func TestFixtureHeldBlobsInNumericOrder(t *testing.T) {
 func TestFixtureHistoryClosure(t *testing.T) {
 	t.Parallel()
 	fixture := NewFixture()
-	for _, op := range []Op{
+	for _, operation := range []Op{
 		OpAdd("A", "child", Node("B")), lit("B", "name", "b"),
 		OpAdd("A", "other", Node("C")), lit("C", "name", "c"),
 		OpAdd("D", "child", Node("E")), lit("E", "name", "e"),
@@ -494,10 +494,10 @@ func TestFixtureHistoryClosure(t *testing.T) {
 		OpAdd("X", "child", Node("Y")), OpAdd("A", "child", Node("X")),
 		OpRemove("X", "child", Node("Y"), ""), lit("Y", "name", "y"),
 	} {
-		mustAdmit(t, fixture, []Op{op})
+		mustAdmit(t, fixture, []Op{operation})
 	}
 	got, _ := fixture.History(bg, []string{"A"}, []string{"child"}, "")
-	txs := []int64{}
+	txs := make([]int64, 0, len(got))
 	for _, h := range got {
 		txs = append(txs, h.Tx)
 	}

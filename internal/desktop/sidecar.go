@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -225,7 +226,7 @@ func Run(ctx context.Context, cfg Config) int {
 		store.Scan(ctx)
 	}()
 
-	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(args.Port)))
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(args.Port)))
 	if err != nil {
 		logf("%v", err)
 		cancel()
@@ -234,7 +235,7 @@ func Run(ctx context.Context, cfg Config) int {
 
 		return 1
 	}
-	port := listener.Addr().(*net.TCPAddr).Port
+	port := int(netip.MustParseAddrPort(listener.Addr().String()).Port())
 	server := &http.Server{Handler: NewHandler(state), ReadHeaderTimeout: headerTimeout}
 	go func() {
 		_ = server.Serve(listener)

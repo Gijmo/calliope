@@ -64,20 +64,20 @@ func (g *Gc) MaxID(ctx context.Context) (string, bool, error) {
 }
 
 // ids collects the single id column of rows.
-func ids(rows pgx.Rows, op string) ([]string, error) {
+func ids(rows pgx.Rows, operation string) ([]string, error) {
 	defer rows.Close()
 	out := []string{}
 	for rows.Next() {
 		var id int64
 		err := rows.Scan(&id)
 		if err != nil {
-			return nil, fmt.Errorf(gcErrorPattern, op, err)
+			return nil, fmt.Errorf(gcErrorPattern, operation, err)
 		}
 		out = append(out, strconv.FormatInt(id, 10))
 	}
 	err := rows.Err()
 	if err != nil {
-		return nil, fmt.Errorf(gcErrorPattern, op, err)
+		return nil, fmt.Errorf(gcErrorPattern, operation, err)
 	}
 
 	return out, nil
@@ -109,7 +109,8 @@ func (g *Gc) ReadMarks(ctx context.Context) ([]string, error) {
 
 // WriteMarks clears the marks, then inserts the ids as one bigint array.
 func (g *Gc) WriteMarks(ctx context.Context, marks []string) error {
-	if _, err := g.db.Exec(ctx, clearMarksSQL); err != nil {
+	_, err := g.db.Exec(ctx, clearMarksSQL)
+	if err != nil {
 		return fmt.Errorf(gcErrorPattern, "write marks", err)
 	}
 	if len(marks) == 0 {

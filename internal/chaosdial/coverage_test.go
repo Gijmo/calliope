@@ -325,13 +325,13 @@ func (f *faulty) ResolveNodeRefs(ctx context.Context, tokens []string) (map[stri
 	return f.Dial.ResolveNodeRefs(ctx, tokens)
 }
 
-func (f *faulty) hit(method string, at int) bool {
+func (f *faulty) hit(method string, faultAt int) bool {
 	if f.calls == nil {
 		f.calls = map[string]int{}
 	}
 	f.calls[method]++
 
-	return at != 0 && f.calls[method] == at
+	return faultAt != 0 && f.calls[method] == faultAt
 }
 
 func TestEnsureNotesRootStopsAtEachFailingCall(t *testing.T) {

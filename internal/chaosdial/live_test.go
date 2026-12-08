@@ -229,22 +229,22 @@ func TestLiveEndpoints(t *testing.T) {
 
 func TestLiveDirectCaptureFlag(t *testing.T) {
 	t.Parallel()
-	on := func(string) (string, bool) { return "on", true }
+	enabled := func(string) (string, bool) { return "on", true }
 	for _, v := range []string{"off", testTrue, "1", "yes", "", "ON"} {
 		o := Options{Lookup: func(string) (string, bool) { return v, true }}
 		if o.endpoints().direct {
 			t.Errorf("CALLIOPE_DIRECT_CAPTURE=%q enabled it; only the word on does", v)
 		}
 	}
-	if !(Options{Lookup: on}).endpoints().direct {
+	if !(Options{Lookup: enabled}).endpoints().direct {
 		t.Error("CALLIOPE_DIRECT_CAPTURE=on did not enable it")
 	}
-	if (Options{Lookup: on, ThemisURL: testHTTPThemis8200}).endpoints().direct ||
-		(Options{Lookup: on, ChaosURL: testHTTPChaos8209}).endpoints().direct {
+	if (Options{Lookup: enabled, ThemisURL: testHTTPThemis8200}).endpoints().direct ||
+		(Options{Lookup: enabled, ChaosURL: testHTTPChaos8209}).endpoints().direct {
 		t.Error("a dial built for another engine inherited the cluster's flip")
 	}
 	no := false
-	if (Options{Lookup: on, DirectCapture: &no}).endpoints().direct {
+	if (Options{Lookup: enabled, DirectCapture: &no}).endpoints().direct {
 		t.Error("DirectCapture=false lost to the environment")
 	}
 	yes := true
@@ -382,10 +382,12 @@ func TestLiveFlagOffNeverCaptures(t *testing.T) {
 func TestLiveReadArgumentsAndShaping(t *testing.T) {
 	t.Parallel()
 	d, door := chaosAnswering(t, []any{})
-	if _, err := d.QuadsFrom(bg, []string{"s"}, new(int64(5)), []string{"p"}, "g"); err != nil {
+	_, err := d.QuadsFrom(bg, []string{"s"}, new(int64(5)), []string{"p"}, "g")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.QuadsFrom(bg, []string{"s"}, nil, nil, ""); err != nil {
+	_, err = d.QuadsFrom(bg, []string{"s"}, nil, nil, "")
+	if err != nil {
 		t.Fatal(err)
 	}
 	same(t, "quadsFrom named", door.calls[0].args,
@@ -460,11 +462,11 @@ func TestLiveFindByNameAndValueKeepOnlyTokens(t *testing.T) {
 
 func TestLivePlacedEdges(t *testing.T) {
 	t.Parallel()
-	node, other, g := hex64("a"), hex64("b"), hex64("c")
+	node, other, graph := hex64("a"), hex64("b"), hex64("c")
 	d, door := chaosAnswering(t, map[string]any{edges: []any{
 		map[string]any{predicate2: hasname, value2: "A", isNode: false, graph2: notes},
-		map[string]any{predicate2: testParent, value2: other, isNode: true, graph2: g},
-		map[string]any{predicate2: testTreeContent, value2: "17", isNode: false, "domain": testBlob, graph2: g},
+		map[string]any{predicate2: testParent, value2: other, isNode: true, graph2: graph},
+		map[string]any{predicate2: testTreeContent, value2: "17", isNode: false, "domain": testBlob, graph2: graph},
 	}})
 	got, err := d.PlacedEdges(bg, node)
 	if err != nil {
@@ -472,8 +474,8 @@ func TestLivePlacedEdges(t *testing.T) {
 	}
 	same(t, "placed", got, []PlacedEdge{
 		{Subject: node, Predicate: hasname, Value: "A", IsNode: false, Domain: testScalar, Graph: ScopeHash(notes)},
-		{Subject: node, Predicate: testParent, Value: other, IsNode: true, Domain: node2, Graph: g},
-		{Subject: node, Predicate: testTreeContent, Value: "17", IsNode: false, Domain: testBlob, Graph: g},
+		{Subject: node, Predicate: testParent, Value: other, IsNode: true, Domain: node2, Graph: graph},
+		{Subject: node, Predicate: testTreeContent, Value: "17", IsNode: false, Domain: testBlob, Graph: graph},
 	})
 	same(t, "call", door.calls, []call{{verb: materializeEdges, args: map[string]any{node2: node, "full": true}}})
 
@@ -510,9 +512,9 @@ func TestLiveEdgesDomains(t *testing.T) {
 
 func TestLiveReferrers(t *testing.T) {
 	t.Parallel()
-	node, other, g := hex64("a"), hex64("b"), hex64("c")
-	quad := map[string]any{"s": other, predicate2: testRelated, "o": node, oDomain: node2, "g": g}
-	want := []PlacedEdge{{Subject: other, Predicate: testRelated, Value: node, IsNode: true, Domain: node2, Graph: g}}
+	node, other, gph := hex64("a"), hex64("b"), hex64("c")
+	quad := map[string]any{"s": other, predicate2: testRelated, "o": node, oDomain: node2, "g": gph}
+	want := []PlacedEdge{{Subject: other, Predicate: testRelated, Value: node, IsNode: true, Domain: node2, Graph: gph}}
 	for _, reply := range []any{[]any{quad}, map[string]any{items: []any{quad}}} {
 		d, _ := chaosAnswering(t, reply)
 		got, _ := d.Referrers(bg, node)
@@ -520,8 +522,8 @@ func TestLiveReferrers(t *testing.T) {
 	}
 	live, door := chaosAnswering(t, []any{
 		quad,
-		map[string]any{"s": other, predicate2: "x", "o": node, oDomain: testScalar, "g": g},
-		map[string]any{"s": other, predicate2: "y", "o": other, oDomain: node2, "g": g},
+		map[string]any{"s": other, predicate2: "x", "o": node, oDomain: testScalar, "g": gph},
+		map[string]any{"s": other, predicate2: "y", "o": other, oDomain: node2, "g": gph},
 		map[string]any{"s": other, predicate2: testRelated, "o": node, oDomain: node2, "g": ""},
 	})
 	got, _ := live.Referrers(bg, node)

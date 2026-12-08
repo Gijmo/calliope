@@ -366,7 +366,7 @@ func SetProperties(
 	}
 
 	ops, added, removed := edgeOps(nodeID, current, desiredOf(input), input.Retract)
-	var tx *int64
+	var txn *int64
 	if len(ops) > 0 {
 		res, err := dial.Admit(ctx, ops, scope, nil)
 		if err != nil {
@@ -379,7 +379,7 @@ func SetProperties(
 				Violations: res.Violations,
 			}
 		}
-		tx = res.Tx
+		txn = res.Tx
 	}
 
 	normalized := []string{}
@@ -397,7 +397,8 @@ func SetProperties(
 	tagsAdded, tagsRemoved := []string{}, []string{}
 	if isNoteType && tags != nil && len(normalized) > 0 {
 		if input.Retract {
-			if tagsRemoved, err = retractTags(ctx, dial, scope, tags, nodeID, normalized); err != nil {
+			tagsRemoved, err = retractTags(ctx, dial, scope, tags, nodeID, normalized)
+			if err != nil {
 				return SetPropertiesResult{}, err
 			}
 		} else {
@@ -417,7 +418,7 @@ func SetProperties(
 		TagsAdded:   tagsAdded,
 		TagsRemoved: tagsRemoved,
 		TagsSkipped: slices.Compact(skipped),
-		Tx:          tx,
+		Tx:          txn,
 	}, nil
 }
 

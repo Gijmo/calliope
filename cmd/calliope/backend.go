@@ -80,18 +80,18 @@ func pgBackend(ctx context.Context, cfg Config, src dbauth.SVIDSource) (*backend
 }
 
 // pgFacets is the facet stores over one database.
-func pgFacets(db pgdb.DB, closer func(), cfg Config) *backend {
-	revisions := notes.NewPgRevisionStore(db, time.Now)
+func pgFacets(database pgdb.DB, closer func(), cfg Config) *backend {
+	revisions := notes.NewPgRevisionStore(database, time.Now)
 	dial := chaosdial.Attributing(chaosdial.NewLive(chaosdial.Options{Lookup: lookupOf(cfg.Getenv)}), revisions)
-	prose := blobs.NewStore(db)
-	tags := notes.NewPgTagStore(db)
+	prose := blobs.NewStore(database)
+	tags := notes.NewPgTagStore(database)
 
 	return &backend{
 		revisions: revisions,
 		chaos:     &chaosdial.Facet{Dial: dial, Scope: chaosdial.NotesScope(lookupOf(cfg.Getenv))},
 		tags:      tags,
 		containers: &tree.Facet{
-			Blobs: prose, Dial: dial, GC: blobs.NewGc(db),
+			Blobs: prose, Dial: dial, GC: blobs.NewGc(database),
 			Scope: func(tenant string) string { return chaosdial.TenantScope(tenant, lookupOf(cfg.Getenv)) },
 		},
 		schemas: []func(context.Context) error{prose.EnsureSchema, revisions.EnsureSchema, tags.EnsureSchema},

@@ -191,7 +191,7 @@ func (s *Store) EditSection(ctx context.Context, nodeID, sectionID, text string)
 	}
 	if sectionOf(*hit).Text != text {
 		op := tree.Op{Kind: tree.KindUpdate, Slot: hit.Slot, OldBlobID: blobOf(*hit), Text: text}
-		_, err := s.write(ctx, s.cached(nodeID), []tree.Op{op})
+		_, err = s.write(ctx, s.cached(nodeID), []tree.Op{op})
 		if err != nil {
 			return tree.Section{}, err
 		}
@@ -249,10 +249,11 @@ func (s *Store) ReadRevisions(ctx context.Context, nodeID string, limit int) ([]
 // ReadRevisionAt is the body as it stood at the transaction a revision names.
 // A revision that is no number reads as empty, as does one predating the body.
 func (s *Store) ReadRevisionAt(ctx context.Context, nodeID, revision string) ([]tree.Section, error) {
-	if _, err := resolve(s.root, nodeID); err != nil {
+	_, err := resolve(s.root, nodeID)
+	if err != nil {
 		return nil, err
 	}
-	tx, ok := parseInt(revision)
+	txn, ok := parseInt(revision)
 	if !ok {
 		return []tree.Section{}, nil
 	}
@@ -260,7 +261,7 @@ func (s *Store) ReadRevisionAt(ctx context.Context, nodeID, revision string) ([]
 	if err != nil {
 		return nil, err
 	}
-	read, err := tree.ReadContainer(ctx, s.facet, container, tree.ReadOpts{AsOfTx: &tx})
+	read, err := tree.ReadContainer(ctx, s.facet, container, tree.ReadOpts{AsOfTx: &txn})
 	if err != nil {
 		return nil, fmt.Errorf("tree.ReadContainer: %w", err)
 	}

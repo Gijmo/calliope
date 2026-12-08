@@ -63,8 +63,8 @@ type BodyPointer struct {
 	OffsetTo   int `json:"offsetTo"`
 	// Text is the excerpt as resolved at capture: the drift witness.
 	Text string `json:"text"`
-	// Ts is the ISO-8601 UTC capture moment, as the editor spelled it.
-	Ts string `json:"ts"`
+	// TS is the ISO-8601 UTC capture moment, as the editor spelled it.
+	TS string `json:"ts"`
 }
 
 // FocusEntry is what the register holds: the pointer and when this star
@@ -156,7 +156,7 @@ type writingDelta struct {
 }
 
 func (d writingDelta) usable() bool {
-	return d.Pointer != nil && d.Pointer.Kind == "body" && instant.IsDateTime(d.Pointer.Ts)
+	return d.Pointer != nil && d.Pointer.Kind == "body" && instant.IsDateTime(d.Pointer.TS)
 }
 
 // HandleTelemetryMessage folds one topic message into the register. The

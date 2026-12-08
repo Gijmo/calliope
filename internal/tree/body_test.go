@@ -11,7 +11,7 @@ func dangling(slot, position string) Block {
 }
 
 func secs(texts ...string) []SectionInput {
-	out := []SectionInput{}
+	out := make([]SectionInput, 0, len(texts))
 	for _, t := range texts {
 		out = append(out, SectionInput{Text: t})
 	}
@@ -149,7 +149,7 @@ func TestAppendThroughTheWritePathKeepsKeyLengthBoundedAndOrderPreservedOver50Ap
 	t.Parallel()
 	rig := newRig(t)
 	bodies := NewBodies(rig.facet, "")
-	want := []string{}
+	want := make([]string, 0, 50)
 	longest := 0
 	for i := range 50 {
 		want = append(want, "block "+string(rune('A'+i%26))+string(rune('a'+i/26)))
@@ -178,8 +178,8 @@ func TestAppendThroughTheWritePathKeepsKeyLengthBoundedAndOrderPreservedOver50Ap
 func TestMoveBlocksToTheEndOfADestinationKeepsKeysBoundedOver30SingleBlockMoves(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t)
-	from, to := rig.note("src"), rig.note("dst")
-	ops := []Op{}
+	from, dest := rig.note("src"), rig.note("dst")
+	ops := make([]Op, 0, 30)
 	for i := range 30 {
 		ops = append(
 			ops,
@@ -189,16 +189,16 @@ func TestMoveBlocksToTheEndOfADestinationKeepsKeysBoundedOver30SingleBlockMoves(
 	rig.write(from, ops)
 	order := rig.read(from, ReadOpts{}).Blocks
 	for _, b := range order {
-		_, err := MoveBlocks(bg, rig.facet, MoveArgs{From: from, To: to, Slots: []string{b.Slot}}, "")
+		_, err := MoveBlocks(bg, rig.facet, MoveArgs{From: from, To: dest, Slots: []string{b.Slot}}, "")
 		noErr(t, err)
-		keys := positions(rig.read(to, ReadOpts{}).Blocks)
+		keys := positions(rig.read(dest, ReadOpts{}).Blocks)
 		for i, k := range keys {
 			if len(k) > 4 || (i > 0 && keys[i-1] >= k) {
 				t.Fatalf("keys = %v", keys)
 			}
 		}
 	}
-	eq(t, texts(rig.read(to, ReadOpts{}).Blocks), texts(order), "destination order")
+	eq(t, texts(rig.read(dest, ReadOpts{}).Blocks), texts(order), "destination order")
 }
 
 const testOne = "one"

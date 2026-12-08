@@ -219,22 +219,22 @@ func eachOutputSubschema(rewrite func(map[string]any) int) func(map[string]any) 
 	var walk func(v any) int
 	walk = func(v any) int {
 		count := 0
-		switch s := v.(type) {
+		switch str := v.(type) {
 		case []any:
-			for _, e := range s {
+			for _, e := range str {
 				count += walk(e)
 			}
 		case map[string]any:
-			for _, e := range s {
+			for _, e := range str {
 				count += walk(e)
 			}
-			count += rewrite(s)
+			count += rewrite(str)
 		}
 
 		return count
 	}
 
-	return eachOutputSchema(func(s map[string]any) int { return walk(s) })
+	return eachOutputSchema(func(str map[string]any) int { return walk(str) })
 }
 
 // openapiDiff is every semantic difference between the committed document and

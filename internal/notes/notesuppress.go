@@ -127,7 +127,7 @@ func SuppressNotes(
 			pending = append(pending, i)
 		}
 	}
-	var tx *int64
+	var txn *int64
 	if !dryRun && len(pending) > 0 {
 		ops := make([]chaosdial.Op, 0, len(pending))
 		for _, i := range pending {
@@ -144,7 +144,7 @@ func SuppressNotes(
 				Violations: res.Violations,
 			}
 		}
-		tx = res.Tx
+		txn = res.Tx
 		for _, i := range pending {
 			notes[i].Status = suppressed
 		}
@@ -163,7 +163,7 @@ func SuppressNotes(
 			AlreadySuppressed: countSuppression(notes, alreadySuppressed),
 			NotFound:          countSuppression(notes, notFound),
 		},
-		Tx: tx,
+		Tx: txn,
 	}, nil
 }
 
@@ -248,7 +248,7 @@ func RestoreNotes(
 	if len(refused) > 0 {
 		return RestoreNotesResult{}, refusedBatch(refused, len(ids))
 	}
-	var tx *int64
+	var txID *int64
 	if len(ops) > 0 {
 		res, err := dial.Admit(ctx, ops, scope, nil)
 		if err != nil {
@@ -261,7 +261,7 @@ func RestoreNotes(
 				Violations: res.Violations,
 			}
 		}
-		tx = res.Tx
+		txID = res.Tx
 	}
 	count := func(status string) int {
 		count := 0
@@ -277,7 +277,7 @@ func RestoreNotes(
 	return RestoreNotesResult{
 		Notes:  notes,
 		Totals: RestoreTotals{Restored: count(restored), NotSuppressed: count("not_suppressed"), NotFound: count(notFound)},
-		Tx:     tx,
+		Tx:     txID,
 	}, nil
 }
 

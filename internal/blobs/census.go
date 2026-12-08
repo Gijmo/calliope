@@ -94,7 +94,8 @@ func RunCensus(ctx context.Context, deps Deps, opts Options) (Report, error) {
 
 	stored := []string{}
 	if hasSnapshot {
-		if stored, err = deps.GC.ListIDsUpTo(ctx, snapshot); err != nil {
+		stored, err = deps.GC.ListIDsUpTo(ctx, snapshot)
+		if err != nil {
 			return report, fmt.Errorf("blobs.GcStore.ListIDsUpTo: %w", err)
 		}
 	}

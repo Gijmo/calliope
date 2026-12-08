@@ -165,12 +165,14 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 		identity := mtls.NewSource(context.Background())
 		defer identity.Close()
 		var err error
-		if be, err = pgBackend(ctx, cfg, identity); err != nil {
+		be, err = pgBackend(ctx, cfg, identity)
+		if err != nil {
 			return err
 		}
 	}
 	defer be.closer()
-	if err := be.ensureSchemas(ctx); err != nil {
+	err := be.ensureSchemas(ctx)
+	if err != nil {
 		return err
 	}
 

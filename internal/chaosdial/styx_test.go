@@ -55,7 +55,7 @@ type made struct{ token, styx string }
 
 func twins(t *testing.T, client *countingDial) []made {
 	t.Helper()
-	var out []made
+	out := make([]made, 0, 2)
 	for _, styx := range []string{testAlphaBravoCharli, "delta-echoes-foxtro"} {
 		token := mustAdmit(t, client, []Op{OpCreate(testNote, "twin")}).Minted[0]
 		client.AssignStyx(token, styx)
@@ -67,7 +67,7 @@ func twins(t *testing.T, client *countingDial) []made {
 }
 
 func styxes(m []made) []string {
-	out := []string{}
+	out := make([]string, 0, len(m))
 	for _, x := range m {
 		out = append(out, x.styx)
 	}
@@ -157,7 +157,7 @@ func TestResolveStyxMissingAndEmpty(t *testing.T) {
 func TestResolveStyxCallsStayFixedWhateverTheBatch(t *testing.T) {
 	t.Parallel()
 	client := &countingDial{Fixture: NewFixture()}
-	refs := []string{}
+	refs := make([]string, 0, 25)
 	words := []string{"river", "mango", "cedar", "lunar", "ember"}
 	for i := range 25 {
 		token := mustAdmit(t, client, []Op{OpCreate(testNote, "n")}).Minted[0]

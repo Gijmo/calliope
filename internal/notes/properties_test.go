@@ -41,17 +41,21 @@ func TestSetPropertiesAssertsEdgesFrontmatterAndTags(t *testing.T) {
 	ident := mintNote(t, fixture, "Brain Soup/A", store)
 	target := mintNote(t, fixture, "Brain Soup/Target", store)
 	before := len(fixture.Admits)
-	fm := "status: seed\nup: \"[[Target]]\""
+	frontmatter := "status: seed\nup: \"[[Target]]\""
 	setPropertiesResult := setProps(t, fixture, store, SetPropertiesInput{
 		ContainerID: ident,
 		Properties:  []Property{prop("status", lit("seed")), prop(testChildof, node(target))},
 		Tags:        []string{"Interest/Health"},
-		Frontmatter: &fm,
+		Frontmatter: &frontmatter,
 	})
 	if setPropertiesResult.NodeID != ident {
 		t.Fatalf("node_id = %s", setPropertiesResult.NodeID)
 	}
-	same(t, sorted(setPropertiesResult.Added), sorted([]string{testStatusSeed, "childOf=" + target, "frontmatter=" + fm}))
+	same(
+		t,
+		sorted(setPropertiesResult.Added),
+		sorted([]string{testStatusSeed, "childOf=" + target, "frontmatter=" + frontmatter}),
+	)
 	same(t, setPropertiesResult.Removed, []string{})
 	same(t, setPropertiesResult.TagsAdded, []string{testInterestHealth})
 	same(t, setPropertiesResult.TagsSkipped, []string{})

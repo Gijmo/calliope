@@ -126,7 +126,7 @@ func TestErosChunkIdentitiesArriveAsNumbersOrStrings(t *testing.T) {
 		{testSourceID: nil, testDocID: nil, title: 5, testSnippet: 6, testScore: "high"},
 	}})}
 	res, _ := NewErosSearchProvider(caller).Search(bg, "x", "", 0)
-	ids := []string{}
+	ids := make([]string, 0, len(res.Hits))
 	for _, h := range res.Hits {
 		ids = append(ids, h.ID)
 	}

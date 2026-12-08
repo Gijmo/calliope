@@ -40,15 +40,20 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 	blobIDs := map[int]string{}
 
 	checked := map[int][]SlotFact{}
-	for index, op := range ops {
-		if !slices.Contains(opKinds, op.Kind) {
-			return WriteResult{}, placementErr(CodeBadArgs, "write_container: ops[%d]: unknown op %s", index, jsString(op.Kind))
+	for index, operation := range ops {
+		if !slices.Contains(opKinds, operation.Kind) {
+			return WriteResult{}, placementErr(
+				CodeBadArgs,
+				"write_container: ops[%d]: unknown op %s",
+				index,
+				jsString(operation.Kind),
+			)
 		}
-		if op.Kind == KindAdd && op.Ref != nil {
+		if operation.Kind == KindAdd && operation.Ref != nil {
 			continue
 		}
-		if (op.Kind == KindAdd || op.Kind == KindUpdate) && op.Facts != nil {
-			facts, err := ValidateSlotFacts(op.Facts, op.Text, op.Kind)
+		if (operation.Kind == KindAdd || operation.Kind == KindUpdate) && operation.Facts != nil {
+			facts, err := ValidateSlotFacts(operation.Facts, operation.Text, operation.Kind)
 			if err != nil {
 				return WriteResult{}, err
 			}
@@ -57,38 +62,38 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 	}
 
 	surviving := []survivor{}
-	for index, op := range ops {
+	for index, operation := range ops {
 		if place, ok := routing.Places[index]; ok {
 			blobIDs[index] = place.BlobID
-			surviving = append(surviving, survivor{index: index, op: op, blobID: place.BlobID})
+			surviving = append(surviving, survivor{index: index, op: operation, blobID: place.BlobID})
 
 			continue
 		}
-		switch op.Kind {
+		switch operation.Kind {
 		case KindAdd:
-			blobID, err := facet.Blobs.Mint(ctx, op.Text)
+			blobID, err := facet.Blobs.Mint(ctx, operation.Text)
 			if err != nil {
 				return WriteResult{}, fmt.Errorf("blobs.ProseStore.Mint: %w", err)
 			}
 			blobIDs[index] = blobID
-			surviving = append(surviving, survivor{index: index, op: op, blobID: blobID, facts: checked[index]})
+			surviving = append(surviving, survivor{index: index, op: operation, blobID: blobID, facts: checked[index]})
 		case KindUpdate:
-			blobID, err := facet.Blobs.Mint(ctx, op.Text)
+			blobID, err := facet.Blobs.Mint(ctx, operation.Text)
 			if err != nil {
 				return WriteResult{}, fmt.Errorf("blobs.ProseStore.Mint: %w", err)
 			}
 			blobIDs[index] = blobID
 			facts := checked[index]
-			if blobID == op.OldBlobID {
+			if blobID == operation.OldBlobID {
 				if len(facts) > 0 {
-					surviving = append(surviving, survivor{index: index, op: op, blobID: blobID, factsOnly: true, facts: facts})
+					surviving = append(surviving, survivor{index: index, op: operation, blobID: blobID, factsOnly: true, facts: facts})
 				}
 
 				continue
 			}
-			surviving = append(surviving, survivor{index: index, op: op, blobID: blobID, facts: facts})
+			surviving = append(surviving, survivor{index: index, op: operation, blobID: blobID, facts: facts})
 		default:
-			surviving = append(surviving, survivor{index: index, op: op})
+			surviving = append(surviving, survivor{index: index, op: operation})
 		}
 	}
 	if len(surviving) == 0 {
@@ -135,9 +140,9 @@ func WriteContainer(ctx context.Context, facet *Facet, container string, ops []O
 		}
 	}
 	removedOrigins := []string{}
-	for i, op := range ops {
-		if _, unplaced := routing.Unplaces[i]; op.Kind == KindRemove && !unplaced {
-			removedOrigins = append(removedOrigins, op.Slot)
+	for i, operation := range ops {
+		if _, unplaced := routing.Unplaces[i]; operation.Kind == KindRemove && !unplaced {
+			removedOrigins = append(removedOrigins, operation.Slot)
 		}
 	}
 	out := WriteResult{Applied: []int{}, Minted: minted, BlobIDs: blobIDs, Tx: res.Tx}
@@ -204,21 +209,21 @@ func composeOp(
 	routing *Routing,
 	text survivor,
 ) (ops []chaosdial.Op, expects []chaosdial.Expect, isAdd bool, err error) {
-	dial, op := facet.Dial, text.op
+	dial, opn := facet.Dial, text.op
 	if place, ok := routing.Places[text.index]; ok {
-		label := "b:" + op.Position
+		label := "b:" + opn.Position
 		expects = []chaosdial.Expect{chaosdial.ExpectHeldBlob(place.Origin, PredContent, place.BlobID)}
 
-		return BirthOps(container, label, op.Position, RefFact(place.Origin)), expects, true, nil
+		return BirthOps(container, label, opn.Position, RefFact(place.Origin)), expects, true, nil
 	}
-	switch op.Kind {
+	switch opn.Kind {
 	case KindAdd:
-		label := "b:" + op.Position
+		label := "b:" + opn.Position
 
 		return BirthOps(
 			container,
 			label,
-			op.Position,
+			opn.Position,
 			ContentFact(text.blobID),
 			SlotFactOps(label, text.facts)...,
 		), nil, true, nil
@@ -227,27 +232,27 @@ func composeOp(
 
 		return ops, expects, false, err
 	case KindReorder:
-		if op.Guard {
+		if opn.Guard {
 			expects = []chaosdial.Expect{
-				{S: op.Slot, Predicate: PredPosition, Held: []chaosdial.Held{chaosdial.HeldLiteral(op.OldPosition)}},
+				{S: opn.Slot, Predicate: PredPosition, Held: []chaosdial.Held{chaosdial.HeldLiteral(opn.OldPosition)}},
 			}
 		}
 
-		return RepositionOps(op.Slot, op.OldPosition, op.Position), expects, false, nil
+		return RepositionOps(opn.Slot, opn.OldPosition, opn.Position), expects, false, nil
 	}
 	if origin, ok := routing.Unplaces[text.index]; ok {
-		expects = []chaosdial.Expect{expectRef(op.Slot, origin)}
-		if op.BlobID != "" {
-			expects = append(expects, chaosdial.ExpectHeldBlob(origin, PredContent, op.BlobID))
+		expects = []chaosdial.Expect{expectRef(opn.Slot, origin)}
+		if opn.BlobID != "" {
+			expects = append(expects, chaosdial.ExpectHeldBlob(origin, PredContent, opn.BlobID))
 		}
-		held, err := HeldGraphs(ctx, dial, op.Slot, container, op.Position, RefFact(origin))
+		held, err := HeldGraphs(ctx, dial, opn.Slot, container, opn.Position, RefFact(origin))
 
-		return RemoveOps(op.Slot, container, op.Position, RefFact(origin), held), expects, false, err
+		return RemoveOps(opn.Slot, container, opn.Position, RefFact(origin), held), expects, false, err
 	}
-	expects = []chaosdial.Expect{chaosdial.ExpectHeldBlob(op.Slot, PredContent, op.BlobID)}
-	held, err := HeldGraphs(ctx, dial, op.Slot, container, op.Position, ContentFact(op.BlobID))
+	expects = []chaosdial.Expect{chaosdial.ExpectHeldBlob(opn.Slot, PredContent, opn.BlobID)}
+	held, err := HeldGraphs(ctx, dial, opn.Slot, container, opn.Position, ContentFact(opn.BlobID))
 
-	return RemoveOps(op.Slot, container, op.Position, ContentFact(op.BlobID), held), expects, false, err
+	return RemoveOps(opn.Slot, container, opn.Position, ContentFact(opn.BlobID), held), expects, false, err
 }
 
 // composeUpdate is the ops and expectations of an update: the repoint, the
@@ -258,21 +263,21 @@ func composeUpdate(
 	routing *Routing,
 	text survivor,
 ) ([]chaosdial.Op, []chaosdial.Expect, error) {
-	dial, op := facet.Dial, text.op
+	dial, operation := facet.Dial, text.op
 	ops := []chaosdial.Op{}
 	expects := []chaosdial.Expect{}
-	target := op.Slot
+	target := operation.Slot
 	if origin, ok := routing.Routed[text.index]; ok {
 		target = origin
-		expects = append(expects, expectRef(op.Slot, origin))
+		expects = append(expects, expectRef(operation.Slot, origin))
 	}
 	if !text.factsOnly {
-		expects = append(expects, chaosdial.ExpectHeldBlob(target, PredContent, op.OldBlobID))
-		heldIn, err := ContentHeldGraphs(ctx, dial, target, op.OldBlobID)
+		expects = append(expects, chaosdial.ExpectHeldBlob(target, PredContent, operation.OldBlobID))
+		heldIn, err := ContentHeldGraphs(ctx, dial, target, operation.OldBlobID)
 		if err != nil {
 			return nil, nil, err
 		}
-		ops = append(ops, RepointOps(target, op.OldBlobID, text.blobID, heldIn)...)
+		ops = append(ops, RepointOps(target, operation.OldBlobID, text.blobID, heldIn)...)
 	}
 	sent := slices.ContainsFunc(text.facts, func(f SlotFact) bool { return f.Predicate == contenthash })
 	carried := slices.Clone(text.facts)
@@ -289,7 +294,7 @@ func composeUpdate(
 		}
 	}
 	if !sent && heldHash {
-		carried = append(carried, LiteralFact(contenthash, TextHash(op.Text)))
+		carried = append(carried, LiteralFact(contenthash, TextHash(operation.Text)))
 	}
 	if slices.ContainsFunc(carried, func(f SlotFact) bool { return f.Predicate == spanfrom || f.Predicate == spanto }) {
 		edges, err := dial.Edges(ctx, target)

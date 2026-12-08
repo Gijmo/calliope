@@ -127,7 +127,7 @@ type resolvedPin struct {
 }
 
 // utf16Slice is JavaScript's text.slice(from, to) over UTF-16 code units.
-func utf16Slice(text string, from, to int) string {
+func utf16Slice(text string, from, dest int) string {
 	units := utf16.Encode([]rune(text))
 	clamp := func(i int) int {
 		if i < 0 {
@@ -136,7 +136,7 @@ func utf16Slice(text string, from, to int) string {
 
 		return max(0, min(i, len(units)))
 	}
-	f, t := clamp(from), clamp(to)
+	f, t := clamp(from), clamp(dest)
 	if f >= t {
 		return ""
 	}

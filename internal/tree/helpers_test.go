@@ -349,7 +349,7 @@ func deref(p *string) string {
 }
 
 func texts(blocks []Block) []string {
-	out := []string{}
+	out := make([]string, 0, len(blocks))
 	for _, b := range blocks {
 		out = append(out, deref(b.Text))
 	}
@@ -358,7 +358,7 @@ func texts(blocks []Block) []string {
 }
 
 func positions(blocks []Block) []string {
-	out := []string{}
+	out := make([]string, 0, len(blocks))
 	for _, b := range blocks {
 		out = append(out, b.Position)
 	}

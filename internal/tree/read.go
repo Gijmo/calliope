@@ -252,7 +252,8 @@ func ReadContainer(ctx context.Context, facet *Facet, container string, opts Rea
 	}
 	homes := map[string]string{}
 	if opts.AsOfTx == nil {
-		if homes, err = originHomes(ctx, facet, slots); err != nil {
+		homes, err = originHomes(ctx, facet, slots)
+		if err != nil {
 			return ReadResult{}, err
 		}
 	}
@@ -450,7 +451,8 @@ func ReadContainers(
 		if opts.Facts {
 			preds = append(preds, SlotFactPredicates...)
 		}
-		if slotRows, err = dial.QuadsFrom(ctx, allSlots, nil, preds, ""); err != nil {
+		slotRows, err = dial.QuadsFrom(ctx, allSlots, nil, preds, "")
+		if err != nil {
 			return ReadContainersResult{}, fmt.Errorf("chaosdial.Dial.QuadsFrom: %w", err)
 		}
 	}
@@ -532,7 +534,8 @@ func ReadContainers(
 	}
 	texts := map[string]string{}
 	if len(ids) > 0 {
-		if texts, err = facet.Blobs.GetTexts(ctx, ids); err != nil {
+		texts, err = facet.Blobs.GetTexts(ctx, ids)
+		if err != nil {
 			return ReadContainersResult{}, fmt.Errorf("blobs.ProseStore.GetTexts: %w", err)
 		}
 	}

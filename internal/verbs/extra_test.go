@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
@@ -15,8 +17,10 @@ import (
 	"git.notusmi.com/rob/calliope/internal/tree"
 )
 
-func textOf(r *mcp.CallToolResult) string {
-	return r.Content[0].(*mcp.TextContent).Text
+func textOf(t *testing.T, r *mcp.CallToolResult) string {
+	t.Helper()
+
+	return asserts.As[*mcp.TextContent](t, r.Content[0]).Text
 }
 
 func TestFailureNamesTheMissAndKeepsTheFaultsApart(t *testing.T) {
@@ -43,8 +47,8 @@ func TestFailureNamesTheMissAndKeepsTheFaultsApart(t *testing.T) {
 		{"note other", noteFailure(errBoom), testInternalBoom},
 	}
 	for _, c := range cases {
-		if !c.got.IsError || textOf(c.got) != c.want {
-			t.Errorf("%s = %q, want %q", c.name, textOf(c.got), c.want)
+		if !c.got.IsError || textOf(t, c.got) != c.want {
+			t.Errorf("%s = %q, want %q", c.name, textOf(t, c.got), c.want)
 		}
 	}
 }
@@ -117,16 +121,16 @@ func TestSearchFiltersTheHiddenAndSurfacesAFailure(t *testing.T) {
 	deps := Deps{Chaos: facet, Search: fixedSearch{res: search.SearchResponse{Hits: []search.SearchHit{{ID: "a"}}}}}
 	failing := Deps{Chaos: facet, Search: fixedSearch{err: errDown}}
 	res := callOn(t, failing, search2, map[string]any{testQuery: "q"})
-	if !res.IsError || !strings.HasPrefix(textOf(res), "internal: down") {
-		t.Errorf("a failing provider = %q", textOf(res))
+	if !res.IsError || !strings.HasPrefix(textOf(t, res), "internal: down") {
+		t.Errorf("a failing provider = %q", textOf(t, res))
 	}
 	ok := callOn(t, deps, search2, map[string]any{testQuery: "q", "scope": "s", "k": 3})
-	if ok.IsError || textOf(ok) != "1 hit(s)." {
-		t.Errorf("a provider hit = %q", textOf(ok))
+	if ok.IsError || textOf(t, ok) != "1 hit(s)." {
+		t.Errorf("a provider hit = %q", textOf(t, ok))
 	}
 	empty := callOn(t, Deps{Search: fixedSearch{}}, search2, map[string]any{testQuery: "q"})
-	if textOf(empty) != "0 hit(s)." {
-		t.Errorf("an empty provider = %q", textOf(empty))
+	if textOf(t, empty) != "0 hit(s)." {
+		t.Errorf("an empty provider = %q", textOf(t, empty))
 	}
 }
 

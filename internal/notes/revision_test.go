@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
@@ -19,7 +21,7 @@ func bRev() RevisionRow {
 }
 
 func bIDs(rows []RevisionRow) []int64 {
-	out := []int64{}
+	out := make([]int64, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, r.ID)
 	}
@@ -177,11 +179,11 @@ func TestPgRevisionStoreEnsureSchemaRunsTheDDL(t *testing.T) {
 
 func TestPgRevisionStoreImports(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{}
-	pgRevisionStore := NewPgRevisionStore(db, nil)
+	database := &fakeDB{}
+	pgRevisionStore := NewPgRevisionStore(database, nil)
 	revisionRow := bRev()
 	bMust(t, pgRevisionStore.ImportRevision(bg, revisionRow))
-	call := db.calls[0]
+	call := database.calls[0]
 	for _, want := range []string{
 		"INSERT INTO file_revisions " +
 			"(" + revColumns + ")", "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)", "ON CONFLICT (id) DO NOTHING",
@@ -206,7 +208,7 @@ func TestPgRevisionStoreImports(t *testing.T) {
 		Object:     new("o"),
 	}
 	bMust(t, pgRevisionStore.ImportDelta(bg, revisionDeltaRow))
-	call = db.calls[1]
+	call = database.calls[1]
 	if !strings.Contains(call.sql, "INSERT INTO revision_deltas (id, revision_id, op, subject, predicate, object)") ||
 		!strings.Contains(call.sql, "ON CONFLICT (id) DO NOTHING") {
 		t.Errorf("delta sql = %s", call.sql)
@@ -232,12 +234,12 @@ func TestPgRevisionStoreImports(t *testing.T) {
 
 func TestPgRevisionStoreRevisionsByIdAndByFilters(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{answers: []answer{{rows: [][]any{bRevRow()}}}}
-	pgRevisionStore := NewPgRevisionStore(db, nil)
+	dbConn := &fakeDB{answers: []answer{{rows: [][]any{bRevRow()}}}}
+	pgRevisionStore := NewPgRevisionStore(dbConn, nil)
 	rows, err := pgRevisionStore.Revisions(bg, RevisionQuery{ID: new(int64(101))})
 	bMust(t, err)
-	bEq(t, "by id sql", db.calls[0].sql, "SELECT "+revColumns+" FROM file_revisions WHERE id = $1")
-	bEq(t, "by id args", db.calls[0].args, []any{int64(101)})
+	bEq(t, "by id sql", dbConn.calls[0].sql, "SELECT "+revColumns+" FROM file_revisions WHERE id = $1")
+	bEq(t, "by id args", dbConn.calls[0].args, []any{int64(101)})
 	if len(rows) != 1 || rows[0].FilePath != testBrainSoupANote || *rows[0].CapturedAt != "2026-05-20T12:00:00.000Z" ||
 		rows[0].PriorFilePath != nil || *rows[0].GitBlobSHA != "blob1" {
 		t.Errorf("rows = %+v", rows)
@@ -247,35 +249,35 @@ func TestPgRevisionStoreRevisionsByIdAndByFilters(t *testing.T) {
 	zoned[13] = time.Date(2026, 5, 20, 8, 0, 0, 0, time.FixedZone("EDT", -4*3600))
 	unstamped := bRevRow()
 	unstamped[13] = nil
-	db = &fakeDB{answers: []answer{{rows: [][]any{zoned, unstamped}}, {}, {}}}
-	pgRevisionStore = NewPgRevisionStore(db, nil)
+	dbConn = &fakeDB{answers: []answer{{rows: [][]any{zoned, unstamped}}, {}, {}}}
+	pgRevisionStore = NewPgRevisionStore(dbConn, nil)
 	rows, err = pgRevisionStore.Revisions(bg, RevisionQuery{FilePath: new("a.md"), Repo: new(testVault), Limit: new(5)})
 	bMust(t, err)
 	bEq(t, "captured", [2]any{*rows[0].CapturedAt, rows[1].CapturedAt}, [2]any{"2026-05-20T12:00:00.000Z", (*string)(nil)})
 	bEq(
 		t,
 		"filtered sql",
-		db.calls[0].sql,
+		dbConn.calls[0].sql,
 		"SELECT "+revColumns+" FROM file_revisions WHERE file_path = $2 AND repo = $3 ORDER BY captured_at DESC NULLS "+
 			"LAST, id DESC LIMIT $1",
 	)
-	bEq(t, "filtered args", db.calls[0].args, []any{5, "a.md", testVault})
+	bEq(t, "filtered args", dbConn.calls[0].args, []any{5, "a.md", testVault})
 
 	_, err = pgRevisionStore.Revisions(bg, RevisionQuery{Repo: new(testVault)})
 	bMust(t, err)
 	bEq(
 		t,
 		"repo sql",
-		db.calls[1].sql,
+		dbConn.calls[1].sql,
 		"SELECT "+revColumns+" FROM file_revisions WHERE repo = $2 ORDER BY captured_at DESC NULLS LAST, id DESC LIMIT $1",
 	)
-	bEq(t, "repo args", db.calls[1].args, []any{DefaultRevisionLimit, testVault})
+	bEq(t, "repo args", dbConn.calls[1].args, []any{DefaultRevisionLimit, testVault})
 	_, err = pgRevisionStore.Revisions(bg, RevisionQuery{})
 	bMust(t, err)
 	bEq(
 		t,
 		"bare sql",
-		db.calls[2].sql,
+		dbConn.calls[2].sql,
 		"SELECT "+revColumns+" FROM file_revisions ORDER BY captured_at DESC NULLS LAST, id DESC LIMIT $1",
 	)
 }
@@ -300,16 +302,16 @@ func TestPgRevisionStoreFailuresCarryTheirSpelling(t *testing.T) {
 
 func TestPgRevisionStoreDeltasFor(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{answers: []answer{{rows: [][]any{{int64(1), int64(101), testRemove, "A", nil, "stale"}}}}}
-	deltas, err := NewPgRevisionStore(db, nil).DeltasFor(bg, 101)
+	database := &fakeDB{answers: []answer{{rows: [][]any{{int64(1), int64(101), testRemove, "A", nil, "stale"}}}}}
+	deltas, err := NewPgRevisionStore(database, nil).DeltasFor(bg, 101)
 	bMust(t, err)
 	bEq(
 		t,
 		"sql",
-		db.calls[0].sql,
+		database.calls[0].sql,
 		"SELECT id, revision_id, op, subject, predicate, object FROM revision_deltas WHERE revision_id = $1 ORDER BY id",
 	)
-	bEq(t, "args", db.calls[0].args, []any{int64(101)})
+	bEq(t, "args", database.calls[0].args, []any{int64(101)})
 	if len(deltas) != 1 || deltas[0].ID != 1 || deltas[0].RevisionID != 101 || *deltas[0].Op != testRemove ||
 		deltas[0].Predicate != nil ||
 		*deltas[0].Object != "stale" {
@@ -327,7 +329,7 @@ func TestPgRevisionStoreAuthorship(t *testing.T) {
 		Verb:       testWriteContainer,
 		JTI:        "j",
 	}
-	db := &fakeDB{
+	database := &fakeDB{
 		answers: []answer{
 			{affected: 1},
 			{affected: 0},
@@ -335,12 +337,17 @@ func TestPgRevisionStoreAuthorship(t *testing.T) {
 			{rows: [][]any{{testNotes, int64(4), testHumanAda, testStarCharon, testWriteContainer, "j"}}},
 		},
 	}
-	pgRevisionStore := NewPgRevisionStore(db, nil)
+	pgRevisionStore := NewPgRevisionStore(database, nil)
 	bMust(t, pgRevisionStore.RecordAuthorship(bg, row))
-	bEq(t, "args", db.calls[0].args, []any{testNotes, int64(4), testHumanAda, testStarCharon, testWriteContainer, "j"})
-	if !strings.Contains(db.calls[0].sql, "INSERT INTO write_authorship (scope, tx, authored_by, via, verb, jti)") ||
-		!strings.Contains(db.calls[0].sql, "ON CONFLICT (scope, tx) DO NOTHING") {
-		t.Errorf("sql = %s", db.calls[0].sql)
+	bEq(
+		t,
+		"args",
+		database.calls[0].args,
+		[]any{testNotes, int64(4), testHumanAda, testStarCharon, testWriteContainer, "j"},
+	)
+	if !strings.Contains(database.calls[0].sql, "INSERT INTO write_authorship (scope, tx, authored_by, via, verb, jti)") ||
+		!strings.Contains(database.calls[0].sql, "ON CONFLICT (scope, tx) DO NOTHING") {
+		t.Errorf("sql = %s", database.calls[0].sql)
 	}
 	bMust(t, pgRevisionStore.RecordAuthorship(bg, row))
 	bEq(t, "error", pgRevisionStore.RecordAuthorship(bg, row).Error(), "notes: record authorship: "+errFault.Error())
@@ -348,28 +355,28 @@ func TestPgRevisionStoreAuthorship(t *testing.T) {
 	got, err := pgRevisionStore.AuthorshipFor(bg, testNotes, []int64{4})
 	bMust(t, err)
 	bEq(t, "rows", got, []chaosdial.Authorship{row})
-	bEq(t, "query args", db.calls[3].args, []any{testNotes, []int64{4}})
-	before := len(db.calls)
+	bEq(t, "query args", database.calls[3].args, []any{testNotes, []int64{4}})
+	before := len(database.calls)
 	none, err := pgRevisionStore.AuthorshipFor(bg, testNotes, nil)
 	bMust(t, err)
-	bEq(t, "no txs", [2]any{none, len(db.calls)}, [2]any{[]chaosdial.Authorship{}, before})
+	bEq(t, "no txs", [2]any{none, len(database.calls)}, [2]any{[]chaosdial.Authorship{}, before})
 }
 
 func TestPgRevisionStoreClaimJtiPrunesThenInserts(t *testing.T) {
 	t.Parallel()
 	now := time.Unix(1_000_000, 0)
-	db := &fakeDB{answers: []answer{{}, {affected: 1}, {}, {affected: 0}, {err: errFault}, {}, {err: errFault}}}
-	pgRevisionStore := NewPgRevisionStore(db, func() time.Time { return now })
+	database := &fakeDB{answers: []answer{{}, {affected: 1}, {}, {affected: 0}, {err: errFault}, {}, {err: errFault}}}
+	pgRevisionStore := NewPgRevisionStore(database, func() time.Time { return now })
 
 	spent, err := pgRevisionStore.ClaimJti(bg, "j1", 1_000_100)
 	bMust(t, err)
 	bEq(
 		t,
 		"prune",
-		[2]any{db.calls[0].sql, db.calls[0].args},
+		[2]any{database.calls[0].sql, database.calls[0].args},
 		[2]any{"DELETE FROM act_jti WHERE exp < $1", []any{int64(999_940)}},
 	)
-	bEq(t, "insert", [2]any{db.calls[1].sql, db.calls[1].args}, [2]any{
+	bEq(t, "insert", [2]any{database.calls[1].sql, database.calls[1].args}, [2]any{
 		"INSERT INTO act_jti (jti, exp) VALUES ($1,$2) ON CONFLICT (jti) DO NOTHING", []any{"j1", int64(1_000_100)},
 	})
 	bEq(t, "first claim", spent, true)
@@ -380,12 +387,13 @@ func TestPgRevisionStoreClaimJtiPrunesThenInserts(t *testing.T) {
 	_, err = pgRevisionStore.ClaimJti(bg, "j2", 1)
 	bEq(t, "prune error", err.Error(), "notes: prune jti: "+errFault.Error())
 	_, err = pgRevisionStore.ClaimJti(bg, "j3", 1)
-	bEq(t, "insert error", [2]any{err.Error(), len(db.calls)}, [2]any{"notes: claim jti: " + errFault.Error(), 7})
+	bEq(t, "insert error", [2]any{err.Error(), len(database.calls)}, [2]any{"notes: claim jti: " + errFault.Error(), 7})
 
 	wall := NewPgRevisionStore(&fakeDB{}, nil)
 	_, err = wall.ClaimJti(bg, "j", 1)
 	bMust(t, err)
-	if got := wall.db.(*fakeDB).calls[0].args[0].(int64); got > time.Now().Unix()-59 || got < time.Now().Unix()-62 {
+	if got := asserts.As[int64](t, asserts.As[*fakeDB](t, wall.db).calls[0].args[0]); got > time.Now().Unix()-59 ||
+		got < time.Now().Unix()-62 {
 		t.Errorf("prune cutoff %d is not a minute before now", got)
 	}
 }

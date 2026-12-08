@@ -85,8 +85,8 @@ func ResetConvergeMetrics() {
 // skipped).
 func FactOps(ops []chaosdial.Op) []FactOp {
 	out := []FactOp{}
-	for _, op := range ops {
-		name := op.Name()
+	for _, operation := range ops {
+		name := operation.Name()
 		if name != addedge && name != removeedge {
 			continue
 		}
@@ -94,14 +94,14 @@ func FactOps(ops []chaosdial.Op) []FactOp {
 		if name == addedge {
 			kind = "add"
 		}
-		o, node := "", false
-		if v, ok := op["to_node"].(string); ok {
-			o, node = v, true
-		} else if v, ok := op["to_literal"].(string); ok {
-			o = v
+		object, node := "", false
+		if v, ok := operation["to_node"].(string); ok {
+			object, node = v, true
+		} else if v, ok := operation["to_literal"].(string); ok {
+			object = v
 		}
-		p, _ := op["predicate"].(string)
-		out = append(out, FactOp{Kind: kind, P: p, O: o, Node: node})
+		p, _ := operation["predicate"].(string)
+		out = append(out, FactOp{Kind: kind, P: p, O: object, Node: node})
 	}
 
 	return out
@@ -145,8 +145,9 @@ func BuildQuery(observation Observation) converge.FactsQuery {
 	if len(observation.Holders) > 0 {
 		heldLabel, wantedLabel = observation.Name, ""
 	}
-	wanted := []converge.Fact{}
-	for _, a := range slices.Concat(one, observation.Additive) {
+	additive := slices.Concat(one, observation.Additive)
+	wanted := make([]converge.Fact, 0, len(additive))
+	for _, a := range additive {
 		wanted = append(wanted, converge.Fact{S: observation.Name, P: a.Predicate, O: a.Value, G: observation.Scope})
 	}
 	home := chaosdial.GraphToken(observation.Scope)
@@ -155,13 +156,13 @@ func BuildQuery(observation Observation) converge.FactsQuery {
 		if _, ok := owned[heldEdge.Predicate]; !ok {
 			continue
 		}
-		g := heldEdge.Graph
-		if g == "" || g == home {
-			g = observation.Scope
+		graph := heldEdge.Graph
+		if graph == "" || graph == home {
+			graph = observation.Scope
 		}
 		held = append(
 			held,
-			converge.Fact{S: observation.Name, P: heldEdge.Predicate, O: heldEdge.Value, G: g, Node: heldEdge.IsNode},
+			converge.Fact{S: observation.Name, P: heldEdge.Predicate, O: heldEdge.Value, G: graph, Node: heldEdge.IsNode},
 		)
 	}
 
@@ -220,15 +221,15 @@ func Classify(observation Observation, receipt *converge.Receipt, refusal *conve
 		return &Disagreement{Case: converge.CaseOutcome, Why: fmt.Sprintf("core's verdict is %s, legacy wrote", verdict)}
 	}
 	core := []FactOp{}
-	for _, op := range receipt.Ops {
-		kind := fmt.Sprint(op.Kind)
+	for _, opn := range receipt.Ops {
+		kind := fmt.Sprint(opn.Kind)
 		if kind == "relabel" {
 			continue
 		}
 		if kind != "add" {
 			kind = "retract"
 		}
-		core = append(core, FactOp{Kind: kind, P: op.P, O: op.O, Node: op.Node})
+		core = append(core, FactOp{Kind: kind, P: opn.P, O: opn.O, Node: opn.Node})
 	}
 	differ := differing(observation.LegacyOps, core)
 	coreOutcome := fmt.Sprint(receipt.Outcome)

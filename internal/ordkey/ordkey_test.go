@@ -192,7 +192,7 @@ func TestKeyPointsAtACopy(t *testing.T) {
 		t.Fatalf("Key(%q) = %v", src, got)
 	}
 	src = "changed"
-	if *got != testAbc {
+	if *got != testAbc || *got == src {
 		t.Fatalf("Key aliased its argument: %q", *got)
 	}
 }

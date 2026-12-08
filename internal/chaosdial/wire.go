@@ -77,15 +77,15 @@ func OpAdd(fromID, predicate string, target Target) Op {
 // OpRemove retracts one edge. graph, when not empty, is the 64-hex scope the
 // fact actually lives in; empty, the retraction lands in the batch's scope.
 func OpRemove(fromID, predicate string, target Target, graph string) Op {
-	op := target.fields()
-	op["op"] = removeedge
-	op[fromID2] = fromID
-	op[predicate2] = predicate
+	operation := target.fields()
+	operation["op"] = removeedge
+	operation[fromID2] = fromID
+	operation[predicate2] = predicate
 	if graph != "" {
-		op[graph2] = graph
+		operation[graph2] = graph
 	}
 
-	return op
+	return operation
 }
 
 // Held is one held value of an Expect: the tagged form themis admit accepts.
@@ -247,19 +247,19 @@ func ChaosRows(raw any) ([]any, bool) {
 // asStr is the one scalar-to-string of the wire: a string as itself, a number
 // or boolean spelled, everything else empty.
 func asStr(v any) string {
-	switch x := v.(type) {
+	switch value := v.(type) {
 	case string:
-		return x
+		return value
 	case bool:
-		return strconv.FormatBool(x)
+		return strconv.FormatBool(value)
 	case json.Number:
-		return numberText(x.String())
+		return numberText(value.String())
 	case float64:
-		return numberText(strconv.FormatFloat(x, 'g', -1, 64))
+		return numberText(strconv.FormatFloat(value, 'g', -1, 64))
 	case float32:
-		return numberText(strconv.FormatFloat(float64(x), 'g', -1, 32))
+		return numberText(strconv.FormatFloat(float64(value), 'g', -1, 32))
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
-		return fmt.Sprint(x)
+		return fmt.Sprint(value)
 	}
 
 	return ""

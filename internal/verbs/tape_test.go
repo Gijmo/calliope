@@ -167,7 +167,8 @@ func newRig(t *testing.T, client tapeCase) *rig {
 	}
 	server := NewServer("test", deps)
 	a, z := mcp.NewInMemoryTransports()
-	if _, err := server.Connect(ctx, a, nil); err != nil {
+	_, err = server.Connect(ctx, a, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	reader.session, err = mcp.NewClient(&mcp.Implementation{Name: "tape", Version: "1"}, nil).Connect(ctx, z, nil)

@@ -208,7 +208,8 @@ func (g actGate) asserted(writer http.ResponseWriter, req *http.Request, client 
 
 		return
 	}
-	if err := assertion.Check(tool, args); err != nil {
+	err = assertion.Check(tool, args)
+	if err != nil {
 		refusal(writer, invalid("args do not match the assertion"))
 
 		return

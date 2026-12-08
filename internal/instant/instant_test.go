@@ -1,8 +1,10 @@
 package instant
 
 import (
+	"math"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -439,3 +441,11 @@ const test20261017t18113 = "2026-10-17T18:11:45-04:00"
 const test20261017t2211 = "2026-10-17T22:11:45Z"
 
 const testInstant = "instant"
+
+func TestRenderEasternNamesAnInstantOutOfRange(t *testing.T) {
+	t.Parallel()
+	_, err := RenderEastern(math.MaxInt64)
+	if err == nil || !strings.Contains(err.Error(), "render micros") {
+		t.Fatalf("err = %v", err)
+	}
+}

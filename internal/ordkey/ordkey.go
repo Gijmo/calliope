@@ -93,19 +93,19 @@ func keyAbove(lower string) string {
 func midpoint(lower, upper string) string {
 	var prefix strings.Builder
 	for idx := 0; ; idx++ {
-		lo, hi := int(first)-1, int(last)+1
+		low, high := int(first)-1, int(last)+1
 		if idx < len(lower) {
-			lo = int(lower[idx])
+			low = int(lower[idx])
 		}
 		if idx < len(upper) {
-			hi = int(upper[idx])
+			high = int(upper[idx])
 		}
-		if hi-lo > 1 {
-			prefix.WriteByte(byte((lo + hi) / halve))
+		if high-low > 1 {
+			prefix.WriteByte(byte((low + high) / halve))
 
 			return prefix.String()
 		}
-		prefix.WriteByte(byte(lo))
+		prefix.WriteByte(byte(low))
 	}
 }
 

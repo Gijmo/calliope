@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,7 +83,7 @@ func freePort() (int, error) {
 	}
 	defer func() { _ = listener.Close() }()
 
-	return listener.Addr().(*net.TCPAddr).Port, nil
+	return int(netip.MustParseAddrPort(listener.Addr().String()).Port()), nil
 }
 
 // Engine is a running local engine: Postgres with the calliope and chaos
@@ -119,10 +120,12 @@ type Boot struct {
 func (b Boot) Start(ctx context.Context, payload Payload, root string, onExit func(string)) (*Engine, error) {
 	home := filepath.Join(root, ".grace", "babychaos")
 	dataDir := filepath.Join(home, "pgdata")
-	if err := os.MkdirAll(home, dirMode); err != nil {
+	err := os.MkdirAll(home, dirMode)
+	if err != nil {
 		return nil, fmt.Errorf("os.MkdirAll: %w", err)
 	}
-	if _, err := os.Stat(filepath.Join(dataDir, "PG_VERSION")); err != nil {
+	_, err = os.Stat(filepath.Join(dataDir, "PG_VERSION"))
+	if err != nil {
 		err := InitCluster(ctx, filepath.Join(payload.PGBin, exeName("initdb")), dataDir)
 		if err != nil {
 			return nil, err
@@ -304,14 +307,14 @@ func (c *children) stopAll() {
 
 func (b Boot) probePG(url string) func(context.Context) error {
 	return func(ctx context.Context) error {
-		db, closeConn, err := b.connect(ctx, url)
+		database, closeConn, err := b.connect(ctx, url)
 		if err != nil {
 			return err
 		}
 		defer closeConn()
 		var one int
 
-		return db.QueryRow(ctx, "SELECT 1").Scan(&one)
+		return database.QueryRow(ctx, "SELECT 1").Scan(&one)
 	}
 }
 
@@ -326,22 +329,24 @@ func (b Boot) launch(ctx context.Context, kids *children, payload Payload, dataD
 	}
 	if err := kids.start(
 		"postgres",
-		exec.Command(filepath.Join(payload.PGBin, exeName("postgres")), pgArgs...),
+		exec.CommandContext(context.WithoutCancel(ctx), filepath.Join(payload.PGBin, exeName("postgres")), pgArgs...),
 	); err != nil {
 		return nil, err
 	}
 	base := "postgresql://" + pgUser + "@127.0.0.1:" + strconv.Itoa(pgPort) + "/"
-	if err := b.await(ctx, "postgres", b.probePG(base+"postgres")); err != nil {
+	err = b.await(ctx, "postgres", b.probePG(base+"postgres"))
+	if err != nil {
 		return nil, err
 	}
-	if err := b.ensureDatabases(ctx, base+"postgres", databaseCalliope, databaseChaos); err != nil {
+	err = b.ensureDatabases(ctx, base+"postgres", databaseCalliope, databaseChaos)
+	if err != nil {
 		return nil, err
 	}
 	chaosPort, err := freePort()
 	if err != nil {
 		return nil, err
 	}
-	store := exec.Command(payload.Chaosstore)
+	store := exec.CommandContext(context.WithoutCancel(ctx), payload.Chaosstore)
 	store.Env = append(os.Environ(),
 		"CHAOS_BIGINT_DATABASE_URL="+base+databaseChaos,
 		"STELLAR_REST_PLAINTEXT_PORT="+strconv.Itoa(chaosPort),
@@ -369,16 +374,16 @@ func (b Boot) launch(ctx context.Context, kids *children, payload Payload, dataD
 
 // ensureDatabases creates each named database the cluster lacks.
 func (b Boot) ensureDatabases(ctx context.Context, adminURL string, names ...string) error {
-	db, closeConn, err := b.connect(ctx, adminURL)
+	dbConn, closeConn, err := b.connect(ctx, adminURL)
 	if err != nil {
 		return err
 	}
 	defer closeConn()
 	for _, name := range names {
 		var one int
-		err := db.QueryRow(ctx, `SELECT 1 FROM pg_database WHERE datname = $1`, name).Scan(&one)
+		err := dbConn.QueryRow(ctx, `SELECT 1 FROM pg_database WHERE datname = $1`, name).Scan(&one)
 		if errors.Is(err, pgx.ErrNoRows) {
-			_, err = db.Exec(ctx, "CREATE DATABASE "+name)
+			_, err = dbConn.Exec(ctx, "CREATE DATABASE "+name)
 		}
 		if err != nil {
 			return fmt.Errorf("pgdb.DB.Exec: %w", err)

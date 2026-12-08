@@ -208,14 +208,15 @@ func TestAPlantedCycleReadsDanglingAndTerminates(t *testing.T) {
 		chaosdial.OpAdd("y", "tree_position", chaosdial.Literal("a1")),
 		chaosdial.OpAdd("y", PredRef, chaosdial.Node("x")),
 	}, testNotes)
-	x, y := res.Minted[0], res.Minted[1]
+	value, y := res.Minted[0], res.Minted[1]
 	blocks := rig.read(client, ReadOpts{}).Blocks
-	if len(blocks) != 2 || blocks[0].Slot != x || !blocks[0].Dangling || blocks[0].Ref.Slot != y || blocks[1].Slot != y ||
+	if len(blocks) != 2 || blocks[0].Slot != value || !blocks[0].Dangling || blocks[0].Ref.Slot != y ||
+		blocks[1].Slot != y ||
 		!blocks[1].Dangling ||
-		blocks[1].Ref.Slot != x {
+		blocks[1].Ref.Slot != value {
 		t.Fatalf("blocks = %+v", blocks)
 	}
-	_, err := WriteContainer(bg, rig.facet, client, []Op{addRef(x, "a2")}, "")
+	_, err := WriteContainer(bg, rig.facet, client, []Op{addRef(value, "a2")}, "")
 	_ = placementCode(t, err, CodeBadArgs)
 }
 
@@ -332,8 +333,9 @@ func TestAnOriginRemovedWithItsOnlyPlacementNeedsNoOrphanFlag(t *testing.T) {
 	rig := newRig(t)
 	arg, origin := rig.withBlock("a", "both")
 	rig.place(arg, origin, "b0")
-	ops := []Op{}
-	for _, b := range rig.read(arg, ReadOpts{}).Blocks {
+	blocks := rig.read(arg, ReadOpts{}).Blocks
+	ops := make([]Op, 0, len(blocks))
+	for _, b := range blocks {
 		ops = append(ops, remove(b.Slot, b.Position, deref(b.BlobID)))
 	}
 	w := rig.write(arg, ops)
@@ -369,7 +371,7 @@ func TestContainerHistoryListsEditsMadeAtTheOrigin(t *testing.T) {
 	writeResult := r.write(a, []Op{update(origin, deref(r.block(a, origin).BlobID), "h2")})
 	hist, err := ContainerHistory(bg, r.facet, b)
 	noErr(t, err)
-	txs := []int64{}
+	txs := make([]int64, 0, len(hist))
 	for _, h := range hist {
 		txs = append(txs, h.Tx)
 	}

@@ -105,7 +105,8 @@ func (s *Store) Search(ctx context.Context, query, scope string, key int) (searc
 func (s *Store) Mentions(ctx context.Context, nodeID string) (search.MentionsResponse, error) {
 	empty := search.MentionsResponse{Linked: []search.Mention{}, Unlinked: []search.Mention{}}
 	title := titleOf(nodeID)
-	if err := s.ensureSearch(ctx); err != nil {
+	err := s.ensureSearch(ctx)
+	if err != nil {
 		return empty, nil
 	}
 	linked, err := s.linkedMentions(ctx, nodeID, title)
@@ -198,7 +199,8 @@ func (s *Store) unindex(ctx context.Context, nodeID string) {
 }
 
 func (s *Store) ftsHits(ctx context.Context, query, scope string, limit int) ([]search.SearchHit, error) {
-	if err := s.ensureSearch(ctx); err != nil {
+	err := s.ensureSearch(ctx)
+	if err != nil {
 		return nil, err
 	}
 	var scoped any

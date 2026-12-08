@@ -190,10 +190,12 @@ func CreateNote(
 		block = tree.BirthOps(title, bornBlockLabel, BornBlockPosition, tree.ContentFact(blobID))
 		wantMinted = 2
 	}
-	ops := []chaosdial.Op{chaosdial.OpCreate(NoteKind, title)}
-	ops = append(ops, edgeBatch(title, title, hasType, parent)...)
-	ops = append(ops, attrOps...)
-	ops = append(ops, block...)
+	ops := slices.Concat(
+		[]chaosdial.Op{chaosdial.OpCreate(NoteKind, title)},
+		edgeBatch(title, title, hasType, parent),
+		attrOps,
+		block,
+	)
 	mint, err := dial.Admit(ctx, ops, scope, nil)
 	if err != nil {
 		return CreateNoteResult{}, fmt.Errorf("%w", err)

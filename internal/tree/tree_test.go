@@ -29,7 +29,7 @@ func TestTreeResolvesZeroOneAndManyMembersInPositionOrder(t *testing.T) {
 		}
 	}
 	tree := rig.tree(doc)
-	got := []string{}
+	got := make([]string, 0, len(tree))
 	for _, s := range tree {
 		got = append(got, s.Position+":"+blobOf(t, s))
 	}
@@ -80,26 +80,27 @@ func TestTreeReordersWithoutMintingAndRepointsWithoutReordering(t *testing.T) {
 	t.Parallel()
 	rig := newRig(t)
 	doc := rig.note("doc")
-	s1 := admit(t, rig.dial, BirthOps(doc, "b:a0", "a0", ContentFact("1")), testNotes).Minted[0]
-	s2 := admit(t, rig.dial, BirthOps(doc, "b:a1", "a1", ContentFact("2")), testNotes).Minted[0]
-	reorderOps := RepositionOps(s1, "a0", "a1V")
+	first := admit(t, rig.dial, BirthOps(doc, "b:a0", "a0", ContentFact("1")), testNotes).Minted[0]
+	second := admit(t, rig.dial, BirthOps(doc, "b:a1", "a1", ContentFact("2")), testNotes).Minted[0]
+	reorderOps := RepositionOps(first, "a0", "a1V")
 	for _, o := range reorderOps {
 		if o.Name() == testCreatenode {
 			t.Fatal("a reorder minted")
 		}
 	}
 	admit(t, rig.dial, reorderOps, testNotes)
-	got := []string{}
-	for _, s := range rig.tree(doc) {
+	slots := rig.tree(doc)
+	got := make([]string, 0, len(slots))
+	for _, s := range slots {
 		got = append(got, s.Slot)
 	}
-	eq(t, got, []string{s2, s1}, "order after the reorder")
+	eq(t, got, []string{second, first}, "order after the reorder")
 
-	held, err := ContentHeldGraphs(bg, rig.dial, s2, "2")
+	held, err := ContentHeldGraphs(bg, rig.dial, second, "2")
 	noErr(t, err)
-	admit(t, rig.dial, RepointOps(s2, "2", "9", held), testNotes)
+	admit(t, rig.dial, RepointOps(second, "2", "9", held), testNotes)
 	for _, s := range rig.tree(doc) {
-		if s.Slot == s2 && (blobOf(t, s) != "9" || s.Position != "a1") {
+		if s.Slot == second && (blobOf(t, s) != "9" || s.Position != "a1") {
 			t.Fatalf("repointed slot = %+v", s)
 		}
 	}
@@ -134,7 +135,7 @@ func TestTreeIsolatesTenants(t *testing.T) {
 	r := newRig(t)
 	doc := r.note("doc")
 	admit(t, r.dial, BirthOps(doc, "b:a0", "a0", ContentFact("8")), "documents")
-	scopes := []string{}
+	scopes := make([]string, 0, len(r.dial.Admits))
 	for _, a := range r.dial.Admits {
 		scopes = append(scopes, a.Scope)
 		if a.Scope == testNotes {

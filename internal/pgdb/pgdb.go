@@ -34,13 +34,15 @@ func Open(ctx context.Context, dsn string, src dbauth.SVIDSource) (*pgxpool.Pool
 	if err != nil {
 		return nil, fmt.Errorf("pgdb: parse config: %w", err)
 	}
-	if err := dbauth.ConfigureFromEnv(&cfg.ConnConfig.Config, src); err != nil {
+	err = dbauth.ConfigureFromEnv(&cfg.ConnConfig.Config, src)
+	if err != nil {
 		return nil, fmt.Errorf("pgdb: configure: %w", err)
 	}
 	cfg.ConnConfig.Tracer = otelpgx.NewTracer()
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err == nil {
-		if err = pool.Ping(ctx); err != nil {
+		err = pool.Ping(ctx)
+		if err != nil {
 			pool.Close()
 			pool = nil
 		}

@@ -97,7 +97,7 @@ func assertSameTenant(
 // as a conflict. The author rides ctx.
 func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string) (MoveResult, error) {
 	tenant = tenantOrDefault(tenant)
-	from, to, slots := args.From, args.To, args.Slots
+	from, target, slots := args.From, args.To, args.Slots
 	where := args.Position
 	if where == "" {
 		where = MoveEnd
@@ -109,7 +109,7 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 	if len(slotsSet(slots)) != len(slots) {
 		return MoveResult{}, moveErr(CodeBadArgs, "move_blocks: slots repeats a slot")
 	}
-	if from == to {
+	if from == target {
 		return MoveResult{}, moveErr(CodeBadArgs, "move_blocks: from and to are the same container (use reorder)")
 	}
 	if where != MoveEnd && where != MoveStart && !hex64Re.MatchString(where) {
@@ -120,7 +120,7 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 	if err != nil {
 		return MoveResult{}, err
 	}
-	dest, err := ReadTree(ctx, facet.Dial, to, false)
+	dest, err := ReadTree(ctx, facet.Dial, target, false)
 	if err != nil {
 		return MoveResult{}, err
 	}
@@ -140,12 +140,14 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 		)
 	}
 	if slices.ContainsFunc(slots, func(s string) bool { return slices.Contains(destTokens, s) }) {
-		return MoveResult{}, moveErr(CodeBadArgs, "move_blocks: a named slot is already a member of %s", to)
+		return MoveResult{}, moveErr(CodeBadArgs, "move_blocks: a named slot is already a member of %s", target)
 	}
-	if err := assertSameTenant(ctx, facet.Dial, from, scope, sourceTokens, "source"); err != nil {
+	err = assertSameTenant(ctx, facet.Dial, from, scope, sourceTokens, "source")
+	if err != nil {
 		return MoveResult{}, err
 	}
-	if err := assertSameTenant(ctx, facet.Dial, to, scope, destTokens, "destination"); err != nil {
+	err = assertSameTenant(ctx, facet.Dial, target, scope, destTokens, "destination")
+	if err != nil {
 		return MoveResult{}, err
 	}
 
@@ -156,37 +158,43 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 		}
 	}
 
-	var lo, hi *string
-	at := len(dest)
+	var low, high *string
+	insertAt := len(dest)
 	switch where {
 	case MoveEnd:
 		if len(dest) > 0 {
-			lo = &dest[len(dest)-1].Position
+			low = &dest[len(dest)-1].Position
 		}
 	case MoveStart:
-		at = 0
+		insertAt = 0
 		if len(dest) > 0 {
-			hi = &dest[0].Position
+			high = &dest[0].Position
 		}
 	default:
 		idx := slices.Index(destTokens, where)
 		if idx < 0 {
-			return MoveResult{}, moveErr(CodeNotFound, "move_blocks: %s is not a member of %s", where, to)
+			return MoveResult{}, moveErr(CodeNotFound, "move_blocks: %s is not a member of %s", where, target)
 		}
-		at = idx + 1
-		lo = &dest[idx].Position
+		insertAt = idx + 1
+		low = &dest[idx].Position
 		if idx+1 < len(dest) {
-			hi = &dest[idx+1].Position
+			high = &dest[idx+1].Position
 		}
 	}
-	if lo != nil && hi != nil && *lo >= *hi {
-		return MoveResult{}, moveErr(CodeBadArgs, "move_blocks: %s has no room between positions %s and %s", to, *lo, *hi)
+	if low != nil && high != nil && *low >= *high {
+		return MoveResult{}, moveErr(
+			CodeBadArgs,
+			"move_blocks: %s has no room between positions %s and %s",
+			target,
+			*low,
+			*high,
+		)
 	}
 
 	moved := []Moved{}
 	type rekey struct{ slot, from, to string }
 	rebalanced := []rekey{}
-	if run, ok := ordkey.MintRun(lo, hi, len(picked)); ok {
+	if run, ok := ordkey.MintRun(low, high, len(picked)); ok {
 		for i, s := range picked {
 			moved = append(moved, Moved{Slot: s.Slot, Position: run[i]})
 		}
@@ -197,13 +205,13 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 			moving bool
 		}
 		order := []placed{}
-		for _, d := range dest[:at] {
+		for _, d := range dest[:insertAt] {
 			order = append(order, placed{slot: d.Slot})
 		}
 		for _, s := range picked {
 			order = append(order, placed{slot: s.Slot, moving: true})
 		}
-		for _, d := range dest[at:] {
+		for _, d := range dest[insertAt:] {
 			order = append(order, placed{slot: d.Slot})
 		}
 		for idx, placed := range order {
@@ -221,7 +229,7 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 
 	batch := []chaosdial.Op{}
 	for i, s := range picked {
-		batch = append(batch, MoveOps(s.Slot, from, to)...)
+		batch = append(batch, MoveOps(s.Slot, from, target)...)
 		batch = append(batch, RepositionOps(s.Slot, s.Position, moved[i].Position)...)
 	}
 	for _, r := range rebalanced {
@@ -242,7 +250,7 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 		)
 	}
 	if len(dest) > 0 {
-		expects = append(expects, chaosdial.Expect{S: to, Predicate: PredMember, Held: heldNodes(destTokens)})
+		expects = append(expects, chaosdial.Expect{S: target, Predicate: PredMember, Held: heldNodes(destTokens)})
 	}
 
 	res, err := facet.Dial.Admit(ctx, batch, scope, expects)

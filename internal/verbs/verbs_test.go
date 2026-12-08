@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"git.notusmi.com/rob/calliope/internal/blobs"
@@ -32,7 +34,7 @@ func listed(t *testing.T, d Deps) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var names []string
+	names := make([]string, 0, len(res.Tools))
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 	}
@@ -124,7 +126,7 @@ func TestCheckCallSpellsTheFirstRuleBroken(t *testing.T) {
 		case client.want != "" && got == nil:
 			t.Errorf("%s %s held, want %q", client.verb, client.args, client.want)
 		case got != nil:
-			text := got.Content[0].(*mcp.TextContent).Text
+			text := asserts.As[*mcp.TextContent](t, got.Content[0]).Text
 			if text != "bad_args: "+client.want {
 				t.Errorf("%s %s = %q, want %q", client.verb, client.args, text, "bad_args: "+client.want)
 			}

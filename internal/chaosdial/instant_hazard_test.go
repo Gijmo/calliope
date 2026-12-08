@@ -8,7 +8,7 @@ import (
 func TestTheFixtureModelsTheRetractHazard(t *testing.T) {
 	t.Parallel()
 	const (
-		z       = "2026-10-17T22:11:45.188Z"
+		zero    = "2026-10-17T22:11:45.188Z"
 		eastern = "2026-10-17T18:11:45.188000-04:00"
 	)
 	fixture := NewFixture()
@@ -38,7 +38,7 @@ func TestTheFixtureModelsTheRetractHazard(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	admit(OpAdd(node, "mtime", TypedLiteral(z, testInstant)))
+	admit(OpAdd(node, "mtime", TypedLiteral(zero, testInstant)))
 	admit(OpRemove(node, "mtime", Literal(eastern), ""))
 	if got := values(); !slices.Equal(got, []string{eastern}) {
 		t.Fatalf("an untyped retract of the rendering removed the instant: %v", got)

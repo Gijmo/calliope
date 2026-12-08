@@ -17,7 +17,7 @@ import (
 
 // typed is a handler over arguments read into an A; a call that does not
 // decode is a bad_args refusal.
-func typed[A any](h func(ctx context.Context, a A) *mcp.CallToolResult) handler {
+func typed[A any](handle func(ctx context.Context, a A) *mcp.CallToolResult) handler {
 	return func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
 		var arg A
 		err := json.Unmarshal(raw, &arg)
@@ -25,7 +25,7 @@ func typed[A any](h func(ctx context.Context, a A) *mcp.CallToolResult) handler 
 			return refuse("bad_args", "decoding arguments: "+err.Error())
 		}
 
-		return h(ctx, arg)
+		return handle(ctx, arg)
 	}
 }
 

@@ -123,9 +123,9 @@ func (r *fakeRows) Scan(dest ...any) error {
 	for i, d := range dest {
 		switch p := d.(type) {
 		case *string:
-			*p = r.rows[r.pos-1][i].(string)
+			*p, _ = r.rows[r.pos-1][i].(string)
 		case *float64:
-			*p = r.rows[r.pos-1][i].(float64)
+			*p, _ = r.rows[r.pos-1][i].(float64)
 		}
 	}
 
@@ -234,13 +234,13 @@ func TestADeletedNoteLeavesTheIndex(t *testing.T) {
 		t.Fatalf("unindexed %d times", n)
 	}
 	failing := &fakePool{fail: map[string]error{"DELETE FROM local_search": errRefused}}
-	r2 := indexed(t, failing)
-	r2.save(t, testAMd, "one")
-	err = removeFile(r2, testAMd)
+	second := indexed(t, failing)
+	second.save(t, testAMd, "one")
+	err = removeFile(second, testAMd)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r2.body(t, testAMd)
+	second.body(t, testAMd)
 }
 
 func TestSearchWithNoIndexNamesBothArmsDark(t *testing.T) {
@@ -262,7 +262,7 @@ func TestSearchWithNoIndexNamesBothArmsDark(t *testing.T) {
 
 func TestSearchAnswersRankedHitsWithTheSemanticArmDark(t *testing.T) {
 	t.Parallel()
-	pool := &fakePool{rows: map[string][][]any{testTsRank: {
+	pool := &fakePool{rows: map[string][][]any{testTSRank: {
 		{testIdeasBlobsMd, 0.9, "the <b>blob</b> store"},
 		{testIdeasTreesMd, 0.4, strings.Repeat("x", 300)},
 	}}}
@@ -282,7 +282,7 @@ func TestSearchAnswersRankedHitsWithTheSemanticArmDark(t *testing.T) {
 		!reflect.DeepEqual(got.ArmsDark, []search.SearchArm{search.ArmSemantic}) {
 		t.Fatalf("arms = %v dark %v", got.ArmsQueried, got.ArmsDark)
 	}
-	query := pool.statements(testTsRank)
+	query := pool.statements(testTSRank)
 	if len(query) != 1 || !reflect.DeepEqual(query[0].args, []any{"blob store", "Ideas/", 128}) {
 		t.Fatalf("query = %+v", query)
 	}
@@ -290,7 +290,7 @@ func TestSearchAnswersRankedHitsWithTheSemanticArmDark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := pool.statements(testTsRank)[1]
+	last := pool.statements(testTSRank)[1]
 	if !reflect.DeepEqual(last.args, []any{"x", nil, defaultK}) {
 		t.Fatalf("defaults = %+v", last.args)
 	}
@@ -299,7 +299,7 @@ func TestSearchAnswersRankedHitsWithTheSemanticArmDark(t *testing.T) {
 func TestASearchThatFailsNamesTheFullTextArmDark(t *testing.T) {
 	t.Parallel()
 	for _, fail := range []map[string]error{
-		{testTsRank: errDown},
+		{testTSRank: errDown},
 		{"CREATE TABLE": errDown},
 	} {
 		r := indexed(t, &fakePool{fail: fail})
@@ -309,7 +309,7 @@ func TestASearchThatFailsNamesTheFullTextArmDark(t *testing.T) {
 			t.Fatalf("answer = %+v, %v", got, err)
 		}
 	}
-	pool := &fakePool{rows: map[string][][]any{testTsRank: {{testAMd, 1.0, "s"}}}}
+	pool := &fakePool{rows: map[string][][]any{testTSRank: {{testAMd, 1.0, "s"}}}}
 	_, err := ftsOf(t, pool, &fakeRows{scanErr: errScan})
 	if err == nil {
 		t.Fatal("a failed scan answered hits")
@@ -324,7 +324,7 @@ func TestMentionsSplitsLinkedFromTextMatches(t *testing.T) {
 	t.Parallel()
 	pool := &fakePool{rows: map[string][][]any{
 		testFromLocalLinks: {{testIdeasTreesMd, "A tree of slots; see [[blobs]]."}},
-		testTsRank: {
+		testTSRank: {
 			{testIdeasBlobsMd, 0.9, "self"},
 			{testIdeasTreesMd, 0.5, "linked already"},
 			{"Journal/monday.md", 0.2, "mentions blobs in passing"},
@@ -369,7 +369,7 @@ func TestMentionsOfAStoreWithoutAnIndexOrWithAFailingOneAreEmpty(t *testing.T) {
 func TestMentionsKeepsTheLinkedWhenTheTextSearchFails(t *testing.T) {
 	t.Parallel()
 	pool := &fakePool{
-		fail: map[string]error{testTsRank: errDown},
+		fail: map[string]error{testTSRank: errDown},
 		rows: map[string][][]any{testFromLocalLinks: {{"b.md", "[[a]]"}}},
 	}
 	got, err := indexed(t, pool).store.Mentions(bg, testAMd)
@@ -427,7 +427,7 @@ func (p *rowPool) Query(_ context.Context, sql string, args ...any) (pgx.Rows, e
 
 const testIdeasTreesMd = "Ideas/trees.md"
 
-const testTsRank = "ts_rank"
+const testTSRank = "ts_rank"
 
 const testIdeasBlobsMd = "Ideas/blobs.md"
 

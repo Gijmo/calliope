@@ -115,7 +115,8 @@ func TestADeletedFileEmptiesTheContainerRecoverableFromHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(rig.path(testNoteMd)); err != nil {
+	err = os.Remove(rig.path(testNoteMd))
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got := rig.body(t, testNoteMd); len(got) != 0 {

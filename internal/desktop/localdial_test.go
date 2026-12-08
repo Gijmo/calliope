@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+
+	"git.notusmi.com/rob/calliope/internal/asserts"
 
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/stellar-core-go/mcpclient"
@@ -68,13 +71,13 @@ func wireOps(t *testing.T, ops []chaosdial.Op, scope string) []any {
 		t.Fatal(err)
 	}
 
-	return door.args[0][ops2].([]any)
+	return asserts.As[[]any](t, door.args[0][ops2])
 }
 
 func obj(kv ...any) map[string]any {
 	out := map[string]any{}
 	for i := 0; i < len(kv); i += 2 {
-		out[kv[i].(string)] = kv[i+1]
+		out[fmt.Sprint(kv[i])] = kv[i+1]
 	}
 
 	return out
@@ -131,7 +134,7 @@ func TestABlobTargetCrossesAsTheBlobObjectForm(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("ops = %v", got)
 	}
-	row := got[0].(map[string]any)
+	row := asserts.As[map[string]any](t, got[0])
 	if !reflect.DeepEqual(row["o"], obj("$blob", "17")) || row["g"] != "notes" || row["op"] != "addEdge" {
 		t.Fatalf("row = %v", row)
 	}
@@ -166,7 +169,7 @@ func TestTheFirstCreateWinsADuplicateLabel(t *testing.T) {
 		chaosdial.OpCreate("Note", "twin"),
 		chaosdial.OpAdd("twin", "parent", chaosdial.Node("bb22")),
 	}, "notes")
-	if row := got[2].(map[string]any); !reflect.DeepEqual(row["s"], obj("$mint", 0.0)) {
+	if row := asserts.As[map[string]any](t, got[2]); !reflect.DeepEqual(row["s"], obj("$mint", 0.0)) {
 		t.Fatalf("row = %v", row)
 	}
 }
@@ -175,7 +178,7 @@ func TestARemoveEdgePinsToItsRecordedGraph(t *testing.T) {
 	t.Parallel()
 	graph := strings.Repeat("cd", 32)
 	got := wireOps(t, []chaosdial.Op{chaosdial.OpRemove("a", "p", lit("v"), graph)}, "notes")
-	if row := got[1].(map[string]any); row["op"] != "removeEdge" || row["g"] != graph {
+	if row := asserts.As[map[string]any](t, got[1]); row["op"] != "removeEdge" || row["g"] != graph {
 		t.Fatalf("row = %v", row)
 	}
 }
@@ -192,7 +195,7 @@ func TestAnInstantInternsAsMicrosecondsAndHashesTheCanonicalForm(t *testing.T) {
 	}
 	want, _ := ContentHash(micros, "instant", "")
 	notWant, _ := ContentHash(zInstant, "", "")
-	if o := got[1].(map[string]any)["o"]; o != want || o == notWant {
+	if o := asserts.As[map[string]any](t, got[1])["o"]; o != want || o == notWant {
 		t.Fatalf("o = %v, want %s", o, want)
 	}
 }

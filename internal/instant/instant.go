@@ -257,14 +257,14 @@ func AsDateTime(text string) (string, bool) {
 	offset := strings.ToUpper(entries[8])
 	if offset != "Z" {
 		digits := strings.ReplaceAll(offset[1:], ":", "")
-		hh, mm := digits[:2], "00"
+		held, minutes := digits[:2], "00"
 		if len(digits) > hourDigits {
-			mm = digits[2:]
+			minutes = digits[2:]
 		}
-		if num(hh) > 23 || num(mm) > 59 {
+		if num(held) > 23 || num(minutes) > 59 {
 			return "", false
 		}
-		offset = offset[:1] + hh + ":" + mm
+		offset = offset[:1] + held + ":" + minutes
 	}
 
 	return entries[1] + "-" + entries[2] + "-" + entries[3] + "T" + entries[4] + ":" + entries[5] + ":" + entries[6] + entries[7] + offset, true

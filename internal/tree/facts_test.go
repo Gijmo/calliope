@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 )
 
@@ -194,10 +196,10 @@ func edge(predicate, value string, domain ...string) chaosdial.NodeEdge {
 	return chaosdial.NodeEdge{Predicate: predicate, Value: value, IsNode: d == chaosdial.DomainNode, Domain: d}
 }
 
-func removed(ops []chaosdial.Op) []string {
-	out := []string{}
+func removed(t *testing.T, ops []chaosdial.Op) []string {
+	out := make([]string, 0, len(ops))
 	for _, o := range ops {
-		out = append(out, o["predicate"].(string)+"="+o["to_literal"].(string))
+		out = append(out, asserts.As[string](t, o["predicate"])+"="+asserts.As[string](t, o["to_literal"]))
 	}
 
 	return sorted(out)
@@ -222,17 +224,17 @@ func TestRetractSpanOpsAnewBoundRetractsItsHeldValueAndTheDigest(t *testing.T) {
 	), edge(spanto, "9"), edge(turnsdigest, "aaaaaaaaaaaaaaaa"), edge(quotes, "q")}
 	eq(
 		t,
-		removed(RetractSpanOps("s", held, []SlotFact{lit(spanfrom, "5")})),
+		removed(t, RetractSpanOps("s", held, []SlotFact{lit(spanfrom, "5")})),
 		[]string{"spanFrom=0", testTurnsdigestAaaaaaaaaaaaaaaa},
 		spanfrom,
 	)
 	eq(
 		t,
-		removed(RetractSpanOps("s", held, []SlotFact{lit(spanto, "5")})),
+		removed(t, RetractSpanOps("s", held, []SlotFact{lit(spanto, "5")})),
 		[]string{"spanTo=9", testTurnsdigestAaaaaaaaaaaaaaaa},
 		spanto,
 	)
-	for _, r := range removed(RetractSpanOps("s", held, []SlotFact{lit(spanfrom, "5"), lit(quotes, "q2")})) {
+	for _, r := range removed(t, RetractSpanOps("s", held, []SlotFact{lit(spanfrom, "5"), lit(quotes, "q2")})) {
 		if r == "quotes=q" {
 			t.Fatal("a non-span predicate was retracted")
 		}
@@ -244,7 +246,7 @@ func TestRetractSpanOpsLeavesAValueCarriedAgainInPlace(t *testing.T) {
 	held := []chaosdial.NodeEdge{edge(spanfrom, "0"), edge(spanto, "9"), edge(turnsdigest, "aaaaaaaaaaaaaaaa")}
 	eq(
 		t,
-		removed(RetractSpanOps("s", held, []SlotFact{lit(spanfrom, "0"), lit(spanto, "5")})),
+		removed(t, RetractSpanOps("s", held, []SlotFact{lit(spanfrom, "0"), lit(spanto, "5")})),
 		[]string{"spanTo=9", testTurnsdigestAaaaaaaaaaaaaaaa},
 		"ops",
 	)

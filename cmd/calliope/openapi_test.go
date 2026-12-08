@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"git.notusmi.com/rob/calliope/internal/asserts"
+
 	"git.notusmi.com/rob/calliope/internal/bus"
 	"git.notusmi.com/rob/calliope/internal/verbs"
 	"git.notusmi.com/rob/stellar-core-go/mcpserve/rest"
@@ -65,8 +67,8 @@ func TestOpenAPI(t *testing.T) {
 
 func TestOpenAPIDiffReportsASemanticDifference(t *testing.T) {
 	committed, served := committedDocument(t), servedOpenAPI(t)
-	tools := served.(map[string]any)["x-mcp-tools"].(map[string]any)
-	tools["unpin"].(map[string]any)["description"] = "changed"
+	tools := asserts.As[map[string]any](t, asserts.As[map[string]any](t, served)["x-mcp-tools"])
+	asserts.As[map[string]any](t, tools["unpin"])["description"] = "changed"
 	issues := openapiDiff(committed, served, nil)
 	if len(issues) != 1 || !strings.Contains(issues[0], "x-mcp-tools.unpin.description") {
 		t.Errorf("a changed description must be the one difference, got %v", issues)

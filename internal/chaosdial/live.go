@@ -357,15 +357,17 @@ func mintedOf(raw map[string]any) []string {
 			kept = append(kept, entry)
 		}
 		answer := admitcapture.Reply(map[string]any{results2: kept}, nil)
-		minted := []string{}
-		for _, m := range listOf(answer[minted2]) {
+		items := listOf(answer[minted2])
+		minted := make([]string, 0, len(items))
+		for _, m := range items {
 			minted = append(minted, asStr(m))
 		}
 
 		return minted
 	}
-	minted := []string{}
-	for _, m := range listOf(raw[minted2]) {
+	items := listOf(raw[minted2])
+	minted := make([]string, 0, len(items))
+	for _, m := range items {
 		minted = append(minted, asStr(m))
 	}
 
@@ -386,11 +388,11 @@ func detailOf(err error) string {
 // policy.
 func leniently(ops []Op) []map[string]any {
 	out := make([]map[string]any, len(ops))
-	for idx, op := range ops {
-		out[idx] = op
-		literal, isString := op[toLiteral].(string)
-		dtype, _ := op[dtype].(string)
-		if !isString || dtype == "" || asStr(op["naive"]) != "" {
+	for idx, operation := range ops {
+		out[idx] = operation
+		literal, isString := operation[toLiteral].(string)
+		dtype, _ := operation[dtype].(string)
+		if !isString || dtype == "" || asStr(operation["naive"]) != "" {
 			continue
 		}
 		var canonical string
@@ -404,8 +406,8 @@ func leniently(ops []Op) []map[string]any {
 		if !found || canonical == literal {
 			continue
 		}
-		copied := make(map[string]any, len(op))
-		maps.Copy(copied, op)
+		copied := make(map[string]any, len(operation))
+		maps.Copy(copied, operation)
 		copied[toLiteral] = canonical
 		out[idx] = copied
 	}

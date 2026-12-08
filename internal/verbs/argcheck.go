@@ -72,7 +72,7 @@ func parseSchema(raw json.RawMessage) (*schema, error) {
 	}
 	if pool, ok := fields["properties"]; ok {
 		var children map[string]json.RawMessage
-		err := json.Unmarshal(pool, &children)
+		err = json.Unmarshal(pool, &children)
 		if err != nil {
 			return nil, fmt.Errorf("json.Unmarshal: %w", err)
 		}
@@ -269,7 +269,7 @@ func candidates(s *schema, value map[string]any) []*schema {
 
 func undeclared(path string, text *schema, value any) []string {
 	if list, ok := value.([]any); ok {
-		var out []string
+		out := make([]string, 0, len(list))
 		for i, e := range list {
 			var items *schema
 			if text != nil {
@@ -332,8 +332,8 @@ func allClosed(shapes []*schema) bool {
 // shapeIssue is the first rule a value breaks under s, spelled as the fleet's
 // callers have always read it ("<rule> at <path>"), or "" when it holds. present
 // is false for a field the call left out.
-func shapeIssue(path string, text *schema, v any, present bool) string {
-	at := func(msg string) string {
+func shapeIssue(path string, text *schema, value any, present bool) string {
+	located := func(msg string) string {
 		if msg == "" || path == "" {
 			return msg
 		}
@@ -341,27 +341,27 @@ func shapeIssue(path string, text *schema, v any, present bool) string {
 		return msg + " at " + path
 	}
 	if !present {
-		return at(missingMessage(text))
+		return located(missingMessage(text))
 	}
 	if len(text.branches) > 0 {
-		return unionIssue(path, text, v, at)
+		return unionIssue(path, text, value, located)
 	}
-	if len(text.enum) > 0 && !slices.Contains(text.enum, v) {
-		return at(enumMessage(text.enum))
+	if len(text.enum) > 0 && !slices.Contains(text.enum, value) {
+		return located(enumMessage(text.enum))
 	}
-	if msg := typeIssue(text, v); msg != "" {
-		return at(msg)
+	if msg := typeIssue(text, value); msg != "" {
+		return located(msg)
 	}
-	if text.hasConst && v != text.constVal {
-		return at("Invalid input: expected " + quoteJSON(text.constVal))
+	if text.hasConst && value != text.constVal {
+		return located("Invalid input: expected " + quoteJSON(text.constVal))
 	}
-	switch val := v.(type) {
+	switch val := value.(type) {
 	case string:
-		return at(stringIssue(text, val))
+		return located(stringIssue(text, val))
 	case float64:
-		return at(numberIssue(text, val))
+		return located(numberIssue(text, val))
 	case []any:
-		return arrayIssue(path, text, val, at)
+		return arrayIssue(path, text, val, located)
 	case map[string]any:
 		return objectIssue(path, text, val)
 	}
@@ -498,7 +498,7 @@ func typeIssue(text *schema, val any) string {
 	got := kindOf(val)
 	switch {
 	case want == "integer" && got == number2:
-		if n := val.(float64); n != math.Trunc(n) {
+		if n, ok := val.(float64); ok && n != math.Trunc(n) {
 			return "Invalid input: expected int, received number"
 		}
 

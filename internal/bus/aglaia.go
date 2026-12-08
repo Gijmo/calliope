@@ -65,8 +65,8 @@ func TelemetryRecords(events []json.RawMessage) ([]*kgo.Record, error) {
 			return nil, fmt.Errorf("%w", err)
 		}
 		record.Value = withSpelledTS(record.Value, raw)
-		event := decoded.(*kafkatopics.WritingDeltaEvent)
-		if record.Key == nil {
+		event, ok := decoded.(*kafkatopics.WritingDeltaEvent)
+		if ok && record.Key == nil {
 			key := event.NodeID
 			if key == "" {
 				key = event.EventID
