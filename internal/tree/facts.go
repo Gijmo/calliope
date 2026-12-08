@@ -107,42 +107,9 @@ func ValidateSlotFacts(facts []SlotFact, text, mode string) ([]SlotFact, error) 
 	out := make([]SlotFact, 0, len(facts))
 	for _, slotFact := range facts {
 		pool := slotFact.Predicate
-		if !slices.Contains(SlotFactPredicates(), pool) {
-			return nil, factErr(
-				"facts: predicate %s is not allowed (allowed: %s)",
-				jsString(pool),
-				strings.Join(SlotFactPredicates(), ", "),
-			)
-		}
-		if mode == KindUpdate && !slices.Contains(updatable(), pool) {
-			return nil, factErr(
-				"facts: %s is set when the block is added; an update may carry only %s",
-				pool,
-				strings.Join(updatable(), ", "),
-			)
-		}
-		computed := pool == contenthash && slotFact.Node == nil
-		if !computed && (slotFact.Node == nil) == (slotFact.Literal == nil) {
-			return nil, factErr("facts: %s needs exactly one of node or literal", pool)
-		}
-		if slotFact.Node != nil {
-			if !slices.Contains(nodeValued(), pool) {
-				return nil, factErr("facts: %s takes a literal, not a node", pool)
-			}
-			if !hex64Re.MatchString(*slotFact.Node) {
-				return nil, factErr("facts: %s node must be a 64-hex token", pool)
-			}
-		}
-		if slotFact.Literal != nil && *slotFact.Literal == "" {
-			return nil, factErr("facts: %s literal is empty", pool)
-		}
-		if slotFact.Dtype != nil {
-			if pool != writtenat {
-				return nil, factErr("facts: dtype applies only to writtenAt")
-			}
-			if *slotFact.Dtype != "instant" && *slotFact.Dtype != "wallclock" {
-				return nil, factErr("facts: writtenAt dtype must be instant or wallclock")
-			}
+		err := checkFactForm(slotFact, mode)
+		if err != nil {
+			return nil, err
 		}
 		if !slices.Contains(repeatable(), pool) {
 			if slices.Contains(seen, pool) {
@@ -154,33 +121,84 @@ func ValidateSlotFacts(facts []SlotFact, text, mode string) ([]SlotFact, error) 
 		if slotFact.Literal != nil {
 			lit = *slotFact.Literal
 		}
-		err := checkShape(pool, lit)
+		err = checkShape(pool, lit)
 		if err != nil {
 			return nil, err
 		}
-		switch pool {
-		case contenthash:
-			want := TextHash(text)
-			if slotFact.Literal != nil && strings.ToLower(*slotFact.Literal) != want {
-				return nil, factErr(
-					"facts: contentHash %s does not match the text (sha256 %s); nothing written",
-					*slotFact.Literal,
-					want,
-				)
-			}
-			out = append(out, LiteralFact(contenthash, want))
-		case writtenat:
-			if slotFact.Dtype == nil {
-				instantDtype := "instant"
-				slotFact.Dtype = &instantDtype
-			}
-			out = append(out, slotFact)
-		default:
-			out = append(out, slotFact)
+		normal, err := normalizeFact(slotFact, text)
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, normal)
 	}
 
 	return out, nil
+}
+
+func checkFactForm(slotFact SlotFact, mode string) error {
+	pool := slotFact.Predicate
+	if !slices.Contains(SlotFactPredicates(), pool) {
+		return factErr(
+			"facts: predicate %s is not allowed (allowed: %s)",
+			jsString(pool),
+			strings.Join(SlotFactPredicates(), ", "),
+		)
+	}
+	if mode == KindUpdate && !slices.Contains(updatable(), pool) {
+		return factErr(
+			"facts: %s is set when the block is added; an update may carry only %s",
+			pool,
+			strings.Join(updatable(), ", "),
+		)
+	}
+	computed := pool == contenthash && slotFact.Node == nil
+	if !computed && (slotFact.Node == nil) == (slotFact.Literal == nil) {
+		return factErr("facts: %s needs exactly one of node or literal", pool)
+	}
+	if slotFact.Node != nil {
+		if !slices.Contains(nodeValued(), pool) {
+			return factErr("facts: %s takes a literal, not a node", pool)
+		}
+		if !hex64Re.MatchString(*slotFact.Node) {
+			return factErr("facts: %s node must be a 64-hex token", pool)
+		}
+	}
+	if slotFact.Literal != nil && *slotFact.Literal == "" {
+		return factErr("facts: %s literal is empty", pool)
+	}
+	if slotFact.Dtype != nil {
+		if pool != writtenat {
+			return factErr("facts: dtype applies only to writtenAt")
+		}
+		if *slotFact.Dtype != "instant" && *slotFact.Dtype != "wallclock" {
+			return factErr("facts: writtenAt dtype must be instant or wallclock")
+		}
+	}
+
+	return nil
+}
+
+func normalizeFact(slotFact SlotFact, text string) (SlotFact, error) {
+	switch slotFact.Predicate {
+	case contenthash:
+		want := TextHash(text)
+		if slotFact.Literal != nil && strings.ToLower(*slotFact.Literal) != want {
+			return SlotFact{}, factErr(
+				"facts: contentHash %s does not match the text (sha256 %s); nothing written",
+				*slotFact.Literal,
+				want,
+			)
+		}
+
+		return LiteralFact(contenthash, want), nil
+	case writtenat:
+		if slotFact.Dtype == nil {
+			instantDtype := "instant"
+			slotFact.Dtype = &instantDtype
+		}
+	}
+
+	return slotFact, nil
 }
 
 // checkShape holds the literal forms of the predicates that have one.

@@ -184,7 +184,7 @@ func (r *registry) afterContainerWrite(ctx context.Context, container string) ma
 	if r.deps.Chaos == nil || r.deps.Tags == nil || r.deps.Containers == nil {
 		return nil
 	}
-	delta, err := notes.MaybeReconcileInlineTags(
+	delta, ran, err := notes.MaybeReconcileInlineTags(
 		ctx,
 		tree.NewBodies(r.deps.Containers, ""),
 		r.deps.Chaos.Dial,
@@ -197,7 +197,7 @@ func (r *registry) afterContainerWrite(ctx context.Context, container string) ma
 
 		return map[string]any{"tags_error": "Error: " + err.Error()}
 	}
-	if delta == nil {
+	if !ran {
 		return nil
 	}
 

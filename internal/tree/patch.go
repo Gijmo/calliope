@@ -3,6 +3,7 @@ package tree
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -83,29 +84,9 @@ func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPl
 	if len(blocks) == 0 {
 		return PatchPlan{}, &PatchError{Code: PatchEmptyContainerCode, Detail: "the container has no blocks"}
 	}
-	var targets []PatchTarget
-	if slot == "" {
-		for _, b := range blocks {
-			targets = append(targets, asTarget(b)...)
-		}
-	} else {
-		hit := -1
-		for i, b := range blocks {
-			if b.Slot == slot {
-				hit = i
-
-				break
-			}
-		}
-		if hit < 0 {
-			return PatchPlan{}, &PatchError{Code: PatchBadArgsCode, Detail: slot + " is not in the container"}
-		}
-		if targets = asTarget(blocks[hit]); len(targets) == 0 {
-			return PatchPlan{}, &PatchError{
-				Code:   PatchDanglingSlotCode,
-				Detail: slot + " names an absent blob; there is no text to patch",
-			}
-		}
+	targets, perr := patchTargets(blocks, slot)
+	if perr != nil {
+		return PatchPlan{}, perr
 	}
 
 	working := make([]PatchChange, len(targets))
@@ -138,6 +119,29 @@ func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPl
 	}
 
 	return PatchPlan{Counts: counts, Changed: changed}, nil
+}
+
+func patchTargets(blocks []Block, slot string) ([]PatchTarget, *PatchError) {
+	var targets []PatchTarget
+	if slot == "" {
+		for _, b := range blocks {
+			targets = append(targets, asTarget(b)...)
+		}
+
+		return targets, nil
+	}
+	hit := slices.IndexFunc(blocks, func(b Block) bool { return b.Slot == slot })
+	if hit < 0 {
+		return nil, &PatchError{Code: PatchBadArgsCode, Detail: slot + " is not in the container"}
+	}
+	if targets = asTarget(blocks[hit]); len(targets) == 0 {
+		return nil, &PatchError{
+			Code:   PatchDanglingSlotCode,
+			Detail: slot + " names an absent blob; there is no text to patch",
+		}
+	}
+
+	return targets, nil
 }
 
 // PatchContainer reads, plans and saves. The save is one WriteContainer call:

@@ -100,54 +100,20 @@ func SuppressNotes(
 	if err != nil {
 		return SuppressNotesResult{}, err
 	}
-	notes := []NoteSuppression{}
-	refused := []DeleteRefusal{}
-	for _, ident := range input.IDs {
-		checked, refusal, err := checkNote(ctx, placed, ident, batch, types.OrDefault())
-		if err != nil {
-			return SuppressNotesResult{}, err
-		}
-		switch {
-		case refusal != nil:
-			refused = append(refused, *refusal)
-		case checked == nil:
-			notes = append(notes, NoteSuppression{NodeID: ident, Status: notFound})
-		case hidden.Has(ident):
-			notes = append(notes, NoteSuppression{NodeID: ident, Status: alreadySuppressed})
-		default:
-			notes = append(notes, NoteSuppression{NodeID: ident, Status: wouldSuppress})
-		}
+	notes, refused, err := classifySuppression(ctx, placed, input.IDs, batch, types, hidden)
+	if err != nil {
+		return SuppressNotesResult{}, err
 	}
 	if len(refused) > 0 {
 		return SuppressNotesResult{}, refusedBatch(refused, len(input.IDs))
 	}
 
-	pending := []int{}
-	for i, n := range notes {
-		if n.Status == wouldSuppress {
-			pending = append(pending, i)
-		}
-	}
 	var txn *int64
+	pending := pendingSuppressions(notes)
 	if !dryRun && len(pending) > 0 {
-		ops := make([]chaosdial.Op, 0, len(pending))
-		for _, i := range pending {
-			ops = append(ops, chaosdial.OpAdd(notes[i].NodeID, SuppressedPredicate, chaosdial.Literal(SuppressedValue)))
-		}
-		res, err := dial.Admit(ctx, ops, scope, nil)
+		txn, err = applySuppression(ctx, dial, scope, notes, pending)
 		if err != nil {
-			return SuppressNotesResult{}, fmt.Errorf("%w", err)
-		}
-		if !res.Admitted {
-			return SuppressNotesResult{}, &DeleteNotesError{
-				Code:       admitRefused,
-				Detail:     "the gate refused the suppression; nothing was written",
-				Violations: res.Violations,
-			}
-		}
-		txn = res.Tx
-		for _, i := range pending {
-			notes[i].Status = suppressed
+			return SuppressNotesResult{}, err
 		}
 	}
 	suppressed := countSuppression(notes, suppressed)
@@ -166,6 +132,78 @@ func SuppressNotes(
 		},
 		Tx: txn,
 	}, nil
+}
+
+func classifySuppression(
+	ctx context.Context,
+	placed placedDial,
+	ids []string,
+	batch IDSet,
+	types NoteTypeSet,
+	hidden IDSet,
+) ([]NoteSuppression, []DeleteRefusal, error) {
+	notes := []NoteSuppression{}
+	refused := []DeleteRefusal{}
+	for _, ident := range ids {
+		checked, refusal, err := checkNote(ctx, placed, ident, batch, types.OrDefault())
+		if err != nil {
+			return nil, nil, err
+		}
+		switch {
+		case refusal != nil:
+			refused = append(refused, *refusal)
+		case checked == nil:
+			notes = append(notes, NoteSuppression{NodeID: ident, Status: notFound})
+		case hidden.Has(ident):
+			notes = append(notes, NoteSuppression{NodeID: ident, Status: alreadySuppressed})
+		default:
+			notes = append(notes, NoteSuppression{NodeID: ident, Status: wouldSuppress})
+		}
+	}
+
+	return notes, refused, nil
+}
+
+func pendingSuppressions(notes []NoteSuppression) []int {
+	pending := []int{}
+	for i, n := range notes {
+		if n.Status == wouldSuppress {
+			pending = append(pending, i)
+		}
+	}
+
+	return pending
+}
+
+// applySuppression admits one marker per pending note and flips each to
+// suppressed.
+func applySuppression(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope string,
+	notes []NoteSuppression,
+	pending []int,
+) (*int64, error) {
+	ops := make([]chaosdial.Op, 0, len(pending))
+	for _, i := range pending {
+		ops = append(ops, chaosdial.OpAdd(notes[i].NodeID, SuppressedPredicate, chaosdial.Literal(SuppressedValue)))
+	}
+	res, err := dial.Admit(ctx, ops, scope, nil)
+	if err != nil {
+		return nil, fmt.Errorf("%w", err)
+	}
+	if !res.Admitted {
+		return nil, &DeleteNotesError{
+			Code:       admitRefused,
+			Detail:     "the gate refused the suppression; nothing was written",
+			Violations: res.Violations,
+		}
+	}
+	for _, i := range pending {
+		notes[i].Status = suppressed
+	}
+
+	return res.Tx, nil
 }
 
 // NoteRestore is one note's restore status: restored, not_suppressed or
@@ -187,6 +225,49 @@ type RestoreNotesResult struct {
 	Notes  []NoteRestore `json:"notes"`
 	Totals RestoreTotals `json:"totals"`
 	Tx     *int64        `json:"tx,omitempty"`
+}
+
+func classifyRestore(
+	ctx context.Context,
+	placed placedDial,
+	ids []string,
+	types NoteTypeSet,
+	hidden IDSet,
+	home string,
+) ([]NoteRestore, []chaosdial.Op, []DeleteRefusal, error) {
+	notes := []NoteRestore{}
+	refused := []DeleteRefusal{}
+	ops := []chaosdial.Op{}
+	for _, ident := range ids {
+		all, err := placed.PlacedEdges(ctx, ident)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
+		}
+		out := semantic(all)
+		if len(out) == 0 {
+			notes = append(notes, NoteRestore{NodeID: ident, Status: notFound})
+
+			continue
+		}
+		refusal, refusedHere, err := guard(ctx, placed, ident, out, all, types.OrDefault())
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if refusedHere {
+			refused = append(refused, refusal)
+
+			continue
+		}
+		if !hidden.Has(ident) {
+			notes = append(notes, NoteRestore{NodeID: ident, Status: "not_suppressed"})
+
+			continue
+		}
+		ops = append(ops, chaosdial.OpRemove(ident, SuppressedPredicate, chaosdial.Literal(SuppressedValue), home))
+		notes = append(notes, NoteRestore{NodeID: ident, Status: restored})
+	}
+
+	return notes, ops, refused, nil
 }
 
 // RestoreNotes restores up to DeleteNoteMax suppressed notes: it retracts the
@@ -216,36 +297,9 @@ func RestoreNotes(
 	if err != nil {
 		return RestoreNotesResult{}, err
 	}
-	notes := []NoteRestore{}
-	refused := []DeleteRefusal{}
-	ops := []chaosdial.Op{}
-	for _, ident := range ids {
-		all, err := placed.PlacedEdges(ctx, ident)
-		if err != nil {
-			return RestoreNotesResult{}, fmt.Errorf("chaosdial.PlacedReader.PlacedEdges: %w", err)
-		}
-		out := semantic(all)
-		if len(out) == 0 {
-			notes = append(notes, NoteRestore{NodeID: ident, Status: notFound})
-
-			continue
-		}
-		refusal, err := guard(ctx, placed, ident, out, all, types.OrDefault())
-		if err != nil {
-			return RestoreNotesResult{}, err
-		}
-		if refusal != nil {
-			refused = append(refused, *refusal)
-
-			continue
-		}
-		if !hidden.Has(ident) {
-			notes = append(notes, NoteRestore{NodeID: ident, Status: "not_suppressed"})
-
-			continue
-		}
-		ops = append(ops, chaosdial.OpRemove(ident, SuppressedPredicate, chaosdial.Literal(SuppressedValue), home))
-		notes = append(notes, NoteRestore{NodeID: ident, Status: restored})
+	notes, ops, refused, err := classifyRestore(ctx, placed, ids, types, hidden, home)
+	if err != nil {
+		return RestoreNotesResult{}, err
 	}
 	if len(refused) > 0 {
 		return RestoreNotesResult{}, refusedBatch(refused, len(ids))

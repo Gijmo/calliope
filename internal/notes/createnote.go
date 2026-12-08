@@ -145,19 +145,9 @@ func CreateNote(
 	if input.Type != nil {
 		hasType = *input.Type
 	}
-	if title == "" {
-		return CreateNoteResult{}, &CreateNoteError{Code: badArgs, Detail: "title must be non-empty"}
-	}
-	if slices.ContainsFunc(input.Tags, func(t string) bool { return strings.TrimSpace(t) == "" }) {
-		return CreateNoteResult{}, &CreateNoteError{Code: badArgs, Detail: "tags must be non-empty strings"}
-	}
-	for _, t := range input.Tags {
-		if IsJunkTag(NormalizeTag(t)) {
-			return CreateNoteResult{}, &CreateNoteError{
-				Code:   badArgs,
-				Detail: fmt.Sprintf("tag %s is hex-color-shaped (rejected by the F11 hygiene rule)", t),
-			}
-		}
+	invalid := checkCreateInput(title, input.Tags)
+	if invalid != nil {
+		return CreateNoteResult{}, invalid
 	}
 
 	standing, err := dial.FindByName(ctx, NoteKind, title)
@@ -180,34 +170,10 @@ func CreateNote(
 	for _, a := range input.Attrs {
 		attrOps = append(attrOps, chaosdial.OpAdd(title, a.Predicate, chaosdial.LiteralTarget(a.Predicate, a.Value)))
 	}
-	var block []chaosdial.Op
-	wantMinted := 1
-	if blobs != nil {
-		blobID, mintErr := blobs.Mint(ctx, "")
-		if mintErr != nil {
-			return CreateNoteResult{}, fmt.Errorf("notes.Minter.Mint: %w", mintErr)
-		}
-		block = tree.BirthOps(title, bornBlockLabel, BornBlockPosition, tree.ContentFact(blobID))
-		wantMinted = 2
-	}
-	ops := slices.Concat(
-		[]chaosdial.Op{chaosdial.OpCreate(NoteKind, title)},
-		edgeBatch(title, title, hasType, parent),
-		attrOps,
-		block,
-	)
-	mint, err := dial.Admit(ctx, ops, scope, nil)
+	token, err := mintNoteNode(ctx, dial, scope, blobs, title, edgeBatch(title, title, hasType, parent), attrOps)
 	if err != nil {
-		return CreateNoteResult{}, fmt.Errorf("%w", err)
+		return CreateNoteResult{}, err
 	}
-	if !mint.Admitted || len(mint.Minted) != wantMinted {
-		return CreateNoteResult{}, &CreateNoteError{
-			Code:       admitRefused,
-			Detail:     "the gate refused the mint",
-			Violations: mint.Violations,
-		}
-	}
-	token := mint.Minted[0]
 
 	if tags != nil && input.Tags != nil {
 		_, err := ReconcileNoteTags(ctx, dial, scope, tags, token, TagNext{Explicit: input.Tags})
@@ -217,6 +183,64 @@ func CreateNote(
 	}
 
 	return CreateNoteResult{NodeID: token, Created: true, AttrOps: attrOps}, nil
+}
+
+func checkCreateInput(title string, tags []string) *CreateNoteError {
+	if title == "" {
+		return &CreateNoteError{Code: badArgs, Detail: "title must be non-empty"}
+	}
+	if slices.ContainsFunc(tags, func(t string) bool { return strings.TrimSpace(t) == "" }) {
+		return &CreateNoteError{Code: badArgs, Detail: "tags must be non-empty strings"}
+	}
+	for _, t := range tags {
+		if IsJunkTag(NormalizeTag(t)) {
+			return &CreateNoteError{
+				Code:   badArgs,
+				Detail: fmt.Sprintf("tag %s is hex-color-shaped (rejected by the F11 hygiene rule)", t),
+			}
+		}
+	}
+
+	return nil
+}
+
+func mintNoteNode(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope string,
+	blobs Minter,
+	title string,
+	edges, attrOps []chaosdial.Op,
+) (string, error) {
+	var block []chaosdial.Op
+	wantMinted := 1
+	if blobs != nil {
+		blobID, mintErr := blobs.Mint(ctx, "")
+		if mintErr != nil {
+			return "", fmt.Errorf("notes.Minter.Mint: %w", mintErr)
+		}
+		block = tree.BirthOps(title, bornBlockLabel, BornBlockPosition, tree.ContentFact(blobID))
+		wantMinted = 2
+	}
+	ops := slices.Concat(
+		[]chaosdial.Op{chaosdial.OpCreate(NoteKind, title)},
+		edges,
+		attrOps,
+		block,
+	)
+	mint, err := dial.Admit(ctx, ops, scope, nil)
+	if err != nil {
+		return "", fmt.Errorf("%w", err)
+	}
+	if !mint.Admitted || len(mint.Minted) != wantMinted {
+		return "", &CreateNoteError{
+			Code:       admitRefused,
+			Detail:     "the gate refused the mint",
+			Violations: mint.Violations,
+		}
+	}
+
+	return mint.Minted[0], nil
 }
 
 func reuseNote(
@@ -247,23 +271,9 @@ func reuseNote(
 		return CreateNoteResult{}, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
 	if !slices.ContainsFunc(existing, func(e chaosdial.NodeEdge) bool { return e.Predicate == hasname }) {
-		parent, miss, err := resolveParent(ctx, dial, scope, input.Parent)
+		err = healNote(ctx, dial, scope, node, title, hasType, input.Parent)
 		if err != nil {
 			return CreateNoteResult{}, err
-		}
-		if miss != nil {
-			return CreateNoteResult{}, miss
-		}
-		healed, err := dial.Admit(ctx, edgeBatch(node, title, hasType, parent), scope, nil)
-		if err != nil {
-			return CreateNoteResult{}, fmt.Errorf("%w", err)
-		}
-		if !healed.Admitted {
-			return CreateNoteResult{}, &CreateNoteError{
-				Code:       admitRefused,
-				Detail:     "the gate refused the healing edge batch for " + node,
-				Violations: healed.Violations,
-			}
 		}
 	}
 	if tags != nil && input.Tags != nil {
@@ -274,6 +284,34 @@ func reuseNote(
 	}
 
 	return CreateNoteResult{NodeID: node, Created: false, AttrOps: []chaosdial.Op{}}, nil
+}
+
+func healNote(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope, node, title, hasType string,
+	parentArg *string,
+) error {
+	parent, miss, err := resolveParent(ctx, dial, scope, parentArg)
+	if err != nil {
+		return err
+	}
+	if miss != nil {
+		return miss
+	}
+	healed, err := dial.Admit(ctx, edgeBatch(node, title, hasType, parent), scope, nil)
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
+	if !healed.Admitted {
+		return &CreateNoteError{
+			Code:       admitRefused,
+			Detail:     "the gate refused the healing edge batch for " + node,
+			Violations: healed.Violations,
+		}
+	}
+
+	return nil
 }
 
 // TagReconcile is what a reconcile added and removed.
@@ -319,29 +357,38 @@ func ReconcileNoteTags(
 			Violations: res.Violations,
 		}
 	}
+	added, err := mirrorTagDelta(ctx, store, nodeID, delta)
+	if err != nil {
+		return TagReconcile{}, err
+	}
+
+	return TagReconcile{Added: added, Removed: delta.ToRemove}, nil
+}
+
+func mirrorTagDelta(ctx context.Context, store TagStore, nodeID string, delta TagDelta) ([]string, error) {
 	added := make([]string, 0, len(delta.ToAdd))
 	for _, r := range delta.ToAdd {
 		err := store.Upsert(ctx, nodeID, r.Tag, r.Source)
 		if err != nil {
-			return TagReconcile{}, fmt.Errorf("notes.TagStore.Upsert: %w", err)
+			return nil, fmt.Errorf("notes.TagStore.Upsert: %w", err)
 		}
 		added = append(added, r.Tag)
 	}
 	for _, tag := range delta.ToRemove {
 		err := store.Remove(ctx, nodeID, tag)
 		if err != nil {
-			return TagReconcile{}, fmt.Errorf("notes.TagStore.Remove: %w", err)
+			return nil, fmt.Errorf("notes.TagStore.Remove: %w", err)
 		}
 	}
 
-	return TagReconcile{Added: added, Removed: delta.ToRemove}, nil
+	return added, nil
 }
 
 // MaybeReconcileInlineTags is the body-write hook: for a live Note-kind node
 // (kind-gated by its hasType edge, so work-node prose never enters the tag
 // path) it extracts the body's inline tags and reconciles. It reads the current
 // body so every write shape feeds one path. The answer is nil when the node is
-// not a live note and the tag path never ran.
+// not a live note and the tag path never ran: the bool is false then.
 func MaybeReconcileInlineTags(
 	ctx context.Context,
 	bodies tree.NoteBodies,
@@ -349,23 +396,23 @@ func MaybeReconcileInlineTags(
 	scope string,
 	store TagStore,
 	nodeID string,
-) (*TagReconcile, error) {
+) (TagReconcile, bool, error) {
 	edges, err := dial.Edges(ctx, nodeID)
 	if err != nil {
-		return nil, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
+		return TagReconcile{}, false, fmt.Errorf("chaosdial.Dial.Edges: %w", err)
 	}
 	if !slices.ContainsFunc(edges, func(e chaosdial.NodeEdge) bool {
 		return e.Predicate == hastype &&
 			e.Value == NoteKind
 	}) {
-		return nil, nil
+		return TagReconcile{}, false, nil
 	}
 	if ArchivedEdges(edges) {
-		return nil, nil
+		return TagReconcile{}, false, nil
 	}
 	sections, err := bodies.ReadBody(ctx, nodeID)
 	if err != nil {
-		return nil, fmt.Errorf("%w", err)
+		return TagReconcile{}, false, fmt.Errorf("%w", err)
 	}
 	texts := make([]string, 0, len(sections))
 	for _, s := range sections {
@@ -380,10 +427,10 @@ func MaybeReconcileInlineTags(
 		TagNext{Inline: ExtractInlineTags(strings.Join(texts, "\n"))},
 	)
 	if err != nil {
-		return nil, err
+		return TagReconcile{}, false, err
 	}
 
-	return &tagReconcile, nil
+	return tagReconcile, true, nil
 }
 
 // ArchivedEdges is true when the node's edges carry isArchived = "true" as a

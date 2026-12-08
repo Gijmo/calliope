@@ -30,16 +30,7 @@ func ResolvePlacements(ctx context.Context, dial chaosdial.Dial, slots []Slot, a
 	if err != nil {
 		return nil, fmt.Errorf("chaosdial.Dial.QuadsFrom: %w", err)
 	}
-	contentHash, refHash := chaosdial.ScopeHash(PredContent), chaosdial.ScopeHash(PredRef)
-	blobOf := map[string]string{}
-	chained := map[string]bool{}
-	for _, r := range rows {
-		if r.P == contentHash && strings.HasPrefix(r.O, blobPrefix) {
-			blobOf[r.S] = strings.TrimPrefix(r.O, blobPrefix)
-		} else if r.P == refHash {
-			chained[r.S] = true
-		}
-	}
+	blobOf, chained := originBlobs(rows)
 	out := make([]Slot, len(slots))
 	for i, s := range slots {
 		if s.Ref != "" {
@@ -50,6 +41,21 @@ func ResolvePlacements(ctx context.Context, dial chaosdial.Dial, slots []Slot, a
 	}
 
 	return out, nil
+}
+
+func originBlobs(rows []chaosdial.QuadRow) (map[string]string, map[string]bool) {
+	contentHash, refHash := chaosdial.ScopeHash(PredContent), chaosdial.ScopeHash(PredRef)
+	blobOf := map[string]string{}
+	chained := map[string]bool{}
+	for _, r := range rows {
+		if r.P == contentHash && strings.HasPrefix(r.O, blobPrefix) {
+			blobOf[r.S] = strings.TrimPrefix(r.O, blobPrefix)
+		} else if r.P == refHash {
+			chained[r.S] = true
+		}
+	}
+
+	return blobOf, chained
 }
 
 // ContainersOf is the container holding each slot now (tree_member inbound). A
@@ -216,32 +222,9 @@ func TenantOfSlot(
 func FanOutContainers(ctx context.Context, dial chaosdial.Dial, slots []string, written string) ([]string, error) {
 	out := map[string]bool{}
 	for _, slot := range slots {
-		state, err := StateOf(ctx, dial, slot)
+		err := fanOutSlot(ctx, dial, slot, out)
 		if err != nil {
 			return nil, err
-		}
-		origin := slot
-		if state.Ref != nil {
-			origin = *state.Ref
-		}
-		placements, err := PlacementsOf(ctx, dial, origin)
-		if err != nil {
-			return nil, err
-		}
-		if len(placements) == 0 && state.Ref == nil {
-			continue
-		}
-		homes, err := ContainersOf(ctx, dial, []string{origin})
-		if err != nil {
-			return nil, err
-		}
-		for _, c := range homes {
-			out[c] = true
-		}
-		for _, p := range placements {
-			if p.Container != "" {
-				out[p.Container] = true
-			}
 		}
 	}
 	delete(out, written)
@@ -252,4 +235,36 @@ func FanOutContainers(ctx context.Context, dial chaosdial.Dial, slots []string, 
 	slices.Sort(list)
 
 	return list, nil
+}
+
+func fanOutSlot(ctx context.Context, dial chaosdial.Dial, slot string, out map[string]bool) error {
+	state, err := StateOf(ctx, dial, slot)
+	if err != nil {
+		return err
+	}
+	origin := slot
+	if state.Ref != nil {
+		origin = *state.Ref
+	}
+	placements, err := PlacementsOf(ctx, dial, origin)
+	if err != nil {
+		return err
+	}
+	if len(placements) == 0 && state.Ref == nil {
+		return nil
+	}
+	homes, err := ContainersOf(ctx, dial, []string{origin})
+	if err != nil {
+		return err
+	}
+	for _, c := range homes {
+		out[c] = true
+	}
+	for _, p := range placements {
+		if p.Container != "" {
+			out[p.Container] = true
+		}
+	}
+
+	return nil
 }

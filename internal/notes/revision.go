@@ -193,34 +193,36 @@ func (s *PgRevisionStore) ImportDelta(ctx context.Context, r RevisionDeltaRow) e
 	return nil
 }
 
-// Revisions implements RevisionStore.
-func (s *PgRevisionStore) Revisions(ctx context.Context, revisionQuery RevisionQuery) ([]RevisionRow, error) {
+func revisionSQL(revisionQuery RevisionQuery) (string, []any) {
 	limit := DefaultRevisionLimit
 	if revisionQuery.Limit != nil {
 		limit = *revisionQuery.Limit
 	}
-	var sql string
-	var args []any
 	if revisionQuery.ID != nil {
-		sql, args = "SELECT "+revColumns+" FROM file_revisions WHERE id = $1", []any{*revisionQuery.ID}
-	} else {
-		clauses := []string{}
-		args = []any{limit}
-		if revisionQuery.FilePath != nil {
-			args = append(args, *revisionQuery.FilePath)
-			clauses = append(clauses, "file_path = $"+strconv.Itoa(len(args)))
-		}
-		if revisionQuery.Repo != nil {
-			args = append(args, *revisionQuery.Repo)
-			clauses = append(clauses, "repo = $"+strconv.Itoa(len(args)))
-		}
-		where := ""
-		if len(clauses) > 0 {
-			where = " WHERE " + strings.Join(clauses, " AND ")
-		}
-		sql = "SELECT " + revColumns + " FROM file_revisions" + where + `
-        ORDER BY captured_at DESC NULLS LAST, id DESC LIMIT $1`
+		return "SELECT " + revColumns + " FROM file_revisions WHERE id = $1", []any{*revisionQuery.ID}
 	}
+	clauses := []string{}
+	args := []any{limit}
+	if revisionQuery.FilePath != nil {
+		args = append(args, *revisionQuery.FilePath)
+		clauses = append(clauses, "file_path = $"+strconv.Itoa(len(args)))
+	}
+	if revisionQuery.Repo != nil {
+		args = append(args, *revisionQuery.Repo)
+		clauses = append(clauses, "repo = $"+strconv.Itoa(len(args)))
+	}
+	where := ""
+	if len(clauses) > 0 {
+		where = " WHERE " + strings.Join(clauses, " AND ")
+	}
+
+	return "SELECT " + revColumns + " FROM file_revisions" + where + `
+        ORDER BY captured_at DESC NULLS LAST, id DESC LIMIT $1`, args
+}
+
+// Revisions implements RevisionStore.
+func (s *PgRevisionStore) Revisions(ctx context.Context, revisionQuery RevisionQuery) ([]RevisionRow, error) {
+	sql, args := revisionSQL(revisionQuery)
 	rows, err := s.db.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, fmt.Errorf("notes: revisions: %w", err)
@@ -435,6 +437,14 @@ func (s *FixtureRevisionStore) ImportDelta(_ context.Context, r RevisionDeltaRow
 	return nil
 }
 
+func revisionMatches(row RevisionRow, revisionQuery RevisionQuery) bool {
+	if revisionQuery.FilePath != nil && row.FilePath != *revisionQuery.FilePath {
+		return false
+	}
+
+	return revisionQuery.Repo == nil || (row.Repo != nil && *row.Repo == *revisionQuery.Repo)
+}
+
 func capturedOf(r RevisionRow) string {
 	if r.CapturedAt == nil {
 		return ""
@@ -460,13 +470,9 @@ func (s *FixtureRevisionStore) Revisions(_ context.Context, revisionQuery Revisi
 		return rows, nil
 	}
 	for _, revisionRow := range s.revisions {
-		if revisionQuery.FilePath != nil && revisionRow.FilePath != *revisionQuery.FilePath {
-			continue
+		if revisionMatches(revisionRow, revisionQuery) {
+			rows = append(rows, revisionRow)
 		}
-		if revisionQuery.Repo != nil && (revisionRow.Repo == nil || *revisionRow.Repo != *revisionQuery.Repo) {
-			continue
-		}
-		rows = append(rows, revisionRow)
 	}
 	slices.SortFunc(rows, func(a, b RevisionRow) int {
 		if c := strings.Compare(capturedOf(b), capturedOf(a)); c != 0 {
