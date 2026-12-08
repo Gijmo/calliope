@@ -20,8 +20,6 @@ type bMinter struct {
 
 func newBMinter() *bMinter { return &bMinter{ids: map[string]string{}} }
 
-func (m *bMinter) preset(text, id string) { m.ids[text] = id }
-
 func (m *bMinter) Mint(_ context.Context, text string) (string, error) {
 	if id, ok := m.ids[text]; ok {
 		return id, nil
@@ -29,8 +27,11 @@ func (m *bMinter) Mint(_ context.Context, text string) (string, error) {
 	m.next++
 	id := strconv.Itoa(m.next)
 	m.ids[text] = id
+
 	return id, nil
 }
+
+func (m *bMinter) preset(text, id string) { m.ids[text] = id }
 
 // bRig is a fixture dial with a tag mirror and a prose store, and the helpers
 // the delete and suppress tests build notes with.
@@ -43,6 +44,7 @@ type bRig struct {
 
 func newBRig(t *testing.T) *bRig {
 	t.Helper()
+
 	return &bRig{t: t, fx: chaosdial.NewFixture(), tags: NewFixtureTagStore(), mint: newBMinter()}
 }
 
@@ -52,6 +54,7 @@ func (r *bRig) note(title string, tags []string, parent *string) string {
 	if err != nil {
 		r.t.Fatalf("create %s: %v", title, err)
 	}
+
 	return res.NodeID
 }
 
@@ -69,6 +72,7 @@ func (r *bRig) mintNode(kind, label string) string {
 	if err != nil || len(res.Minted) != 1 {
 		r.t.Fatalf("mint %s: %v %+v", kind, err, res)
 	}
+
 	return res.Minted[0]
 }
 
@@ -84,6 +88,7 @@ func (r *bRig) block(container, text string) (slot, blob string) {
 	if err != nil || len(res.Minted) != 1 {
 		r.t.Fatalf("block: %v %+v", err, res)
 	}
+
 	return res.Minted[0], blob
 }
 
@@ -98,6 +103,7 @@ func (r *bRig) live(ids ...string) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -107,6 +113,7 @@ func (r *bRig) suppressed() IDSet {
 	if err != nil {
 		r.t.Fatal(err)
 	}
+
 	return set
 }
 
@@ -116,6 +123,7 @@ func asMiss[T error](t *testing.T, err error) T {
 	if !errors.As(err, &miss) {
 		t.Fatalf("error = %v, want a %T", err, miss)
 	}
+
 	return miss
 }
 
@@ -130,6 +138,7 @@ func (d graphlessDial) PlacedEdges(ctx context.Context, token string) ([]chaosdi
 	for i := range edges {
 		edges[i].Graph = ""
 	}
+
 	return edges, err
 }
 
@@ -138,6 +147,7 @@ func (d graphlessDial) Referrers(ctx context.Context, token string) ([]chaosdial
 	for i := range edges {
 		edges[i].Graph = ""
 	}
+
 	return edges, err
 }
 
@@ -146,6 +156,7 @@ func (d graphlessDial) Referrers(ctx context.Context, token string) ([]chaosdial
 // noTx drops the transaction number.
 type scriptedDial struct {
 	*chaosdial.Fixture
+
 	refuseFrom int
 	violations []any
 	noTx       bool
@@ -153,7 +164,12 @@ type scriptedDial struct {
 	resolves   int
 }
 
-func (d *scriptedDial) Admit(ctx context.Context, ops []chaosdial.Op, scope string, expect []chaosdial.Expect) (chaosdial.AdmitResult, error) {
+func (d *scriptedDial) Admit(
+	ctx context.Context,
+	ops []chaosdial.Op,
+	scope string,
+	expect []chaosdial.Expect,
+) (chaosdial.AdmitResult, error) {
 	d.admits++
 	if d.refuseFrom > 0 && d.admits >= d.refuseFrom {
 		return chaosdial.AdmitResult{Admitted: false, Minted: []string{}, Violations: d.violations}, nil
@@ -162,11 +178,13 @@ func (d *scriptedDial) Admit(ctx context.Context, ops []chaosdial.Op, scope stri
 	if d.noTx {
 		res.Tx = nil
 	}
+
 	return res, err
 }
 
 func (d *scriptedDial) ResolveNodes(ctx context.Context, tokens []string) (map[string]string, error) {
 	d.resolves++
+
 	return d.Fixture.ResolveNodes(ctx, tokens)
 }
 
@@ -174,14 +192,14 @@ func (d *scriptedDial) ResolveNodes(ctx context.Context, tokens []string) (map[s
 // answer nil, but never an error that is not errFault.
 func sweepFaultsLax(t *testing.T, build func() *chaosdial.Fixture, run func(d *faultDial) error) {
 	t.Helper()
-	for k := 1; k < 200; k++ {
-		d := newFaultDial(build(), k)
+	for key := 1; key < 200; key++ {
+		d := newFaultDial(build(), key)
 		err := run(d)
-		if d.calls < k {
+		if d.calls < key {
 			return
 		}
 		if err != nil && !errors.Is(err, errFault) {
-			t.Fatalf("fault at dial call %d: error = %v, want nil or errFault", k, err)
+			t.Fatalf("fault at dial call %d: error = %v, want nil or errFault", key, err)
 		}
 	}
 	t.Fatal("sweepFaultsLax: no run completed within 200 dial calls")
@@ -190,6 +208,7 @@ func sweepFaultsLax(t *testing.T, build func() *chaosdial.Fixture, run func(d *f
 // nthBodies wraps memBodies, failing its failReadAt-th read (1-based).
 type nthBodies struct {
 	*memBodies
+
 	failReadAt int
 	reads      int
 }
@@ -199,6 +218,7 @@ func (b *nthBodies) ReadBody(ctx context.Context, node string) ([]tree.Section, 
 	if b.reads == b.failReadAt {
 		return nil, errFault
 	}
+
 	return b.memBodies.ReadBody(ctx, node)
 }
 
@@ -219,21 +239,22 @@ type bRich struct {
 func (r *bRig) rich(owned bool) bRich {
 	r.t.Helper()
 	target := r.note("Target", nil, nil)
-	a := r.note("Rich", []string{"Explicit/One", "inline"}, nil)
+	arg := r.note("Rich", []string{"Explicit/One", testInline}, nil)
 	referrer := r.note("Referrer", nil, nil)
-	slot, blob := r.block(a, "prose with #inline")
-	r.edge(a, "status", chaosdial.Literal("seed"))
-	r.edge(a, "childOf", chaosdial.Node(target))
-	r.edge(a, "supersededBy", chaosdial.Node(target))
-	r.edge(referrer, "related", chaosdial.Node(a))
+	slot, blob := r.block(arg, "prose with #inline")
+	r.edge(arg, "status", chaosdial.Literal("seed"))
+	r.edge(arg, testChildof, chaosdial.Node(target))
+	r.edge(arg, "supersededBy", chaosdial.Node(target))
+	r.edge(referrer, testRelated, chaosdial.Node(arg))
 	collection := r.mintNode("Collection", "Collection-1")
-	r.edge(collection, "hasMember", chaosdial.Node(a))
+	r.edge(collection, "hasMember", chaosdial.Node(arg))
 	if owned {
 		owner := hex64("c")
 		r.fx.Seed("Owner", "calliope", owner)
-		r.edge(a, "ownedBy", chaosdial.Node(owner))
+		r.edge(arg, ownedby, chaosdial.Node(owner))
 	}
-	return bRich{a: a, target: target, referrer: referrer, collection: collection, slot: slot, blob: blob}
+
+	return bRich{a: arg, target: target, referrer: referrer, collection: collection, slot: slot, blob: blob}
 }
 
 // placedPair is a note holding an origin block and another note holding a
@@ -244,12 +265,19 @@ type bPlaced struct {
 
 func (r *bRig) placedPair() bPlaced {
 	r.t.Helper()
-	a := r.note("Holder", nil, nil)
-	b := r.note("Placer", nil, nil)
-	origin, _ := r.block(a, "origin text")
-	res, err := r.fx.Admit(bg, tree.BirthOps(b, "place", "a1", tree.RefFact(origin)), scope, nil)
+	arg := r.note("Holder", nil, nil)
+	buf := r.note("Placer", nil, nil)
+	origin, _ := r.block(arg, "origin text")
+	res, err := r.fx.Admit(bg, tree.BirthOps(buf, "place", "a1", tree.RefFact(origin)), scope, nil)
 	if err != nil || len(res.Minted) != 1 {
 		r.t.Fatalf("placement: %v %+v", err, res)
 	}
-	return bPlaced{a: a, b: b, origin: origin, placement: res.Minted[0]}
+
+	return bPlaced{a: arg, b: buf, origin: origin, placement: res.Minted[0]}
 }
+
+const testInline = "inline"
+
+const testChildof = "childOf"
+
+const testRelated = "related"

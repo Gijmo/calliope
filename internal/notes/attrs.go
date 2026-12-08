@@ -21,6 +21,7 @@ func (a *Attrs) Set(predicate, value string) {
 // Get is the value under predicate.
 func (a *Attrs) Get(predicate string) (string, bool) {
 	v, ok := a.vals[predicate]
+
 	return v, ok
 }
 
@@ -30,5 +31,6 @@ func (a *Attrs) Pairs() []Attr {
 	for _, k := range a.keys {
 		out = append(out, Attr{Predicate: k, Value: a.vals[k]})
 	}
+
 	return out
 }

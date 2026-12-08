@@ -16,7 +16,7 @@ const DeleteNoteMax = 100
 
 // SystemPredicates are the edges chaos writes itself: never retracted, never
 // evidence of a note.
-var SystemPredicates = IDSet{"ownedBy": {}, "hasKind": {}}
+var SystemPredicates = IDSet{ownedby: {}, "hasKind": {}}
 
 // DeletableOwners are the owner anchors whose notes this verb may delete:
 // calliope's own mints carry no owner claim (chaos derives unclaimed). Any other
@@ -35,6 +35,7 @@ func (t NoteTypeSet) OrDefault() NoteTypeSet {
 	if t == nil {
 		return NoteTypes
 	}
+
 	return t
 }
 
@@ -126,6 +127,7 @@ type placedDial struct {
 
 func placedOf(dial chaosdial.Dial) (placedDial, bool) {
 	p, ok := chaosdial.AsPlaced(dial)
+
 	return placedDial{Dial: dial, PlacedReader: p}, ok
 }
 
@@ -136,14 +138,15 @@ type plan struct {
 	origins []string
 }
 
-func targetsOf(e chaosdial.PlacedEdge) []chaosdial.Target {
+func targetsOf(placedEdge chaosdial.PlacedEdge) []chaosdial.Target {
 	switch {
-	case e.Domain == chaosdial.DomainBlob:
-		return []chaosdial.Target{chaosdial.Blob(e.Value)}
-	case e.IsNode:
-		return []chaosdial.Target{chaosdial.Node(e.Value)}
+	case placedEdge.Domain == chaosdial.DomainBlob:
+		return []chaosdial.Target{chaosdial.Blob(placedEdge.Value)}
+	case placedEdge.IsNode:
+		return []chaosdial.Target{chaosdial.Node(placedEdge.Value)}
 	}
-	return chaosdial.RetractTargets(e.Predicate, e.Value)
+
+	return chaosdial.RetractTargets(placedEdge.Predicate, placedEdge.Value)
 }
 
 func semantic(edges []chaosdial.PlacedEdge) []chaosdial.PlacedEdge {
@@ -153,24 +156,39 @@ func semantic(edges []chaosdial.PlacedEdge) []chaosdial.PlacedEdge {
 			out = append(out, e)
 		}
 	}
+
 	return out
 }
 
 // guard is why out (a node's semantic outbound facts) may not be deleted, or nil.
-func guard(ctx context.Context, dial placedDial, id string, out, all []chaosdial.PlacedEdge, types NoteTypeSet) (*DeleteRefusal, error) {
+func guard(
+	ctx context.Context,
+	dial placedDial,
+	ident string,
+	out, all []chaosdial.PlacedEdge,
+	types NoteTypeSet,
+) (*DeleteRefusal, error) {
 	if !slices.ContainsFunc(out, func(e chaosdial.PlacedEdge) bool {
-		return e.Predicate == "hasType" && !e.IsNode && slices.Contains(types, e.Value)
+		return e.Predicate == hastype && !e.IsNode && slices.Contains(types, e.Value)
 	}) {
-		return &DeleteRefusal{NodeID: id, Code: "not_a_note", Detail: fmt.Sprintf("%s carries no hasType=%s edge", id, strings.Join(types, "|"))}, nil
+		return &DeleteRefusal{NodeID: ident, Code: notANote, Detail: fmt.Sprintf(
+			"%s carries no hasType=%s edge",
+			ident,
+			strings.Join(types, "|"),
+		)}, nil
 	}
 	if slices.ContainsFunc(out, func(e chaosdial.PlacedEdge) bool {
 		return e.Predicate == "isArchived" && !e.IsNode && e.Value == "true"
 	}) {
-		return &DeleteRefusal{NodeID: id, Code: "protected", Detail: fmt.Sprintf("%s is in the frozen archive (isArchived=true)", id)}, nil
+		return &DeleteRefusal{
+			NodeID: ident,
+			Code:   protected,
+			Detail: ident + " is in the frozen archive (isArchived=true)",
+		}, nil
 	}
 	owners := []string{}
 	for _, e := range all {
-		if e.Predicate == "ownedBy" && e.IsNode {
+		if e.Predicate == ownedby && e.IsNode {
 			owners = append(owners, e.Value)
 		}
 	}
@@ -183,10 +201,15 @@ func guard(ctx context.Context, dial placedDial, id string, out, all []chaosdial
 			label, known := labels[owner]
 			label = strings.ToLower(strings.TrimSpace(label))
 			if known && !DeletableOwners.Has(label) {
-				return &DeleteRefusal{NodeID: id, Code: "protected", Detail: fmt.Sprintf("%s is owned by %s, not calliope", id, label)}, nil
+				return &DeleteRefusal{NodeID: ident, Code: protected, Detail: fmt.Sprintf(
+					"%s is owned by %s, not calliope",
+					ident,
+					label,
+				)}, nil
 			}
 		}
 	}
+
 	return nil, nil
 }
 
@@ -205,8 +228,14 @@ type checked struct {
 // nomos: Governance); purge never passes it. A refusal is a non-Note, a
 // protected note (archived, or claimed by another star), or the parent of a
 // note outside batch.
-func checkNote(ctx context.Context, dial placedDial, id string, batch IDSet, types NoteTypeSet) (*checked, *DeleteRefusal, error) {
-	all, err := dial.PlacedEdges(ctx, id)
+func checkNote(
+	ctx context.Context,
+	dial placedDial,
+	ident string,
+	batch IDSet,
+	types NoteTypeSet,
+) (*checked, *DeleteRefusal, error) {
+	all, err := dial.PlacedEdges(ctx, ident)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -214,28 +243,34 @@ func checkNote(ctx context.Context, dial placedDial, id string, batch IDSet, typ
 	if len(out) == 0 {
 		return nil, nil, nil
 	}
-	refusal, err := guard(ctx, dial, id, out, all, types)
+	refusal, err := guard(ctx, dial, ident, out, all, types)
 	if refusal != nil || err != nil {
 		return nil, refusal, err
 	}
-	referrers, err := dial.Referrers(ctx, id)
+	referrers, err := dial.Referrers(ctx, ident)
 	if err != nil {
 		return nil, nil, err
 	}
 	inbound := semantic(referrers)
 	strays := []string{}
 	for _, e := range inbound {
-		if e.Predicate == "parent" && !batch.Has(e.Subject) {
+		if e.Predicate == parent2 && !batch.Has(e.Subject) {
 			strays = append(strays, e.Subject)
 		}
 	}
 	if len(strays) > 0 {
 		return nil, &DeleteRefusal{
-			NodeID: id,
+			NodeID: ident,
 			Code:   "has_children",
-			Detail: fmt.Sprintf("%s is the parent of %d note(s) outside this call (%s)", id, len(strays), strings.Join(strays, ", ")),
+			Detail: fmt.Sprintf(
+				"%s is the parent of %d note(s) outside this call (%s)",
+				ident,
+				len(strays),
+				strings.Join(strays, ", "),
+			),
 		}, nil
 	}
+
 	return &checked{out: out, inbound: inbound}, nil, nil
 }
 
@@ -243,33 +278,40 @@ func bump(counts map[string]int, predicate string) { counts[predicate]++ }
 
 // planDeletion reads one note and composes its retraction. A refusal or
 // not_found composes nothing.
-func planDeletion(ctx context.Context, dial placedDial, id string, batch IDSet, orphan bool) (*plan, *DeleteRefusal, error) {
+func planDeletion(
+	ctx context.Context,
+	dial placedDial,
+	ident string,
+	batch IDSet,
+	orphan bool,
+) (*plan, *DeleteRefusal, error) {
 	deletion := NoteDeletion{
-		NodeID: id, Status: "would_delete", EdgesOut: map[string]int{}, EdgesIn: map[string]int{},
+		NodeID: ident, Status: "would_delete", EdgesOut: map[string]int{}, EdgesIn: map[string]int{},
 		Blobs: []string{}, Tags: []string{},
 	}
-	c, refusal, err := checkNote(ctx, dial, id, batch, NoteTypes)
+	checked, refusal, err := checkNote(ctx, dial, ident, batch, NoteTypes)
 	if err != nil || refusal != nil {
 		return nil, refusal, err
 	}
-	if c == nil {
-		deletion.Status = "not_found"
+	if checked == nil {
+		deletion.Status = notFound
+
 		return &plan{deletion: deletion, ops: []chaosdial.Op{}, origins: []string{}}, nil, nil
 	}
 
 	retract := []chaosdial.PlacedEdge{}
-	for _, e := range c.out {
+	for _, e := range checked.out {
 		retract = append(retract, e)
 		bump(deletion.EdgesOut, e.Predicate)
 	}
-	for _, e := range c.inbound {
+	for _, e := range checked.inbound {
 		retract = append(retract, e)
 		bump(deletion.EdgesIn, e.Predicate)
 	}
 
 	blobs := []string{}
 	slots := []string{}
-	for _, e := range c.out {
+	for _, e := range checked.out {
 		if e.Predicate == tree.PredMember && e.IsNode {
 			slots = append(slots, e.Value)
 		}
@@ -281,9 +323,10 @@ func planDeletion(ctx context.Context, dial placedDial, id string, batch IDSet, 
 		}
 		holders := semantic(referrers)
 		if slices.ContainsFunc(holders, func(e chaosdial.PlacedEdge) bool {
-			return e.Predicate == tree.PredMember && e.Subject != id
+			return e.Predicate == tree.PredMember && e.Subject != ident
 		}) {
 			deletion.SharedBlocks++
+
 			continue
 		}
 		deletion.Blocks++
@@ -302,11 +345,12 @@ func planDeletion(ctx context.Context, dial placedDial, id string, batch IDSet, 
 			for _, p := range outside {
 				names = append(names, p.Slot)
 			}
+
 			return nil, &DeleteRefusal{
-				NodeID: id,
+				NodeID: ident,
 				Code:   "has_placements",
 				Detail: fmt.Sprintf("%s holds block %s, placed by %s; delete or remove those first, or send placements: \"orphan\"",
-					id, slot, strings.Join(names, ", ")),
+					ident, slot, strings.Join(names, ", ")),
 			}, nil
 		}
 		kept := IDSet{}
@@ -345,12 +389,14 @@ func planDeletion(ctx context.Context, dial placedDial, id string, batch IDSet, 
 			}
 		}
 	}
+
 	return &plan{deletion: deletion, ops: ops, origins: slots}, nil, nil
 }
 
 // opKey is an op's identity for de-duplication: its JSON, key-sorted.
 func opKey(op chaosdial.Op) string {
 	b, _ := json.Marshal(op)
+
 	return string(b)
 }
 
@@ -359,52 +405,59 @@ func compareDecimal(a, b string) int {
 	if len(a) != len(b) {
 		return len(a) - len(b)
 	}
+
 	return strings.Compare(a, b)
 }
 
 func validateIDs(ids []string) *DeleteNotesError {
 	if len(ids) == 0 {
-		return &DeleteNotesError{Code: "bad_args", Detail: "ids is empty"}
+		return &DeleteNotesError{Code: badArgs, Detail: "ids is empty"}
 	}
 	if len(ids) > DeleteNoteMax {
-		return &DeleteNotesError{Code: "bad_args", Detail: fmt.Sprintf("%d ids; one call takes at most %d", len(ids), DeleteNoteMax)}
+		return &DeleteNotesError{Code: badArgs, Detail: fmt.Sprintf(
+			"%d ids; one call takes at most %d",
+			len(ids),
+			DeleteNoteMax,
+		)}
 	}
 	seen := IDSet{}
-	for _, id := range ids {
-		if !chaosdial.IsNodeToken(id) {
-			return &DeleteNotesError{Code: "bad_args", Detail: id + " is not a 64-hex node token"}
+	for _, ident := range ids {
+		if !chaosdial.IsNodeToken(ident) {
+			return &DeleteNotesError{Code: badArgs, Detail: ident + " is not a 64-hex node token"}
 		}
-		if seen.Has(id) {
-			return &DeleteNotesError{Code: "bad_args", Detail: id + " is repeated"}
+		if seen.Has(ident) {
+			return &DeleteNotesError{Code: badArgs, Detail: ident + " is repeated"}
 		}
-		seen[id] = struct{}{}
+		seen[ident] = struct{}{}
 	}
+
 	return nil
 }
 
 func totalsOf(notes []NoteDeletion) DeleteTotals {
 	totals := DeleteTotals{EdgesOut: map[string]int{}, EdgesIn: map[string]int{}}
 	blobs := IDSet{}
-	for _, n := range notes {
-		if n.Status == "not_found" {
+	for _, noteDeletion := range notes {
+		if noteDeletion.Status == notFound {
 			totals.NotFound++
 		} else {
 			totals.Deleted++
 		}
-		for p, c := range n.EdgesOut {
+		for p, c := range noteDeletion.EdgesOut {
 			totals.EdgesOut[p] += c
 		}
-		for p, c := range n.EdgesIn {
+		for p, c := range noteDeletion.EdgesIn {
 			totals.EdgesIn[p] += c
 		}
-		totals.Blocks += n.Blocks
-		totals.SharedBlocks += n.SharedBlocks
-		totals.TagRows += len(n.Tags)
-		for _, b := range n.Blobs {
+		totals.Blocks += noteDeletion.Blocks
+		totals.SharedBlocks += noteDeletion.SharedBlocks
+		totals.TagRows += len(noteDeletion.Tags)
+		for _, b := range noteDeletion.Blobs {
 			blobs[b] = struct{}{}
 		}
 	}
 	totals.BlobsReferenced = len(blobs)
+
 	return totals
 }
 
@@ -413,6 +466,7 @@ func batchOf(ids []string) IDSet {
 	for _, id := range ids {
 		batch[id] = struct{}{}
 	}
+
 	return batch
 }
 
@@ -426,7 +480,13 @@ func refusedBatch(refused []DeleteRefusal, total int) *DeleteNotesError {
 
 // DeleteNotes is the delete_note purge body. A structured miss is a
 // *DeleteNotesError; a wire fault is any other error.
-func DeleteNotes(ctx context.Context, dial chaosdial.Dial, scope string, tags TagStore, input DeleteNotesInput) (DeleteNotesResult, error) {
+func DeleteNotes(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope string,
+	tags TagStore,
+	input DeleteNotesInput,
+) (DeleteNotesResult, error) {
 	if invalid := validateIDs(input.IDs); invalid != nil {
 		return DeleteNotesResult{}, invalid
 	}
@@ -440,30 +500,30 @@ func DeleteNotes(ctx context.Context, dial chaosdial.Dial, scope string, tags Ta
 	plans := []*plan{}
 	refused := []DeleteRefusal{}
 	for _, id := range input.IDs {
-		p, refusal, err := planDeletion(ctx, placed, id, batch, input.Placements == "orphan")
+		plan, refusal, err := planDeletion(ctx, placed, id, batch, input.Placements == orphan)
 		if err != nil {
 			return DeleteNotesResult{}, err
 		}
 		if refusal != nil {
 			refused = append(refused, *refusal)
 		} else {
-			plans = append(plans, p)
+			plans = append(plans, plan)
 		}
 	}
 	if len(refused) > 0 {
 		return DeleteNotesResult{}, refusedBatch(refused, len(input.IDs))
 	}
 	if tags != nil {
-		for _, p := range plans {
-			if p.deletion.Status == "not_found" {
+		for _, pool := range plans {
+			if pool.deletion.Status == notFound {
 				continue
 			}
-			rows, err := tags.ByNode(ctx, p.deletion.NodeID)
+			rows, err := tags.ByNode(ctx, pool.deletion.NodeID)
 			if err != nil {
 				return DeleteNotesResult{}, err
 			}
 			for _, r := range rows {
-				p.deletion.Tags = append(p.deletion.Tags, r.Tag)
+				pool.deletion.Tags = append(pool.deletion.Tags, r.Tag)
 			}
 		}
 	}
@@ -472,15 +532,16 @@ func DeleteNotes(ctx context.Context, dial chaosdial.Dial, scope string, tags Ta
 		for _, p := range plans {
 			notes = append(notes, p.deletion)
 		}
+
 		return DeleteNotesResult{DryRun: true, Notes: notes, Totals: totalsOf(notes)}, nil
 	}
 
 	done := IDSet{}
 	landed := []NoteDeletion{}
-	for _, p := range plans {
-		deletion := p.deletion
+	for _, plan := range plans {
+		deletion := plan.deletion
 		ops := []chaosdial.Op{}
-		for _, op := range p.ops {
+		for _, op := range plan.ops {
 			if !done.Has(opKey(op)) {
 				ops = append(ops, op)
 			}
@@ -492,7 +553,7 @@ func DeleteNotes(ctx context.Context, dial chaosdial.Dial, scope string, tags Ta
 			}
 			if !res.Admitted {
 				return DeleteNotesResult{}, &DeleteNotesError{
-					Code:       "admit_refused",
+					Code:       admitRefused,
 					Detail:     "the gate refused the retraction of " + deletion.NodeID,
 					Violations: res.Violations,
 					Notes:      landed,
@@ -502,11 +563,11 @@ func DeleteNotes(ctx context.Context, dial chaosdial.Dial, scope string, tags Ta
 				deletion.Tx = res.Tx
 			}
 		}
-		for _, op := range p.ops {
+		for _, op := range plan.ops {
 			done[opKey(op)] = struct{}{}
 		}
-		if len(p.origins) > 0 {
-			found, err := tree.OrphanedPlacements(ctx, dial, p.origins)
+		if len(plan.origins) > 0 {
+			found, err := tree.OrphanedPlacements(ctx, dial, plan.origins)
 			if err != nil {
 				return DeleteNotesResult{}, err
 			}
@@ -517,17 +578,19 @@ func DeleteNotes(ctx context.Context, dial chaosdial.Dial, scope string, tags Ta
 				}
 			}
 		}
-		if tags != nil && deletion.Status != "not_found" {
+		if tags != nil && deletion.Status != notFound {
 			for _, t := range deletion.Tags {
-				if err := tags.Remove(ctx, deletion.NodeID, t); err != nil {
+				err := tags.Remove(ctx, deletion.NodeID, t)
+				if err != nil {
 					return DeleteNotesResult{}, err
 				}
 			}
 		}
-		if deletion.Status != "not_found" {
-			deletion.Status = "deleted"
+		if deletion.Status != notFound {
+			deletion.Status = deleted
 		}
 		landed = append(landed, deletion)
 	}
+
 	return DeleteNotesResult{DryRun: false, Notes: landed, Totals: totalsOf(landed)}, nil
 }

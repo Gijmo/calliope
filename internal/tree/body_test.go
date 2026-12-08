@@ -3,7 +3,7 @@ package tree
 import "testing"
 
 func bblock(slot, position, text string) Block {
-	return Block{Slot: slot, Position: position, BlobID: Str("blob-" + text), Text: Str(text)}
+	return Block{Slot: slot, Position: position, BlobID: new("blob-" + text), Text: new(text)}
 }
 
 func dangling(slot, position string) Block {
@@ -15,49 +15,64 @@ func secs(texts ...string) []SectionInput {
 	for _, t := range texts {
 		out = append(out, SectionInput{Text: t})
 	}
+
 	return out
 }
 
 func TestSectionsOfMapsSlotToIDPositionToOrderKeyAndDanglingToEmptyProse(t *testing.T) {
+	t.Parallel()
 	eq(t, SectionsOf([]Block{
-		{Slot: "s1", Position: "p1", BlobID: Str("b"), Text: Str("hi")},
+		{Slot: "s1", Position: "p1", BlobID: new("b"), Text: new("hi")},
 		{Slot: "s2", Position: "p2", Dangling: true},
 	}), []Section{{ID: "s1", Text: "hi", OrderKey: "p1"}, {ID: "s2", Text: "", OrderKey: "p2"}}, "sections")
 }
 
 func TestBodyDiffUpdatesTheSharedPrefixInPlaceAppendsAfterTheTailRemovesTheSurplus(t *testing.T) {
+	t.Parallel()
 	ops := BodyDiffOps([]Block{bblock("s1", "1", "a"), bblock("s2", "2", "b"), bblock("s3", "3", "c")}, secs("a", "B"))
 	eq(t, ops, []Op{
 		{Kind: KindUpdate, Slot: "s2", OldBlobID: "blob-b", Text: "B"},
 		{Kind: KindRemove, Slot: "s3", Position: "3", BlobID: "blob-c"},
 	}, "ops")
 	grown := BodyDiffOps([]Block{bblock("s1", "1", "a")}, secs("a", "x", "y"))
-	if len(grown) != 2 || grown[0].Kind != KindAdd || grown[1].Kind != KindAdd || !(grown[0].Position > "1" && grown[1].Position > grown[0].Position) {
+	if len(grown) != 2 || grown[0].Kind != KindAdd || grown[1].Kind != KindAdd ||
+		(grown[0].Position <= "1" || grown[1].Position <= grown[0].Position) {
 		t.Fatalf("grown = %+v", grown)
 	}
 }
 
 func TestAnEmptyDiffIsNoOpsAndADanglingSurplusSlotIsLeftForTheCensus(t *testing.T) {
+	t.Parallel()
 	eq(t, BodyDiffOps([]Block{bblock("s1", "1", "a")}, secs("a")), []Op{}, "equal")
 	eq(t, BodyDiffOps([]Block{bblock("s1", "1", "a"), dangling("s2", "2")}, secs("a")), []Op{}, "dangling surplus")
 }
 
 func TestADanglingBlockInTheSharedPrefixIsRewrittenWithAnEmptyOldBlob(t *testing.T) {
-	eq(t, BodyDiffOps([]Block{dangling("s1", "1")}, secs("now")), []Op{{Kind: KindUpdate, Slot: "s1", OldBlobID: "", Text: "now"}}, "ops")
+	t.Parallel()
+	eq(
+		t,
+		BodyDiffOps([]Block{dangling("s1", "1")}, secs("now")),
+		[]Op{{Kind: KindUpdate, Slot: "s1", OldBlobID: "", Text: "now"}},
+		"ops",
+	)
 }
 
 func TestADanglingBlockWantedAsEmptyProseIsAlreadyEqual(t *testing.T) {
+	t.Parallel()
 	eq(t, BodyDiffOps([]Block{dangling("s1", "1")}, secs("")), []Op{}, "ops")
 }
 
 func TestAnEmptyContainerTakesExtrasFromTheFloorInAscendingOrder(t *testing.T) {
+	t.Parallel()
 	ops := BodyDiffOps(nil, secs("a", "b"))
-	if len(ops) != 2 || ops[0].Position == "" || ops[1].Position <= ops[0].Position || ops[0].Text != "a" || ops[1].Text != "b" {
+	if len(ops) != 2 || ops[0].Position == "" || ops[1].Position <= ops[0].Position || ops[0].Text != "a" ||
+		ops[1].Text != "b" {
 		t.Fatalf("ops = %+v", ops)
 	}
 }
 
 func TestKeysThatWouldOutgrowTheCapReLayTheKeptBlocksGuardedInTheSameDiff(t *testing.T) {
+	t.Parallel()
 	ops := BodyDiffOps([]Block{bblock("s1", "01", "a"), bblock("s2", "9999", "b")}, secs("a", "b", "c"))
 	eq(t, ops, []Op{
 		{Kind: KindReorder, Slot: "s2", OldPosition: "9999", Position: "02", Guard: true},
@@ -66,6 +81,7 @@ func TestKeysThatWouldOutgrowTheCapReLayTheKeptBlocksGuardedInTheSameDiff(t *tes
 }
 
 func TestAReLayMovesEveryKeptBlockWhoseKeyChangesInOrder(t *testing.T) {
+	t.Parallel()
 	ops := BodyDiffOps([]Block{bblock("s1", "5", "a"), bblock("s2", "9999", "b")}, secs("a", "b", "c"))
 	kinds := []string{ops[0].Kind, ops[1].Kind, ops[2].Kind}
 	eq(t, kinds, []string{KindReorder, KindReorder, KindAdd}, "kinds")
@@ -73,44 +89,49 @@ func TestAReLayMovesEveryKeptBlockWhoseKeyChangesInOrder(t *testing.T) {
 }
 
 func TestBodyDiffRemovesOnlyBlocksPastTheSharedPrefixCarryingTheirPosition(t *testing.T) {
+	t.Parallel()
 	ops := BodyDiffOps([]Block{bblock("s1", "1", "a"), bblock("s2", "2", "b"), dangling("s3", "3")}, secs("a"))
 	eq(t, ops, []Op{{Kind: KindRemove, Slot: "s2", Position: "2", BlobID: "blob-b"}}, "ops")
 }
 
 func TestBodiesReadAndWriteOneContainerThroughTheFacet(t *testing.T) {
-	r := newRig(t)
-	bodies := NewBodies(r.facet, "")
-	token := r.note("c")
-	noErr(t, bodies.SaveBody(bg, token, secs("one", "two")))
+	t.Parallel()
+	rig := newRig(t)
+	bodies := NewBodies(rig.facet, "")
+	token := rig.note("c")
+	noErr(t, bodies.SaveBody(bg, token, secs(testOne, "two")))
 	got, err := bodies.ReadBody(bg, token)
 	noErr(t, err)
-	eq(t, []string{got[0].Text, got[1].Text}, []string{"one", "two"}, "body")
-	noErr(t, bodies.SaveBody(bg, token, secs("one")))
+	eq(t, []string{got[0].Text, got[1].Text}, []string{testOne, "two"}, "body")
+	noErr(t, bodies.SaveBody(bg, token, secs(testOne)))
 	got, err = bodies.ReadBody(bg, token)
 	noErr(t, err)
 	eq(t, len(got), 1, "body after shrinking")
-	eq(t, r.dial.lastScope(t), "notes", "scope")
+	eq(t, rig.dial.lastScope(t), testNotes, "scope")
 }
 
 func TestSaveContainerBodyWritesAtTheNotesTenantByDefaultAndTheNamedTenantWhenGiven(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	doc := r.note("doc", "documents")
-	noErr(t, SaveContainerBody(bg, r.facet, doc, secs("one"), ""))
-	eq(t, r.dial.lastScope(t), "notes", "default")
-	noErr(t, SaveContainerBody(bg, r.facet, doc, secs("one", "two"), "documents"))
+	noErr(t, SaveContainerBody(bg, r.facet, doc, secs(testOne), ""))
+	eq(t, r.dial.lastScope(t), testNotes, "default")
+	noErr(t, SaveContainerBody(bg, r.facet, doc, secs(testOne, "two"), "documents"))
 	eq(t, r.dial.lastScope(t), "documents", "named")
 }
 
 func TestASaveThatDiffsToNothingOpensNoTransaction(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	doc := r.note("doc")
-	noErr(t, SaveContainerBody(bg, r.facet, doc, secs("one"), ""))
+	noErr(t, SaveContainerBody(bg, r.facet, doc, secs(testOne), ""))
 	n := len(r.dial.Admits)
-	noErr(t, SaveContainerBody(bg, r.facet, doc, secs("one"), ""))
+	noErr(t, SaveContainerBody(bg, r.facet, doc, secs(testOne), ""))
 	eq(t, len(r.dial.Admits), n, "admits")
 }
 
 func TestASaveThatRewritesABodyKeepsSlotIdentity(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	doc := r.note("doc")
 	b := NewBodies(r.facet, "")
@@ -125,8 +146,9 @@ func TestASaveThatRewritesABodyKeepsSlotIdentity(t *testing.T) {
 const bodyContainer = "abababababababababababababababababababababababababababababababab"
 
 func TestAppendThroughTheWritePathKeepsKeyLengthBoundedAndOrderPreservedOver50Appends(t *testing.T) {
-	r := newRig(t)
-	bodies := NewBodies(r.facet, "")
+	t.Parallel()
+	rig := newRig(t)
+	bodies := NewBodies(rig.facet, "")
 	want := []string{}
 	longest := 0
 	for i := range 50 {
@@ -136,7 +158,7 @@ func TestAppendThroughTheWritePathKeepsKeyLengthBoundedAndOrderPreservedOver50Ap
 			in = append(in, SectionInput{Text: w})
 		}
 		noErr(t, bodies.SaveBody(bg, bodyContainer, in))
-		blocks := r.read(bodyContainer, ReadOpts{}).Blocks
+		blocks := rig.read(bodyContainer, ReadOpts{}).Blocks
 		eq(t, texts(blocks), want, "texts")
 		keys := positions(blocks)
 		for i := 1; i < len(keys); i++ {
@@ -154,23 +176,31 @@ func TestAppendThroughTheWritePathKeepsKeyLengthBoundedAndOrderPreservedOver50Ap
 }
 
 func TestMoveBlocksToTheEndOfADestinationKeepsKeysBoundedOver30SingleBlockMoves(t *testing.T) {
-	r := newRig(t)
-	from, to := r.note("src"), r.note("dst")
+	t.Parallel()
+	rig := newRig(t)
+	from, to := rig.note("src"), rig.note("dst")
 	ops := []Op{}
 	for i := range 30 {
-		ops = append(ops, add("m"+string(rune('a'+i%26))+string(rune('a'+i/26)), string(rune('0'+(i+1)/10))+string(rune('0'+(i+1)%10))))
+		ops = append(
+			ops,
+			add("m"+string(rune('a'+i%26))+string(rune('a'+i/26)), string(rune('0'+(i+1)/10))+string(rune('0'+(i+1)%10))),
+		)
 	}
-	r.write(from, ops)
-	order := r.read(from, ReadOpts{}).Blocks
+	rig.write(from, ops)
+	order := rig.read(from, ReadOpts{}).Blocks
 	for _, b := range order {
-		_, err := MoveBlocks(bg, r.facet, MoveArgs{From: from, To: to, Slots: []string{b.Slot}}, "")
+		_, err := MoveBlocks(bg, rig.facet, MoveArgs{From: from, To: to, Slots: []string{b.Slot}}, "")
 		noErr(t, err)
-		keys := positions(r.read(to, ReadOpts{}).Blocks)
+		keys := positions(rig.read(to, ReadOpts{}).Blocks)
 		for i, k := range keys {
 			if len(k) > 4 || (i > 0 && keys[i-1] >= k) {
 				t.Fatalf("keys = %v", keys)
 			}
 		}
 	}
-	eq(t, texts(r.read(to, ReadOpts{}).Blocks), texts(order), "destination order")
+	eq(t, texts(rig.read(to, ReadOpts{}).Blocks), texts(order), "destination order")
 }
+
+const testOne = "one"
+
+const testNotes = "notes"

@@ -49,6 +49,7 @@ type PatchTarget struct {
 // PatchChange is a target the batch changed, with the text it read.
 type PatchChange struct {
 	PatchTarget
+
 	From string
 }
 
@@ -64,6 +65,7 @@ func asTarget(b Block) []PatchTarget {
 	if b.Text == nil || b.BlobID == nil {
 		return nil
 	}
+
 	return []PatchTarget{{Slot: b.Slot, BlobID: *b.BlobID, Text: *b.Text}}
 }
 
@@ -91,6 +93,7 @@ func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPl
 		for i, b := range blocks {
 			if b.Slot == slot {
 				hit = i
+
 				break
 			}
 		}
@@ -98,7 +101,10 @@ func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPl
 			return PatchPlan{}, &PatchError{Code: PatchBadArgsCode, Detail: slot + " is not in the container"}
 		}
 		if targets = asTarget(blocks[hit]); len(targets) == 0 {
-			return PatchPlan{}, &PatchError{Code: PatchDanglingSlotCode, Detail: slot + " names an absent blob; there is no text to patch"}
+			return PatchPlan{}, &PatchError{
+				Code:   PatchDanglingSlotCode,
+				Detail: slot + " names an absent blob; there is no text to patch",
+			}
 		}
 	}
 
@@ -107,13 +113,13 @@ func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPl
 		working[i] = PatchChange{PatchTarget: t, From: t.Text}
 	}
 	counts := make([]PatchCount, 0, len(replacements))
-	for _, r := range replacements {
+	for _, replacement := range replacements {
 		found := 0
 		for i := range working {
-			found += CountLiteral(working[i].Text, r.Find)
-			working[i].Text = strings.ReplaceAll(working[i].Text, r.Find, r.Replace)
+			found += CountLiteral(working[i].Text, replacement.Find)
+			working[i].Text = strings.ReplaceAll(working[i].Text, replacement.Find, replacement.Replace)
 		}
-		counts = append(counts, PatchCount{Expected: r.ExpectedCount, Found: found})
+		counts = append(counts, PatchCount{Expected: replacement.ExpectedCount, Found: found})
 	}
 	misses := []string{}
 	for i, c := range counts {
@@ -130,6 +136,7 @@ func PlanPatch(blocks []Block, slot string, replacements []Replacement) (PatchPl
 			changed = append(changed, w)
 		}
 	}
+
 	return PatchPlan{Counts: counts, Changed: changed}, nil
 }
 
@@ -156,5 +163,12 @@ func PatchContainer(ctx context.Context, facet *Facet, input PatchInput, tenant 
 	if err != nil {
 		return PatchResult{}, err
 	}
-	return PatchResult{Container: input.Container, Noop: res.Noop, Tx: res.Tx, Counts: plan.Counts, SlotsChanged: slots}, nil
+
+	return PatchResult{
+		Container:    input.Container,
+		Noop:         res.Noop,
+		Tx:           res.Tx,
+		Counts:       plan.Counts,
+		SlotsChanged: slots,
+	}, nil
 }

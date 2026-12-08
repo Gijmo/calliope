@@ -53,14 +53,15 @@ func (b Block) MarshalJSON() ([]byte, error) {
 		Ref        *BlockRef    `json:"ref,omitempty"`
 		Placements *[]Placement `json:"placements,omitempty"`
 	}
-	w := wire{Slot: b.Slot, Position: b.Position, BlobID: b.BlobID, Text: b.Text, Dangling: b.Dangling, Ref: b.Ref}
+	writer := wire{Slot: b.Slot, Position: b.Position, BlobID: b.BlobID, Text: b.Text, Dangling: b.Dangling, Ref: b.Ref}
 	if b.Facts != nil {
-		w.Facts = &b.Facts
+		writer.Facts = &b.Facts
 	}
 	if b.Placements != nil {
-		w.Placements = &b.Placements
+		writer.Placements = &b.Placements
 	}
-	return json.Marshal(w)
+
+	return json.Marshal(writer)
 }
 
 // ReadOpts shapes a container read.
@@ -84,6 +85,7 @@ func refBlock(ref string, homes map[string]string) *BlockRef {
 	if ref == "" {
 		return nil
 	}
+
 	return &BlockRef{Slot: ref, Container: homes[ref]}
 }
 
@@ -100,18 +102,19 @@ func assemble(ctx context.Context, facet *Facet, slots []Slot, homes map[string]
 		return nil, err
 	}
 	blocks := make([]Block, 0, len(slots))
-	for _, s := range slots {
+	for _, slot := range slots {
 		var text *string
-		if s.BlobID != nil {
-			if t, ok := texts[*s.BlobID]; ok {
+		if slot.BlobID != nil {
+			if t, ok := texts[*slot.BlobID]; ok {
 				text = &t
 			}
 		}
 		blocks = append(blocks, Block{
-			Slot: s.Slot, Position: s.Position, BlobID: s.BlobID, Text: text,
-			Dangling: text == nil, Facts: s.Facts, Ref: refBlock(s.Ref, homes),
+			Slot: slot.Slot, Position: slot.Position, BlobID: slot.BlobID, Text: text,
+			Dangling: text == nil, Facts: slot.Facts, Ref: refBlock(slot.Ref, homes),
 		})
 	}
+
 	return blocks, nil
 }
 
@@ -129,36 +132,37 @@ func cellsOf(rows []chaosdial.QuadRow, onPosition func(hash string)) map[string]
 	refHash := chaosdial.ScopeHash(PredRef)
 	perSlot := map[string]*cell{}
 	for _, row := range rows {
-		c := perSlot[row.S]
-		if c == nil {
-			c = &cell{}
-			perSlot[row.S] = c
+		client := perSlot[row.S]
+		if client == nil {
+			client = &cell{}
+			perSlot[row.S] = client
 		}
 		isBlob := strings.HasPrefix(row.O, blobPrefix)
 		switch {
 		case row.P == positionHash && !isBlob:
-			c.positionHash = row.O
+			client.positionHash = row.O
 			onPosition(row.O)
 		case row.P == contentHash && isBlob:
-			c.blobID = Str(strings.TrimPrefix(row.O, blobPrefix))
+			client.blobID = new(strings.TrimPrefix(row.O, blobPrefix))
 		case row.P == refHash && !isBlob:
-			c.ref = row.O
+			client.ref = row.O
 		}
 	}
+
 	return perSlot
 }
 
 // slotOf shapes one slot off its cell, resolving the position through values.
-func slotOf(slot string, c *cell, values map[string]string, facts map[string][]BlockFact) Slot {
+func slotOf(slot string, client *cell, values map[string]string, facts map[string][]BlockFact) Slot {
 	position := danglingPrefix + slot
-	if c != nil && c.positionHash != "" {
-		if v, ok := values[c.positionHash]; ok {
+	if client != nil && client.positionHash != "" {
+		if v, ok := values[client.positionHash]; ok {
 			position = v
 		}
 	}
 	out := Slot{Slot: slot, Position: position}
-	if c != nil {
-		out.BlobID, out.Ref = c.blobID, c.ref
+	if client != nil {
+		out.BlobID, out.Ref = client.blobID, client.ref
 	}
 	if facts != nil {
 		out.Facts = facts[slot]
@@ -166,6 +170,7 @@ func slotOf(slot string, c *cell, values map[string]string, facts map[string][]B
 			out.Facts = []BlockFact{}
 		}
 	}
+
 	return out
 }
 
@@ -212,6 +217,7 @@ func treeAt(ctx context.Context, dial chaosdial.Dial, container string, asOfTx i
 		out = append(out, slotOf(slot, perSlot[slot], values, factsOf))
 	}
 	sortSlots(out)
+
 	return out, nil
 }
 
@@ -250,6 +256,7 @@ func ReadContainer(ctx context.Context, facet *Facet, container string, opts Rea
 			}
 		}
 	}
+
 	return ReadResult{Blocks: blocks, AsOfTx: opts.AsOfTx}, nil
 }
 
@@ -265,6 +272,7 @@ func originHomes(ctx context.Context, facet *Facet, slots []Slot) (map[string]st
 	if len(origins) == 0 {
 		return map[string]string{}, nil
 	}
+
 	return ContainersOf(ctx, facet.Dial, origins)
 }
 
@@ -318,6 +326,7 @@ func ContainerHistory(ctx context.Context, facet *Facet, container string) ([]ch
 		}
 	}
 	slices.SortStableFunc(all, func(a, b chaosdial.HistoryEntry) int { return int(a.Tx - b.Tx) })
+
 	return all, nil
 }
 
@@ -348,6 +357,7 @@ func jsonText(v any) string {
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(v)
+
 	return strings.NewReplacer("\\u2028", " ", "\\u2029", " ").Replace(strings.TrimSuffix(b.String(), "\n"))
 }
 
@@ -357,6 +367,7 @@ func appendNew(list []string, v string) []string {
 	if slices.Contains(list, v) {
 		return list
 	}
+
 	return append(list, v)
 }
 
@@ -373,6 +384,7 @@ func ContainerRevision(slots []Slot, frontmatter *string) string {
 		pairs = append(pairs, s.Slot+":"+blob)
 	}
 	sum := sha256.Sum256([]byte(jsonText([]any{pairs, frontmatter})))
+
 	return hex.EncodeToString(sum[:])
 }
 
@@ -392,7 +404,12 @@ type BatchOpts struct {
 // read exactly. An id with no members and no frontmatter is missing: an
 // empty-but-existing container is indistinguishable from an unknown one on the
 // tree, as with the single read's empty answer.
-func ReadContainers(ctx context.Context, facet *Facet, containers []string, opts BatchOpts) (ReadContainersResult, error) {
+func ReadContainers(
+	ctx context.Context,
+	facet *Facet,
+	containers []string,
+	opts BatchOpts,
+) (ReadContainersResult, error) {
 	dial := facet.Dial
 	memberRows, err := dial.QuadsFrom(ctx, containers, nil, []string{PredMember, PredFrontmatter}, "")
 	if err != nil {
@@ -403,17 +420,17 @@ func ReadContainers(ctx context.Context, facet *Facet, containers []string, opts
 	fmHashOf := map[string]string{}
 	scalars := []string{}
 	allSlots := []string{}
-	for _, r := range memberRows {
-		if strings.HasPrefix(r.O, blobPrefix) {
+	for _, quadRow := range memberRows {
+		if strings.HasPrefix(quadRow.O, blobPrefix) {
 			continue
 		}
-		switch r.P {
+		switch quadRow.P {
 		case memberHash:
-			slotsOf[r.S] = append(slotsOf[r.S], r.O)
-			allSlots = append(allSlots, r.O)
+			slotsOf[quadRow.S] = append(slotsOf[quadRow.S], quadRow.O)
+			allSlots = append(allSlots, quadRow.O)
 		case fmHash:
-			fmHashOf[r.S] = r.O
-			scalars = appendNew(scalars, r.O)
+			fmHashOf[quadRow.S] = quadRow.O
+			scalars = appendNew(scalars, quadRow.O)
 		}
 	}
 	slotRows := []chaosdial.QuadRow{}
@@ -453,6 +470,7 @@ func ReadContainers(ctx context.Context, facet *Facet, containers []string, opts
 		fmH, hasFM := fmHashOf[container]
 		if !hasMembers && !hasFM {
 			out.Missing = append(out.Missing, container)
+
 			continue
 		}
 		slots := make([]Slot, 0, len(members))
@@ -507,25 +525,26 @@ func ReadContainers(ctx context.Context, facet *Facet, containers []string, opts
 			return ReadContainersResult{}, err
 		}
 	}
-	for _, c := range all {
-		blocks := make([]Block, 0, len(c.slots))
-		for _, s := range c.slots {
+	for _, shaped := range all {
+		blocks := make([]Block, 0, len(shaped.slots))
+		for _, slot := range shaped.slots {
 			var text *string
-			if opts.Texts && s.BlobID != nil {
-				if t, ok := texts[*s.BlobID]; ok {
+			if opts.Texts && slot.BlobID != nil {
+				if t, ok := texts[*slot.BlobID]; ok {
 					text = &t
 				}
 			}
 			blocks = append(blocks, Block{
-				Slot: s.Slot, Position: s.Position, BlobID: s.BlobID, Text: text,
-				Dangling: s.BlobID == nil || (opts.Texts && text == nil),
-				Facts:    s.Facts, Ref: refBlock(s.Ref, homes),
+				Slot: slot.Slot, Position: slot.Position, BlobID: slot.BlobID, Text: text,
+				Dangling: slot.BlobID == nil || (opts.Texts && text == nil),
+				Facts:    slot.Facts, Ref: refBlock(slot.Ref, homes),
 			})
 		}
 		out.Containers = append(out.Containers, BatchContainer{
-			Container: c.container, Revision: ContainerRevision(c.slots, c.frontmatter),
-			Frontmatter: c.frontmatter, Blocks: blocks,
+			Container: shaped.container, Revision: ContainerRevision(shaped.slots, shaped.frontmatter),
+			Frontmatter: shaped.frontmatter, Blocks: blocks,
 		})
 	}
+
 	return out, nil
 }

@@ -16,6 +16,7 @@ type IDSet map[string]struct{}
 // Has reports whether id is in the set.
 func (s IDSet) Has(id string) bool {
 	_, ok := s[id]
+
 	return ok
 }
 
@@ -57,9 +58,11 @@ func NewPgTagStore(db pgdb.DB) *PgTagStore { return &PgTagStore{db: db} }
 
 // EnsureSchema bootstraps the mirror's table.
 func (s *PgTagStore) EnsureSchema(ctx context.Context) error {
-	if _, err := s.db.Exec(ctx, TagSchemaSQL); err != nil {
+	_, err := s.db.Exec(ctx, TagSchemaSQL)
+	if err != nil {
 		return fmt.Errorf("notes: tag schema: %w", err)
 	}
+
 	return nil
 }
 
@@ -73,7 +76,8 @@ func (s *PgTagStore) ByNode(ctx context.Context, nodeID string) ([]TagRow, error
 	out := []TagRow{}
 	for rows.Next() {
 		var tag, source string
-		if err := rows.Scan(&tag, &source); err != nil {
+		err := rows.Scan(&tag, &source)
+		if err != nil {
 			return nil, fmt.Errorf("notes: tags by node: %w", err)
 		}
 		if source != SourceExplicit {
@@ -81,9 +85,11 @@ func (s *PgTagStore) ByNode(ctx context.Context, nodeID string) ([]TagRow, error
 		}
 		out = append(out, TagRow{Tag: tag, Source: source})
 	}
-	if err := rows.Err(); err != nil {
+	err = rows.Err()
+	if err != nil {
 		return nil, fmt.Errorf("notes: tags by node: %w", err)
 	}
+
 	return out, nil
 }
 
@@ -94,6 +100,7 @@ func (s *PgTagStore) Upsert(ctx context.Context, nodeID, tag, source string) err
 	if err != nil {
 		return fmt.Errorf("notes: tag upsert: %w", err)
 	}
+
 	return nil
 }
 
@@ -103,6 +110,7 @@ func (s *PgTagStore) Remove(ctx context.Context, nodeID, tag string) error {
 	if err != nil {
 		return fmt.Errorf("notes: tag remove: %w", err)
 	}
+
 	return nil
 }
 
@@ -130,9 +138,11 @@ func (s *PgTagStore) Distinct(ctx context.Context, exclude IDSet) ([]TagCount, e
 		}
 		out = append(out, TagCount{Tag: tag, Count: n})
 	}
-	if err := rows.Err(); err != nil {
+	err = rows.Err()
+	if err != nil {
 		return nil, fmt.Errorf("notes: distinct tags: %w", err)
 	}
+
 	return out, nil
 }
 
@@ -146,14 +156,17 @@ func (s *PgTagStore) Carriers(ctx context.Context, tag string) ([]string, error)
 	out := []string{}
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
+		err := rows.Scan(&id)
+		if err != nil {
 			return nil, fmt.Errorf("notes: tag carriers: %w", err)
 		}
 		out = append(out, id)
 	}
-	if err := rows.Err(); err != nil {
+	err = rows.Err()
+	if err != nil {
 		return nil, fmt.Errorf("notes: tag carriers: %w", err)
 	}
+
 	return out, nil
 }
 
@@ -177,6 +190,7 @@ func (s *FixtureTagStore) ByNode(_ context.Context, nodeID string) ([]TagRow, er
 		out = append(out, TagRow{Tag: tag, Source: source})
 	}
 	slices.SortFunc(out, func(a, b TagRow) int { return Collate(a.Tag, b.Tag) })
+
 	return out, nil
 }
 
@@ -184,14 +198,15 @@ func (s *FixtureTagStore) ByNode(_ context.Context, nodeID string) ([]TagRow, er
 func (s *FixtureTagStore) Upsert(_ context.Context, nodeID, tag, source string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m := s.rows[nodeID]
-	if m == nil {
-		m = map[string]string{}
-		s.rows[nodeID] = m
+	entries := s.rows[nodeID]
+	if entries == nil {
+		entries = map[string]string{}
+		s.rows[nodeID] = entries
 	}
-	if _, ok := m[tag]; !ok {
-		m[tag] = source
+	if _, ok := entries[tag]; !ok {
+		entries[tag] = source
 	}
+
 	return nil
 }
 
@@ -200,6 +215,7 @@ func (s *FixtureTagStore) Remove(_ context.Context, nodeID, tag string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.rows[nodeID], tag)
+
 	return nil
 }
 
@@ -214,6 +230,7 @@ func (s *FixtureTagStore) Carriers(_ context.Context, tag string) ([]string, err
 		}
 	}
 	slices.Sort(out)
+
 	return out, nil
 }
 
@@ -235,5 +252,6 @@ func (s *FixtureTagStore) Distinct(_ context.Context, exclude IDSet) ([]TagCount
 		out = append(out, TagCount{Tag: tag, Count: n})
 	}
 	slices.SortFunc(out, func(a, b TagCount) int { return Collate(a.Tag, b.Tag) })
+
 	return out, nil
 }

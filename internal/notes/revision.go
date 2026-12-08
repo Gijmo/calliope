@@ -153,14 +153,17 @@ func NewPgRevisionStore(db pgdb.DB, now func() time.Time) *PgRevisionStore {
 	if now == nil {
 		now = time.Now
 	}
+
 	return &PgRevisionStore{db: db, now: now}
 }
 
 // EnsureSchema bootstraps the revision schema, idempotently.
 func (s *PgRevisionStore) EnsureSchema(ctx context.Context) error {
-	if _, err := s.db.Exec(ctx, RevisionSchemaSQL); err != nil {
+	_, err := s.db.Exec(ctx, RevisionSchemaSQL)
+	if err != nil {
 		return fmt.Errorf("notes: revision schema: %w", err)
 	}
+
 	return nil
 }
 
@@ -174,6 +177,7 @@ func (s *PgRevisionStore) ImportRevision(ctx context.Context, r RevisionRow) err
 	if err != nil {
 		return fmt.Errorf("notes: import revision: %w", err)
 	}
+
 	return nil
 }
 
@@ -185,28 +189,29 @@ func (s *PgRevisionStore) ImportDelta(ctx context.Context, r RevisionDeltaRow) e
 	if err != nil {
 		return fmt.Errorf("notes: import delta: %w", err)
 	}
+
 	return nil
 }
 
 // Revisions implements RevisionStore.
-func (s *PgRevisionStore) Revisions(ctx context.Context, q RevisionQuery) ([]RevisionRow, error) {
+func (s *PgRevisionStore) Revisions(ctx context.Context, revisionQuery RevisionQuery) ([]RevisionRow, error) {
 	limit := DefaultRevisionLimit
-	if q.Limit != nil {
-		limit = *q.Limit
+	if revisionQuery.Limit != nil {
+		limit = *revisionQuery.Limit
 	}
 	var sql string
 	var args []any
-	if q.ID != nil {
-		sql, args = "SELECT "+revColumns+" FROM file_revisions WHERE id = $1", []any{*q.ID}
+	if revisionQuery.ID != nil {
+		sql, args = "SELECT "+revColumns+" FROM file_revisions WHERE id = $1", []any{*revisionQuery.ID}
 	} else {
 		clauses := []string{}
 		args = []any{limit}
-		if q.FilePath != nil {
-			args = append(args, *q.FilePath)
+		if revisionQuery.FilePath != nil {
+			args = append(args, *revisionQuery.FilePath)
 			clauses = append(clauses, "file_path = $"+strconv.Itoa(len(args)))
 		}
-		if q.Repo != nil {
-			args = append(args, *q.Repo)
+		if revisionQuery.Repo != nil {
+			args = append(args, *revisionQuery.Repo)
 			clauses = append(clauses, "repo = $"+strconv.Itoa(len(args)))
 		}
 		where := ""
@@ -223,22 +228,25 @@ func (s *PgRevisionStore) Revisions(ctx context.Context, q RevisionQuery) ([]Rev
 	defer rows.Close()
 	out := []RevisionRow{}
 	for rows.Next() {
-		var r RevisionRow
+		var revisionRow RevisionRow
 		var captured *time.Time
-		if err := rows.Scan(&r.ID, &r.SchemaType, &r.Repo, &r.CommitSHA, &r.FilePath, &r.PriorFilePath,
-			&r.ChangeType, &r.Authorship, &r.Summary, &r.SummaryModel, &r.SummaryGeneratedAt,
-			&r.GitBlobSHA, &r.ParentBlobSHA, &captured); err != nil {
+		err := rows.Scan(&revisionRow.ID, &revisionRow.SchemaType, &revisionRow.Repo, &revisionRow.CommitSHA, &revisionRow.FilePath, &revisionRow.PriorFilePath,
+			&revisionRow.ChangeType, &revisionRow.Authorship, &revisionRow.Summary, &revisionRow.SummaryModel, &revisionRow.SummaryGeneratedAt,
+			&revisionRow.GitBlobSHA, &revisionRow.ParentBlobSHA, &captured)
+		if err != nil {
 			return nil, fmt.Errorf("notes: revisions: %w", err)
 		}
 		if captured != nil {
 			text := captured.UTC().Format(capturedLayout)
-			r.CapturedAt = &text
+			revisionRow.CapturedAt = &text
 		}
-		out = append(out, r)
+		out = append(out, revisionRow)
 	}
-	if err := rows.Err(); err != nil {
+	err = rows.Err()
+	if err != nil {
 		return nil, fmt.Errorf("notes: revisions: %w", err)
 	}
+
 	return out, nil
 }
 
@@ -253,35 +261,44 @@ func (s *PgRevisionStore) DeltasFor(ctx context.Context, revisionID int64) ([]Re
 	out := []RevisionDeltaRow{}
 	for rows.Next() {
 		var r RevisionDeltaRow
-		if err := rows.Scan(&r.ID, &r.RevisionID, &r.Op, &r.Subject, &r.Predicate, &r.Object); err != nil {
+		err := rows.Scan(&r.ID, &r.RevisionID, &r.Op, &r.Subject, &r.Predicate, &r.Object)
+		if err != nil {
 			return nil, fmt.Errorf("notes: deltas: %w", err)
 		}
 		out = append(out, r)
 	}
-	if err := rows.Err(); err != nil {
+	err = rows.Err()
+	if err != nil {
 		return nil, fmt.Errorf("notes: deltas: %w", err)
 	}
+
 	return out, nil
 }
 
 // RecordAuthorship implements RevisionStore: the first row of a (scope, tx) is
 // kept.
-func (s *PgRevisionStore) RecordAuthorship(ctx context.Context, r chaosdial.Authorship) error {
+func (s *PgRevisionStore) RecordAuthorship(ctx context.Context, authorship chaosdial.Authorship) error {
 	tag, err := s.db.Exec(ctx, `INSERT INTO write_authorship (scope, tx, authored_by, via, verb, jti)
        VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (scope, tx) DO NOTHING`,
-		r.Scope, r.Tx, r.AuthoredBy, r.Via, r.Verb, r.JTI)
+		authorship.Scope, authorship.Tx, authorship.AuthoredBy, authorship.Via, authorship.Verb, authorship.JTI)
 	if err != nil {
 		return fmt.Errorf("notes: record authorship: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		fmt.Fprintf(os.Stderr, "calliope-act: tx %d in %s already has an authorship row; kept the first (dropped %s jti=%s)\n",
-			r.Tx, r.Scope, r.AuthoredBy, r.JTI)
+		fmt.Fprintf(os.Stderr, "calliope-act: tx %d in %s already has an authorship row; kept the first (dropped %s "+
+			"jti=%s)\n",
+			authorship.Tx, authorship.Scope, authorship.AuthoredBy, authorship.JTI)
 	}
+
 	return nil
 }
 
 // AuthorshipFor implements RevisionStore.
-func (s *PgRevisionStore) AuthorshipFor(ctx context.Context, scope string, txs []int64) ([]chaosdial.Authorship, error) {
+func (s *PgRevisionStore) AuthorshipFor(
+	ctx context.Context,
+	scope string,
+	txs []int64,
+) ([]chaosdial.Authorship, error) {
 	if len(txs) == 0 {
 		return []chaosdial.Authorship{}, nil
 	}
@@ -294,14 +311,17 @@ func (s *PgRevisionStore) AuthorshipFor(ctx context.Context, scope string, txs [
 	out := []chaosdial.Authorship{}
 	for rows.Next() {
 		var r chaosdial.Authorship
-		if err := rows.Scan(&r.Scope, &r.Tx, &r.AuthoredBy, &r.Via, &r.Verb, &r.JTI); err != nil {
+		err := rows.Scan(&r.Scope, &r.Tx, &r.AuthoredBy, &r.Via, &r.Verb, &r.JTI)
+		if err != nil {
 			return nil, fmt.Errorf("notes: authorship: %w", err)
 		}
 		out = append(out, r)
 	}
-	if err := rows.Err(); err != nil {
+	err = rows.Err()
+	if err != nil {
 		return nil, fmt.Errorf("notes: authorship: %w", err)
 	}
+
 	return out, nil
 }
 
@@ -315,18 +335,20 @@ func (s *PgRevisionStore) ClaimJti(ctx context.Context, jti string, expUnix int6
 	if err != nil {
 		return false, fmt.Errorf("notes: claim jti: %w", err)
 	}
+
 	return tag.RowsAffected() == 1, nil
 }
 
 // Counts implements RevisionStore.
 func (s *PgRevisionStore) Counts(ctx context.Context) (RevisionCounts, error) {
-	var c RevisionCounts
+	var revisionCounts RevisionCounts
 	err := s.db.QueryRow(ctx, `SELECT (SELECT COUNT(*) FROM file_revisions) AS revisions,
-              (SELECT COUNT(*) FROM revision_deltas) AS deltas`).Scan(&c.Revisions, &c.Deltas)
+              (SELECT COUNT(*) FROM revision_deltas) AS deltas`).Scan(&revisionCounts.Revisions, &revisionCounts.Deltas)
 	if err != nil {
 		return RevisionCounts{}, fmt.Errorf("notes: counts: %w", err)
 	}
-	return c, nil
+
+	return revisionCounts, nil
 }
 
 // FixtureRevisionStore is the in-memory RevisionStore, no wire.
@@ -341,6 +363,7 @@ type FixtureRevisionStore struct {
 // NewFixtureRevisionStore is an empty FixtureRevisionStore.
 func NewFixtureRevisionStore() *FixtureRevisionStore {
 	jtis, _ := NewMemoryJtiStore(nil, 0)
+
 	return &FixtureRevisionStore{
 		revisions: map[int64]RevisionRow{},
 		deltas:    map[int64]RevisionDeltaRow{},
@@ -357,11 +380,16 @@ func (s *FixtureRevisionStore) RecordAuthorship(_ context.Context, r chaosdial.A
 	if _, ok := s.authors[k]; !ok {
 		s.authors[k] = r
 	}
+
 	return nil
 }
 
 // AuthorshipFor implements RevisionStore.
-func (s *FixtureRevisionStore) AuthorshipFor(_ context.Context, scope string, txs []int64) ([]chaosdial.Authorship, error) {
+func (s *FixtureRevisionStore) AuthorshipFor(
+	_ context.Context,
+	scope string,
+	txs []int64,
+) ([]chaosdial.Authorship, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []chaosdial.Authorship{}
@@ -371,6 +399,7 @@ func (s *FixtureRevisionStore) AuthorshipFor(_ context.Context, scope string, tx
 		}
 	}
 	slices.SortFunc(out, func(a, b chaosdial.Authorship) int { return cmp.Compare(a.Tx, b.Tx) })
+
 	return out, nil
 }
 
@@ -386,6 +415,7 @@ func (s *FixtureRevisionStore) ImportRevision(_ context.Context, r RevisionRow) 
 	if _, ok := s.revisions[r.ID]; !ok {
 		s.revisions[r.ID] = r
 	}
+
 	return nil
 }
 
@@ -396,6 +426,7 @@ func (s *FixtureRevisionStore) ImportDelta(_ context.Context, r RevisionDeltaRow
 	if _, ok := s.deltas[r.ID]; !ok {
 		s.deltas[r.ID] = r
 	}
+
 	return nil
 }
 
@@ -403,39 +434,43 @@ func capturedOf(r RevisionRow) string {
 	if r.CapturedAt == nil {
 		return ""
 	}
+
 	return *r.CapturedAt
 }
 
 // Revisions implements RevisionStore.
-func (s *FixtureRevisionStore) Revisions(_ context.Context, q RevisionQuery) ([]RevisionRow, error) {
+func (s *FixtureRevisionStore) Revisions(_ context.Context, revisionQuery RevisionQuery) ([]RevisionRow, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	limit := DefaultRevisionLimit
-	if q.Limit != nil {
-		limit = *q.Limit
+	if revisionQuery.Limit != nil {
+		limit = *revisionQuery.Limit
 	}
 	rows := []RevisionRow{}
-	if q.ID != nil {
-		if r, ok := s.revisions[*q.ID]; ok {
+	if revisionQuery.ID != nil {
+		if r, ok := s.revisions[*revisionQuery.ID]; ok {
 			rows = append(rows, r)
 		}
+
 		return rows, nil
 	}
-	for _, r := range s.revisions {
-		if q.FilePath != nil && r.FilePath != *q.FilePath {
+	for _, revisionRow := range s.revisions {
+		if revisionQuery.FilePath != nil && revisionRow.FilePath != *revisionQuery.FilePath {
 			continue
 		}
-		if q.Repo != nil && (r.Repo == nil || *r.Repo != *q.Repo) {
+		if revisionQuery.Repo != nil && (revisionRow.Repo == nil || *revisionRow.Repo != *revisionQuery.Repo) {
 			continue
 		}
-		rows = append(rows, r)
+		rows = append(rows, revisionRow)
 	}
 	slices.SortFunc(rows, func(a, b RevisionRow) int {
 		if c := strings.Compare(capturedOf(b), capturedOf(a)); c != 0 {
 			return c
 		}
+
 		return cmp.Compare(b.ID, a.ID)
 	})
+
 	return rows[:min(max(limit, 0), len(rows))], nil
 }
 
@@ -450,6 +485,7 @@ func (s *FixtureRevisionStore) DeltasFor(_ context.Context, revisionID int64) ([
 		}
 	}
 	slices.SortFunc(out, func(a, b RevisionDeltaRow) int { return cmp.Compare(a.ID, b.ID) })
+
 	return out, nil
 }
 
@@ -457,5 +493,6 @@ func (s *FixtureRevisionStore) DeltasFor(_ context.Context, revisionID int64) ([
 func (s *FixtureRevisionStore) Counts(_ context.Context) (RevisionCounts, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	return RevisionCounts{Revisions: len(s.revisions), Deltas: len(s.deltas)}, nil
 }

@@ -32,6 +32,7 @@ func isHexColor(tag string) bool {
 	case 3, 4, 6, 8:
 		return hexRE.MatchString(tag)
 	}
+
 	return false
 }
 
@@ -51,6 +52,7 @@ type TagRow struct {
 // slashes stripped.
 func NormalizeTag(raw string) string {
 	bare := strings.TrimRight(strings.TrimPrefix(raw, "#"), "/")
+
 	return "#" + strings.ToLower(bare)
 }
 
@@ -59,25 +61,28 @@ func NormalizeTag(raw string) string {
 func MaskCode(text string) string {
 	lines := strings.Split(text, "\n")
 	fence := ""
-	for i, line := range lines {
+	for idx, line := range lines {
 		marker := ""
 		if m := fenceRE.FindStringSubmatch(line); m != nil {
 			marker = m[1]
 		}
 		if fence == "" {
 			if marker == "" {
-				lines[i] = maskInlineCode(line)
+				lines[idx] = maskInlineCode(line)
+
 				continue
 			}
 			fence = marker
-			lines[i] = ""
+			lines[idx] = ""
+
 			continue
 		}
 		if marker != "" && strings.Contains(marker, fence) && strings.TrimSpace(line) == marker {
 			fence = ""
 		}
-		lines[i] = ""
+		lines[idx] = ""
 	}
+
 	return strings.Join(lines, "\n")
 }
 
@@ -90,6 +95,7 @@ func splitTicks(line string) []string {
 		parts = append(parts, line[last:loc[0]], line[loc[0]:loc[1]])
 		last = loc[1]
 	}
+
 	return append(parts, line[last:])
 }
 
@@ -104,17 +110,18 @@ func maskInlineCode(line string) string {
 	parts := splitTicks(line)
 	closeAt := -1
 	var out strings.Builder
-	for k, part := range parts {
+	for key, part := range parts {
 		switch {
-		case k <= closeAt:
+		case key <= closeAt:
 			out.WriteString(blank(part))
-		case k%2 == 0:
+		case key%2 == 0:
 			out.WriteString(part)
 		default:
 			closeAt = -1
-			for j := k + 1; j < len(parts); j++ {
+			for j := key + 1; j < len(parts); j++ {
 				if parts[j] == part {
 					closeAt = j
+
 					break
 				}
 			}
@@ -125,6 +132,7 @@ func maskInlineCode(line string) string {
 			}
 		}
 	}
+
 	return out.String()
 }
 
@@ -144,6 +152,7 @@ func ExtractInlineTags(text string) []string {
 		}
 	}
 	slices.Sort(out)
+
 	return out
 }
 
@@ -164,8 +173,8 @@ type TagNext struct {
 
 // collateWeight orders a character the way an ICU root collation does for the
 // tag alphabet: punctuation, then digits, then letters.
-func collateWeight(r rune) rune {
-	switch r {
+func collateWeight(reader rune) rune {
+	switch reader {
 	case '_':
 		return 1
 	case '-':
@@ -173,7 +182,8 @@ func collateWeight(r rune) rune {
 	case '/':
 		return 3
 	}
-	return 10 + r
+
+	return 10 + reader
 }
 
 // Collate is localeCompare for tags: the order a tag listing is returned in.
@@ -184,9 +194,11 @@ func Collate(a, b string) int {
 			if wa < wb {
 				return -1
 			}
+
 			return 1
 		}
 	}
+
 	return len(ra) - len(rb)
 }
 
@@ -247,5 +259,6 @@ func ComputeTagDelta(standing []TagRow, next TagNext) TagDelta {
 
 	slices.SortStableFunc(toAdd, func(a, b TagRow) int { return Collate(a.Tag, b.Tag) })
 	slices.Sort(toRemove)
+
 	return TagDelta{ToAdd: toAdd, ToRemove: toRemove}
 }

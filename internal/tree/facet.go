@@ -38,6 +38,7 @@ func (f *Facet) scopeOf(tenant string) string {
 	if f.Scope != nil {
 		return f.Scope(tenant)
 	}
+
 	return chaosdial.TenantScope(tenant, nil)
 }
 
@@ -45,6 +46,7 @@ func (f *Facet) policy() PlacementPolicy {
 	if f.Policy != nil {
 		return f.Policy
 	}
+
 	return DefaultPlacementPolicy
 }
 
@@ -52,6 +54,7 @@ func tenantOrDefault(tenant string) string {
 	if tenant == "" {
 		return DefaultTenant
 	}
+
 	return tenant
 }
 
@@ -135,21 +138,22 @@ type WireOp struct {
 // ref. It answers the bad_args detail instead when one does not.
 func ContainerOps(ops []WireOp) ([]Op, string) {
 	out := make([]Op, 0, len(ops))
-	for i, w := range ops {
+	for idx, wireOp := range ops {
 		op := Op{
-			Kind: w.Op, Position: w.Position, Slot: w.Slot, OldBlobID: w.OldBlobID,
-			OldPosition: w.OldPosition, BlobID: w.BlobID, Facts: w.Facts, Placements: w.Placements,
+			Kind: wireOp.Op, Position: wireOp.Position, Slot: wireOp.Slot, OldBlobID: wireOp.OldBlobID,
+			OldPosition: wireOp.OldPosition, BlobID: wireOp.BlobID, Facts: wireOp.Facts, Placements: wireOp.Placements,
 		}
-		if w.Op == KindAdd {
-			if (w.Text == nil) == (w.Ref == nil) {
-				return nil, "ops[" + strconv.Itoa(i) + "]: an add sends exactly one of text or ref"
+		if wireOp.Op == KindAdd {
+			if (wireOp.Text == nil) == (wireOp.Ref == nil) {
+				return nil, "ops[" + strconv.Itoa(idx) + "]: an add sends exactly one of text or ref"
 			}
-			op.Ref = w.Ref
+			op.Ref = wireOp.Ref
 		}
-		if w.Text != nil {
-			op.Text = *w.Text
+		if wireOp.Text != nil {
+			op.Text = *wireOp.Text
 		}
 		out = append(out, op)
 	}
+
 	return out, ""
 }

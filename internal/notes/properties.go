@@ -18,12 +18,12 @@ const Frontmatter = "frontmatter"
 // structure (create_note, the tree), the tag path, the dissolve sink's
 // provenance attributes and the migration plumbing.
 var ReservedPredicates = map[string]struct{}{
-	"hasName": {}, "hasType": {}, "parent": {}, "kind": {}, HasTag: {}, Frontmatter: {},
-	"tree_member": {}, "tree_position": {}, "tree_content": {}, "anchorsRole": {},
-	"source_path": {}, "raw_hash": {}, "source_kind": {}, "mtime": {}, "ctime": {},
-	"title": {}, "schema_type": {}, "file_path": {}, "dissolved_at": {}, "document_id": {},
+	hasname: {}, hastype: {}, parent2: {}, "kind": {}, HasTag: {}, Frontmatter: {},
+	treeMember: {}, "tree_position": {}, "tree_content": {}, "anchorsRole": {},
+	sourcePath: {}, rawHash: {}, sourceKind: {}, mtime: {}, ctime: {},
+	title: {}, schemaType: {}, "file_path": {}, "dissolved_at": {}, documentID: {},
 	"sections_migrated": {}, "migration_provenance": {}, "migrated_from_section": {},
-	"migrated_container_id": {}, "comments_on": {}, IsArchived: {}, "ownedBy": {}, SuppressedPredicate: {},
+	"migrated_container_id": {}, "comments_on": {}, IsArchived: {}, ownedby: {}, SuppressedPredicate: {},
 }
 
 // PropertyValue is one value: a literal string or a node token (a resolved
@@ -86,6 +86,7 @@ func edgeKey(predicate string, isNode bool, value string) string {
 	if isNode {
 		return "n\x00" + value
 	}
+
 	return "l\x00" + value
 }
 
@@ -93,6 +94,7 @@ func heldTargets(predicate string, e chaosdial.NodeEdge) []chaosdial.Target {
 	if e.IsNode {
 		return []chaosdial.Target{chaosdial.Node(e.Value)}
 	}
+
 	return chaosdial.RetractTargets(predicate, e.Value)
 }
 
@@ -102,29 +104,38 @@ func valueOf(v PropertyValue) string {
 	if v.Node != nil {
 		return *v.Node
 	}
+
 	return *v.Literal
 }
 
 func validateProperties(input SetPropertiesInput) *SetPropertiesError {
-	for _, p := range input.Properties {
-		name := strings.TrimSpace(p.Predicate)
-		if name == "" || name != p.Predicate {
-			return &SetPropertiesError{Code: "bad_args", Detail: fmt.Sprintf("predicate %s must be non-empty and untrimmed", chaosdial.JSONText(p.Predicate))}
+	for _, property := range input.Properties {
+		name := strings.TrimSpace(property.Predicate)
+		if name == "" || name != property.Predicate {
+			return &SetPropertiesError{Code: badArgs, Detail: fmt.Sprintf(
+				"predicate %s must be non-empty and untrimmed",
+				chaosdial.JSONText(property.Predicate),
+			)}
 		}
 		if _, reserved := ReservedPredicates[name]; reserved {
-			return &SetPropertiesError{Code: "bad_args", Detail: name + " is reserved — another writer owns it"}
+			return &SetPropertiesError{Code: badArgs, Detail: name + " is reserved — another writer owns it"}
 		}
-		for _, v := range p.Values {
+		for _, propertyValue := range property.Values {
 			switch {
-			case v.Node != nil:
-				if !chaosdial.IsNodeToken(*v.Node) {
-					return &SetPropertiesError{Code: "bad_args", Detail: fmt.Sprintf("%s: %s is not a 64-hex node token", name, *v.Node)}
+			case propertyValue.Node != nil:
+				if !chaosdial.IsNodeToken(*propertyValue.Node) {
+					return &SetPropertiesError{Code: badArgs, Detail: fmt.Sprintf(
+						"%s: %s is not a 64-hex node token",
+						name,
+						*propertyValue.Node,
+					)}
 				}
-			case v.Literal == nil || *v.Literal == "":
-				return &SetPropertiesError{Code: "bad_args", Detail: name + ": empty literal"}
+			case propertyValue.Literal == nil || *propertyValue.Literal == "":
+				return &SetPropertiesError{Code: badArgs, Detail: name + ": empty literal"}
 			}
 		}
 	}
+
 	return nil
 }
 
@@ -140,6 +151,7 @@ func desiredOf(input SetPropertiesInput) []desire {
 		for i := range out {
 			if out[i].predicate == predicate {
 				out[i].values = append(out[i].values, values...)
+
 				return
 			}
 		}
@@ -151,6 +163,7 @@ func desiredOf(input SetPropertiesInput) []desire {
 	if input.Frontmatter != nil {
 		out = append(out, desire{predicate: Frontmatter, values: []PropertyValue{{Literal: input.Frontmatter}}})
 	}
+
 	return out
 }
 
@@ -172,33 +185,40 @@ func (m *keyed[V]) put(k string, v V) {
 
 func (m *keyed[V]) get(k string) (V, bool) {
 	v, ok := m.vals[k]
+
 	return v, ok
 }
 
-func edgeOps(nodeID string, current []chaosdial.NodeEdge, desired []desire, retract bool) (ops []chaosdial.Op, added, removed []string) {
+func edgeOps(
+	nodeID string,
+	current []chaosdial.NodeEdge,
+	desired []desire,
+	retract bool,
+) (ops []chaosdial.Op, added, removed []string) {
 	ops, added, removed = []chaosdial.Op{}, []string{}, []string{}
-	for _, d := range desired {
+	for _, desire := range desired {
 		have := newKeyed[chaosdial.NodeEdge]()
 		for _, e := range current {
-			if e.Predicate == d.predicate {
-				have.put(edgeKey(d.predicate, e.IsNode, e.Value), e)
+			if e.Predicate == desire.predicate {
+				have.put(edgeKey(desire.predicate, e.IsNode, e.Value), e)
 			}
 		}
 		want := newKeyed[PropertyValue]()
-		for _, v := range d.values {
-			want.put(edgeKey(d.predicate, v.Node != nil, valueOf(v)), v)
+		for _, v := range desire.values {
+			want.put(edgeKey(desire.predicate, v.Node != nil, valueOf(v)), v)
 		}
 		if retract {
-			for _, k := range want.keys {
-				held, ok := have.get(k)
+			for _, key := range want.keys {
+				held, ok := have.get(key)
 				if !ok {
 					continue
 				}
-				for _, target := range heldTargets(d.predicate, held) {
-					ops = append(ops, chaosdial.OpRemove(nodeID, d.predicate, target, ""))
+				for _, target := range heldTargets(desire.predicate, held) {
+					ops = append(ops, chaosdial.OpRemove(nodeID, desire.predicate, target, ""))
 				}
-				removed = append(removed, spell(d.predicate, valueOf(want.vals[k])))
+				removed = append(removed, spell(desire.predicate, valueOf(want.vals[key])))
 			}
+
 			continue
 		}
 		for _, k := range have.keys {
@@ -206,32 +226,40 @@ func edgeOps(nodeID string, current []chaosdial.NodeEdge, desired []desire, retr
 				continue
 			}
 			e := have.vals[k]
-			for _, target := range heldTargets(d.predicate, e) {
-				ops = append(ops, chaosdial.OpRemove(nodeID, d.predicate, target, ""))
+			for _, target := range heldTargets(desire.predicate, e) {
+				ops = append(ops, chaosdial.OpRemove(nodeID, desire.predicate, target, ""))
 			}
-			removed = append(removed, spell(d.predicate, e.Value))
+			removed = append(removed, spell(desire.predicate, e.Value))
 		}
 		for _, k := range want.keys {
 			if _, held := have.get(k); held {
 				continue
 			}
-			v := want.vals[k]
+			propertyValue := want.vals[k]
 			var target chaosdial.Target
-			if v.Node != nil {
-				target = chaosdial.Node(*v.Node)
+			if propertyValue.Node != nil {
+				target = chaosdial.Node(*propertyValue.Node)
 			} else {
-				target = chaosdial.LiteralTarget(d.predicate, *v.Literal)
+				target = chaosdial.LiteralTarget(desire.predicate, *propertyValue.Literal)
 			}
-			ops = append(ops, chaosdial.OpAdd(nodeID, d.predicate, target))
-			added = append(added, spell(d.predicate, valueOf(v)))
+			ops = append(ops, chaosdial.OpAdd(nodeID, desire.predicate, target))
+			added = append(added, spell(desire.predicate, valueOf(propertyValue)))
 		}
 	}
+
 	return ops, added, removed
 }
 
 // retractTags removes the explicit-sourced tags (the revert form). Inline rows
 // are the body's, and never this verb's to take.
-func retractTags(ctx context.Context, dial chaosdial.Dial, scope string, store TagStore, nodeID string, tags []string) ([]string, error) {
+func retractTags(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope string,
+	store TagStore,
+	nodeID string,
+	tags []string,
+) ([]string, error) {
 	standing, err := store.ByNode(ctx, nodeID)
 	if err != nil {
 		return nil, err
@@ -263,21 +291,29 @@ func retractTags(ctx context.Context, dial chaosdial.Dial, scope string, store T
 	if !res.Admitted {
 		return nil, &chaosdial.Error{
 			Code:       chaosdial.CodeAdmitRefused,
-			Msg:        fmt.Sprintf("set_properties: the gate refused the tag retraction for %s", nodeID),
+			Msg:        "set_properties: the gate refused the tag retraction for " + nodeID,
 			Violations: res.Violations,
 		}
 	}
 	for _, t := range gone {
-		if err := store.Remove(ctx, nodeID, t); err != nil {
+		err := store.Remove(ctx, nodeID, t)
+		if err != nil {
 			return nil, err
 		}
 	}
+
 	return gone, nil
 }
 
 // SetProperties is the set_properties verb body. A structured miss is a
 // *SetPropertiesError; a wire fault is any other error.
-func SetProperties(ctx context.Context, dial chaosdial.Dial, scope string, tags TagStore, input SetPropertiesInput) (SetPropertiesResult, error) {
+func SetProperties(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope string,
+	tags TagStore,
+	input SetPropertiesInput,
+) (SetPropertiesResult, error) {
 	if invalid := validateProperties(input); invalid != nil {
 		return SetPropertiesResult{}, invalid
 	}
@@ -294,14 +330,19 @@ func SetProperties(ctx context.Context, dial chaosdial.Dial, scope string, tags 
 	for _, r := range refs {
 		if r.Ref == nodeID {
 			row, found = r, true
+
 			break
 		}
 	}
 	if !found || row.Kind != NoteKind {
-		return SetPropertiesResult{}, &SetPropertiesError{Code: "not_a_note", Detail: fmt.Sprintf("%s is not a node of kind %s", nodeID, NoteKind)}
+		return SetPropertiesResult{}, &SetPropertiesError{Code: notANote, Detail: fmt.Sprintf(
+			"%s is not a node of kind %s",
+			nodeID,
+			NoteKind,
+		)}
 	}
 	isNoteType := slices.ContainsFunc(current, func(e chaosdial.NodeEdge) bool {
-		return e.Predicate == "hasType" && e.Value == NoteKind
+		return e.Predicate == hastype && e.Value == NoteKind
 	})
 
 	targets := []string{}
@@ -319,7 +360,7 @@ func SetProperties(ctx context.Context, dial chaosdial.Dial, scope string, tags 
 		}
 		for _, t := range targets {
 			if _, ok := known[t]; !ok {
-				return SetPropertiesResult{}, &SetPropertiesError{Code: "bad_args", Detail: t + " is not on the node dictionary"}
+				return SetPropertiesResult{}, &SetPropertiesError{Code: badArgs, Detail: t + " is not on the node dictionary"}
 			}
 		}
 	}
@@ -333,8 +374,8 @@ func SetProperties(ctx context.Context, dial chaosdial.Dial, scope string, tags 
 		}
 		if !res.Admitted {
 			return SetPropertiesResult{}, &SetPropertiesError{
-				Code:       "admit_refused",
-				Detail:     fmt.Sprintf("the gate refused the property batch for %s", nodeID),
+				Code:       admitRefused,
+				Detail:     "the gate refused the property batch for " + nodeID,
 				Violations: res.Violations,
 			}
 		}
@@ -368,6 +409,7 @@ func SetProperties(ctx context.Context, dial chaosdial.Dial, scope string, tags 
 		}
 	}
 	slices.Sort(skipped)
+
 	return SetPropertiesResult{
 		NodeID:      nodeID,
 		Added:       added,
@@ -386,6 +428,7 @@ func FrontmatterOf(edges []chaosdial.NodeEdge) (string, bool) {
 			return e.Value, true
 		}
 	}
+
 	return "", false
 }
 
@@ -400,5 +443,6 @@ func WithFrontmatter(markdown string, yaml *string) string {
 	if markdown == "" {
 		return fence
 	}
+
 	return fence + "\n\n" + markdown
 }

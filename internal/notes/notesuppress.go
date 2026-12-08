@@ -25,6 +25,7 @@ func SuppressedNotes(ctx context.Context, dial chaosdial.Dial, scope string) (ID
 	for _, id := range ids {
 		set[id] = struct{}{}
 	}
+
 	return set, nil
 }
 
@@ -60,13 +61,14 @@ type SuppressInput struct {
 }
 
 func countSuppression(notes []NoteSuppression, status string) int {
-	n := 0
+	count := 0
 	for _, s := range notes {
 		if s.Status == status {
-			n++
+			count++
 		}
 	}
-	return n
+
+	return count
 }
 
 // SuppressNotes suppresses up to DeleteNoteMax notes. The protection rule is
@@ -75,7 +77,13 @@ func countSuppression(notes []NoteSuppression, status string) int {
 // already carries the marker is a no-op (already_suppressed). types is what
 // counts as a note: a Note unless the verb widened it for its caller (nomos may
 // hide a Governance note). A structured miss is a *DeleteNotesError.
-func SuppressNotes(ctx context.Context, dial chaosdial.Dial, scope string, input SuppressInput, types NoteTypeSet) (SuppressNotesResult, error) {
+func SuppressNotes(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope string,
+	input SuppressInput,
+	types NoteTypeSet,
+) (SuppressNotesResult, error) {
 	if invalid := validateIDs(input.IDs); invalid != nil {
 		return SuppressNotesResult{}, invalid
 	}
@@ -92,20 +100,20 @@ func SuppressNotes(ctx context.Context, dial chaosdial.Dial, scope string, input
 	}
 	notes := []NoteSuppression{}
 	refused := []DeleteRefusal{}
-	for _, id := range input.IDs {
-		c, refusal, err := checkNote(ctx, placed, id, batch, types.OrDefault())
+	for _, ident := range input.IDs {
+		checked, refusal, err := checkNote(ctx, placed, ident, batch, types.OrDefault())
 		if err != nil {
 			return SuppressNotesResult{}, err
 		}
 		switch {
 		case refusal != nil:
 			refused = append(refused, *refusal)
-		case c == nil:
-			notes = append(notes, NoteSuppression{NodeID: id, Status: "not_found"})
-		case hidden.Has(id):
-			notes = append(notes, NoteSuppression{NodeID: id, Status: "already_suppressed"})
+		case checked == nil:
+			notes = append(notes, NoteSuppression{NodeID: ident, Status: notFound})
+		case hidden.Has(ident):
+			notes = append(notes, NoteSuppression{NodeID: ident, Status: alreadySuppressed})
 		default:
-			notes = append(notes, NoteSuppression{NodeID: id, Status: "would_suppress"})
+			notes = append(notes, NoteSuppression{NodeID: ident, Status: wouldSuppress})
 		}
 	}
 	if len(refused) > 0 {
@@ -114,7 +122,7 @@ func SuppressNotes(ctx context.Context, dial chaosdial.Dial, scope string, input
 
 	pending := []int{}
 	for i, n := range notes {
-		if n.Status == "would_suppress" {
+		if n.Status == wouldSuppress {
 			pending = append(pending, i)
 		}
 	}
@@ -130,28 +138,29 @@ func SuppressNotes(ctx context.Context, dial chaosdial.Dial, scope string, input
 		}
 		if !res.Admitted {
 			return SuppressNotesResult{}, &DeleteNotesError{
-				Code:       "admit_refused",
+				Code:       admitRefused,
 				Detail:     "the gate refused the suppression; nothing was written",
 				Violations: res.Violations,
 			}
 		}
 		tx = res.Tx
 		for _, i := range pending {
-			notes[i].Status = "suppressed"
+			notes[i].Status = suppressed
 		}
 	}
-	suppressed := countSuppression(notes, "suppressed")
+	suppressed := countSuppression(notes, suppressed)
 	if dryRun {
-		suppressed = countSuppression(notes, "would_suppress")
+		suppressed = countSuppression(notes, wouldSuppress)
 	}
+
 	return SuppressNotesResult{
 		Mode:   "suppress",
 		DryRun: dryRun,
 		Notes:  notes,
 		Totals: SuppressTotals{
 			Suppressed:        suppressed,
-			AlreadySuppressed: countSuppression(notes, "already_suppressed"),
-			NotFound:          countSuppression(notes, "not_found"),
+			AlreadySuppressed: countSuppression(notes, alreadySuppressed),
+			NotFound:          countSuppression(notes, notFound),
 		},
 		Tx: tx,
 	}, nil
@@ -184,7 +193,13 @@ type RestoreNotesResult struct {
 // note, or purged) is not_found: a purge is not undone here. A non-Note or a
 // protected note refuses the call, writing nothing. One admit for the whole
 // call. A structured miss is a *DeleteNotesError.
-func RestoreNotes(ctx context.Context, dial chaosdial.Dial, scope string, ids []string, types NoteTypeSet) (RestoreNotesResult, error) {
+func RestoreNotes(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope string,
+	ids []string,
+	types NoteTypeSet,
+) (RestoreNotesResult, error) {
 	if invalid := validateIDs(ids); invalid != nil {
 		return RestoreNotesResult{}, invalid
 	}
@@ -201,30 +216,33 @@ func RestoreNotes(ctx context.Context, dial chaosdial.Dial, scope string, ids []
 	notes := []NoteRestore{}
 	refused := []DeleteRefusal{}
 	ops := []chaosdial.Op{}
-	for _, id := range ids {
-		all, err := placed.PlacedEdges(ctx, id)
+	for _, ident := range ids {
+		all, err := placed.PlacedEdges(ctx, ident)
 		if err != nil {
 			return RestoreNotesResult{}, err
 		}
 		out := semantic(all)
 		if len(out) == 0 {
-			notes = append(notes, NoteRestore{NodeID: id, Status: "not_found"})
+			notes = append(notes, NoteRestore{NodeID: ident, Status: notFound})
+
 			continue
 		}
-		refusal, err := guard(ctx, placed, id, out, all, types.OrDefault())
+		refusal, err := guard(ctx, placed, ident, out, all, types.OrDefault())
 		if err != nil {
 			return RestoreNotesResult{}, err
 		}
 		if refusal != nil {
 			refused = append(refused, *refusal)
+
 			continue
 		}
-		if !hidden.Has(id) {
-			notes = append(notes, NoteRestore{NodeID: id, Status: "not_suppressed"})
+		if !hidden.Has(ident) {
+			notes = append(notes, NoteRestore{NodeID: ident, Status: "not_suppressed"})
+
 			continue
 		}
-		ops = append(ops, chaosdial.OpRemove(id, SuppressedPredicate, chaosdial.Literal(SuppressedValue), home))
-		notes = append(notes, NoteRestore{NodeID: id, Status: "restored"})
+		ops = append(ops, chaosdial.OpRemove(ident, SuppressedPredicate, chaosdial.Literal(SuppressedValue), home))
+		notes = append(notes, NoteRestore{NodeID: ident, Status: restored})
 	}
 	if len(refused) > 0 {
 		return RestoreNotesResult{}, refusedBatch(refused, len(ids))
@@ -237,7 +255,7 @@ func RestoreNotes(ctx context.Context, dial chaosdial.Dial, scope string, ids []
 		}
 		if !res.Admitted {
 			return RestoreNotesResult{}, &DeleteNotesError{
-				Code:       "admit_refused",
+				Code:       admitRefused,
 				Detail:     "the gate refused the restore; nothing was written",
 				Violations: res.Violations,
 			}
@@ -245,17 +263,19 @@ func RestoreNotes(ctx context.Context, dial chaosdial.Dial, scope string, ids []
 		tx = res.Tx
 	}
 	count := func(status string) int {
-		n := 0
+		count := 0
 		for _, r := range notes {
 			if r.Status == status {
-				n++
+				count++
 			}
 		}
-		return n
+
+		return count
 	}
+
 	return RestoreNotesResult{
 		Notes:  notes,
-		Totals: RestoreTotals{Restored: count("restored"), NotSuppressed: count("not_suppressed"), NotFound: count("not_found")},
+		Totals: RestoreTotals{Restored: count(restored), NotSuppressed: count("not_suppressed"), NotFound: count(notFound)},
 		Tx:     tx,
 	}, nil
 }
@@ -268,5 +288,6 @@ func Visible[T any](items []T, hidden IDSet, idOf func(T) string) []T {
 			out = append(out, item)
 		}
 	}
+
 	return out
 }

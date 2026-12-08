@@ -10,6 +10,7 @@ import (
 )
 
 func TestActRefusalCarriesItsStatusCodeAndDetail(t *testing.T) {
+	t.Parallel()
 	var err error = &ActRefusal{Status: 401, Code: CodeActInvalid, Detail: "no assertion"}
 	var refusal *ActRefusal
 	if !errors.As(err, &refusal) || refusal.Status != 401 || refusal.Code != "act_assertion_invalid" {
@@ -22,6 +23,7 @@ func TestActRefusalCarriesItsStatusCodeAndDetail(t *testing.T) {
 }
 
 func TestWriteVerbPathsAreTheSixBodyWritersAndDeleteNotesLiveFace(t *testing.T) {
+	t.Parallel()
 	bEq(t, "paths", WriteVerbPaths, IDSet{
 		"/v1/write_container": {}, "/v1/create_note": {}, "/v1/set_properties": {}, "/v1/delete_note": {},
 		"/v1/delete_note/live": {}, "/v1/restore_note": {}, "/v1/move_blocks": {},
@@ -32,6 +34,7 @@ func TestWriteVerbPathsAreTheSixBodyWritersAndDeleteNotesLiveFace(t *testing.T) 
 }
 
 func TestHandleRE(t *testing.T) {
+	t.Parallel()
 	for _, ok := range []string{"rob", "a", "0day", "a.b_c-d", "a" + strings.Repeat("b", 62)} {
 		if !HandleRE.MatchString(ok) {
 			t.Errorf("%q is a handle", ok)
@@ -45,12 +48,14 @@ func TestHandleRE(t *testing.T) {
 }
 
 func TestActConfigFromEnv(t *testing.T) {
-	env := func(v string) func(string) string {
+	t.Parallel()
+	env := func(val string) func(string) string {
 		return func(name string) string {
 			if name != "CALLIOPE_ACT_TRUST_DOMAIN" {
 				t.Errorf("read %s", name)
 			}
-			return v
+
+			return val
 		}
 	}
 	bEq(t, "default", ActConfigFromEnv(env("")), ActConfig{TrustDomain: DefaultTrustDomain})
@@ -60,6 +65,7 @@ func TestActConfigFromEnv(t *testing.T) {
 
 func bClock(start time.Time) (func() time.Time, func(time.Time)) {
 	now := start
+
 	return func() time.Time { return now }, func(to time.Time) { now = to }
 }
 
@@ -68,6 +74,7 @@ func bJtis(t *testing.T, now time.Time, maxEntries int) (*MemoryJtiStore, func(t
 	clock, set := bClock(now)
 	s, err := NewMemoryJtiStore(clock, maxEntries)
 	bMust(t, err)
+
 	return s, set
 }
 
@@ -75,10 +82,12 @@ func bClaim(t *testing.T, s *MemoryJtiStore, jti string, exp int64) bool {
 	t.Helper()
 	ok, err := s.ClaimJti(bg, jti, exp)
 	bMust(t, err)
+
 	return ok
 }
 
 func TestMemoryJtiStoreSpendsAJtiOnce(t *testing.T) {
+	t.Parallel()
 	s, _ := bJtis(t, time.Unix(1000, 0), 0)
 	bEq(t, "first", bClaim(t, s, "j", 2000), true)
 	bEq(t, "replay", bClaim(t, s, "j", 2000), false)
@@ -86,28 +95,41 @@ func TestMemoryJtiStoreSpendsAJtiOnce(t *testing.T) {
 }
 
 func TestMemoryJtiStoreKeepsAClaimUntilItsExpPlusTheLeewayHasPassed(t *testing.T) {
-	s, set := bJtis(t, time.Unix(1000, 900_000_000), 0)
-	bEq(t, "inside the leeway", [2]bool{bClaim(t, s, "a", 995), bClaim(t, s, "a", 995)}, [2]bool{true, false})
-	bEq(t, "past the leeway", [2]bool{bClaim(t, s, "b", 994), bClaim(t, s, "b", 994)}, [2]bool{true, true})
+	t.Parallel()
+	memoryJtiStore, set := bJtis(t, time.Unix(1000, 900_000_000), 0)
+	bEq(
+		t,
+		"inside the leeway",
+		[2]bool{bClaim(t, memoryJtiStore, "a", 995), bClaim(t, memoryJtiStore, "a", 995)},
+		[2]bool{true, false},
+	)
+	bEq(
+		t,
+		"past the leeway",
+		[2]bool{bClaim(t, memoryJtiStore, "b", 994), bClaim(t, memoryJtiStore, "b", 994)},
+		[2]bool{true, true},
+	)
 
 	set(time.Unix(1000, 999_999_999))
-	bEq(t, "still held in the same second", bClaim(t, s, "a", 995), false)
+	bEq(t, "still held in the same second", bClaim(t, memoryJtiStore, "a", 995), false)
 	set(time.Unix(1001, 0))
-	bEq(t, "forgotten the second after", bClaim(t, s, "a", 995), true)
+	bEq(t, "forgotten the second after", bClaim(t, memoryJtiStore, "a", 995), true)
 }
 
 func TestMemoryJtiStoreRefusesAClaimWhenFullOfLiveOnes(t *testing.T) {
-	s, set := bJtis(t, time.Unix(1000, 0), 1)
-	bEq(t, "first", bClaim(t, s, "a", 2000), true)
-	_, err := s.ClaimJti(bg, "b", 2000)
+	t.Parallel()
+	memoryJtiStore, set := bJtis(t, time.Unix(1000, 0), 1)
+	bEq(t, "first", bClaim(t, memoryJtiStore, "a", 2000), true)
+	_, err := memoryJtiStore.ClaimJti(bg, "b", 2000)
 	if !errors.Is(err, expiring.ErrFull) {
 		t.Errorf("error = %v, want ErrFull", err)
 	}
 	set(time.Unix(2006, 0))
-	bEq(t, "after the first expired", bClaim(t, s, "b", 3000), true)
+	bEq(t, "after the first expired", bClaim(t, memoryJtiStore, "b", 3000), true)
 }
 
 func TestNewMemoryJtiStoreRefusesAnOutOfRangeCapacityAndDefaultsItsClock(t *testing.T) {
+	t.Parallel()
 	_, err := NewMemoryJtiStore(nil, -1)
 	if !errors.Is(err, expiring.ErrInvalidInput) {
 		t.Errorf("error = %v, want ErrInvalidInput", err)

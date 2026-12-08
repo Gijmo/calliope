@@ -7,48 +7,58 @@ import (
 )
 
 func TestFixtureTagStore(t *testing.T) {
-	s := NewFixtureTagStore()
-	for _, r := range [][3]string{{"n1", "#a", "explicit"}, {"n1", "#a", "inline"}, {"n2", "#a", "inline"}, {"n2", "#b", "inline"}} {
-		if err := s.Upsert(bg, r[0], r[1], r[2]); err != nil {
+	t.Parallel()
+	fixtureTagStore := NewFixtureTagStore()
+	for _, reader := range [][3]string{
+		{"n1", "#a", testExplicit},
+		{"n1", "#a", testInline},
+		{"n2", "#a", testInline},
+		{"n2", "#b", testInline},
+	} {
+		err := fixtureTagStore.Upsert(bg, reader[0], reader[1], reader[2])
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	rows, _ := s.ByNode(bg, "n1")
+	rows, _ := fixtureTagStore.ByNode(bg, "n1")
 	same(t, rows, []TagRow{{"#a", SourceExplicit}})
-	rows, _ = s.ByNode(bg, "none")
+	rows, _ = fixtureTagStore.ByNode(bg, "none")
 	same(t, rows, []TagRow{})
-	counts, _ := s.Distinct(bg, nil)
+	counts, _ := fixtureTagStore.Distinct(bg, nil)
 	same(t, counts, []TagCount{{"#a", 2}, {"#b", 1}})
-	_ = s.Remove(bg, "n2", "#a")
-	counts, _ = s.Distinct(bg, nil)
+	_ = fixtureTagStore.Remove(bg, "n2", "#a")
+	counts, _ = fixtureTagStore.Distinct(bg, nil)
 	same(t, counts, []TagCount{{"#a", 1}, {"#b", 1}})
-	counts, _ = s.Distinct(bg, IDSet{"n2": {}})
+	counts, _ = fixtureTagStore.Distinct(bg, IDSet{"n2": {}})
 	same(t, counts, []TagCount{{"#a", 1}})
 }
 
 func TestFixtureTagStoreOrdersByCollation(t *testing.T) {
-	s := NewFixtureTagStore()
-	for _, tag := range []string{"#ab", "#a_b", "#a1"} {
-		_ = s.Upsert(bg, "n", tag, SourceInline)
+	t.Parallel()
+	fixtureTagStore := NewFixtureTagStore()
+	for _, tag := range []string{testAb, testAB3, testA1} {
+		_ = fixtureTagStore.Upsert(bg, "n", tag, SourceInline)
 	}
-	rows, _ := s.ByNode(bg, "n")
-	same(t, rows, []TagRow{{"#a_b", SourceInline}, {"#a1", SourceInline}, {"#ab", SourceInline}})
-	counts, _ := s.Distinct(bg, nil)
-	same(t, counts, []TagCount{{"#a_b", 1}, {"#a1", 1}, {"#ab", 1}})
+	rows, _ := fixtureTagStore.ByNode(bg, "n")
+	same(t, rows, []TagRow{{testAB3, SourceInline}, {testA1, SourceInline}, {testAb, SourceInline}})
+	counts, _ := fixtureTagStore.Distinct(bg, nil)
+	same(t, counts, []TagCount{{testAB3, 1}, {testA1, 1}, {testAb, 1}})
 }
 
 func TestFixtureTagStoreCarriersAreSorted(t *testing.T) {
-	s := NewFixtureTagStore()
-	_ = s.Upsert(bg, "n2", "#a", SourceInline)
-	_ = s.Upsert(bg, "n1", "#a", SourceInline)
-	_ = s.Upsert(bg, "n3", "#b", SourceInline)
-	got, _ := s.Carriers(bg, "#a")
+	t.Parallel()
+	fixtureTagStore := NewFixtureTagStore()
+	_ = fixtureTagStore.Upsert(bg, "n2", "#a", SourceInline)
+	_ = fixtureTagStore.Upsert(bg, "n1", "#a", SourceInline)
+	_ = fixtureTagStore.Upsert(bg, "n3", "#b", SourceInline)
+	got, _ := fixtureTagStore.Carriers(bg, "#a")
 	same(t, got, []string{"n1", "n2"})
-	got, _ = s.Carriers(bg, "#none")
+	got, _ = fixtureTagStore.Carriers(bg, "#none")
 	same(t, got, []string{})
 }
 
 func TestIDSet(t *testing.T) {
+	t.Parallel()
 	s := IDSet{"a": {}}
 	if !s.Has("a") || s.Has("b") {
 		t.Fatal("Has")
@@ -56,8 +66,10 @@ func TestIDSet(t *testing.T) {
 }
 
 func TestPgTagStoreSchema(t *testing.T) {
+	t.Parallel()
 	db := &fakeDB{}
-	if err := NewPgTagStore(db).EnsureSchema(bg); err != nil {
+	err := NewPgTagStore(db).EnsureSchema(bg)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := db.calls[0].sql, strings.Join(strings.Fields(TagSchemaSQL), " "); got != want {
@@ -67,13 +79,15 @@ func TestPgTagStoreSchema(t *testing.T) {
 		t.Fatal("the source check is part of the DDL")
 	}
 	bad := NewPgTagStore(&fakeDB{answers: []answer{{err: errFault}}})
-	if err := bad.EnsureSchema(bg); !errors.Is(err, errFault) || !strings.Contains(err.Error(), "tag schema") {
+	err = bad.EnsureSchema(bg)
+	if !errors.Is(err, errFault) || !strings.Contains(err.Error(), "tag schema") {
 		t.Fatalf("error = %v", err)
 	}
 }
 
 func TestPgTagStoreByNode(t *testing.T) {
-	db := &fakeDB{answers: []answer{{rows: [][]any{{"#a", "explicit"}, {"#b", "weird"}}}}}
+	t.Parallel()
+	db := &fakeDB{answers: []answer{{rows: [][]any{{"#a", testExplicit}, {"#b", "weird"}}}}}
 	got, err := NewPgTagStore(db).ByNode(bg, "n1")
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +97,7 @@ func TestPgTagStoreByNode(t *testing.T) {
 }
 
 func TestPgTagStoreCarriers(t *testing.T) {
+	t.Parallel()
 	db := &fakeDB{answers: []answer{{rows: [][]any{{"n1"}, {"n2"}}}}}
 	got, err := NewPgTagStore(db).Carriers(bg, "#we")
 	if err != nil {
@@ -93,52 +108,75 @@ func TestPgTagStoreCarriers(t *testing.T) {
 }
 
 func TestPgTagStoreDistinct(t *testing.T) {
+	t.Parallel()
 	const sql = "SELECT tag, COUNT(*)::text AS count FROM note_tags " +
 		"WHERE NOT (node_id = ANY($1::text[])) GROUP BY tag ORDER BY tag"
 	db := &fakeDB{answers: []answer{{rows: [][]any{{"#a", "2"}}}, {rows: [][]any{{"#a", "2"}}}}}
-	s := NewPgTagStore(db)
-	got, err := s.Distinct(bg, IDSet{"n9": {}})
+	pgTagStore := NewPgTagStore(db)
+	got, err := pgTagStore.Distinct(bg, IDSet{"n9": {}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	same(t, got, []TagCount{{"#a", 2}})
 	same(t, db.calls[0], call{sql, []any{[]string{"n9"}}})
-	if _, err := s.Distinct(bg, nil); err != nil {
+	_, err = pgTagStore.Distinct(bg, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	same(t, db.calls[1], call{sql, []any{[]string{}}})
 }
 
 func TestPgTagStoreWrites(t *testing.T) {
+	t.Parallel()
 	db := &fakeDB{}
 	s := NewPgTagStore(db)
-	if err := s.Upsert(bg, "n1", "#a", SourceExplicit); err != nil {
+	err := s.Upsert(bg, "n1", "#a", SourceExplicit)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Remove(bg, "n1", "#a"); err != nil {
+	err = s.Remove(bg, "n1", "#a")
+	if err != nil {
 		t.Fatal(err)
 	}
 	same(t, db.calls, []call{
-		{"INSERT INTO note_tags (node_id, tag, source) VALUES ($1, $2, $3) ON CONFLICT (node_id, tag) DO NOTHING", []any{"n1", "#a", "explicit"}},
+		{
+			"INSERT INTO note_tags (node_id, tag, source) VALUES ($1, $2, $3) ON CONFLICT (node_id, tag) DO NOTHING",
+			[]any{"n1", "#a", testExplicit},
+		},
 		{"DELETE FROM note_tags WHERE node_id = $1 AND tag = $2", []any{"n1", "#a"}},
 	})
 	failing := NewPgTagStore(&fakeDB{answers: []answer{{err: errFault}, {err: errFault}}})
-	if err := failing.Upsert(bg, "n", "#a", SourceInline); !errors.Is(err, errFault) {
+	err = failing.Upsert(bg, "n", "#a", SourceInline)
+	if !errors.Is(err, errFault) {
 		t.Fatalf("Upsert error = %v", err)
 	}
-	if err := failing.Remove(bg, "n", "#a"); !errors.Is(err, errFault) {
+	err = failing.Remove(bg, "n", "#a")
+	if !errors.Is(err, errFault) {
 		t.Fatalf("Remove error = %v", err)
 	}
 }
 
 func TestPgTagStoreReadFaults(t *testing.T) {
+	t.Parallel()
 	reads := map[string]func(s *PgTagStore) error{
-		"by node":  func(s *PgTagStore) error { _, err := s.ByNode(bg, "n"); return err },
-		"distinct": func(s *PgTagStore) error { _, err := s.Distinct(bg, nil); return err },
-		"carriers": func(s *PgTagStore) error { _, err := s.Carriers(bg, "#a"); return err },
+		"by node": func(s *PgTagStore) error {
+			_, err := s.ByNode(bg, "n")
+
+			return err
+		},
+		"distinct": func(s *PgTagStore) error {
+			_, err := s.Distinct(bg, nil)
+
+			return err
+		},
+		"carriers": func(s *PgTagStore) error {
+			_, err := s.Carriers(bg, "#a")
+
+			return err
+		},
 	}
 	rows := map[string][][]any{
-		"by node":  {{"#a", "inline"}},
+		"by node":  {{"#a", testInline}},
 		"distinct": {{"#a", "1"}},
 		"carriers": {{"n1"}},
 	}
@@ -148,12 +186,16 @@ func TestPgTagStoreReadFaults(t *testing.T) {
 			"scan":  {rows: rows[name], scanErr: errFault},
 			"rows":  {rowsErr: errFault},
 		} {
-			if err := read(NewPgTagStore(&fakeDB{answers: []answer{a}})); !errors.Is(err, errFault) {
+			err := read(NewPgTagStore(&fakeDB{answers: []answer{a}}))
+			if !errors.Is(err, errFault) {
 				t.Errorf("%s %s: error = %v, want errFault", name, fault, err)
 			}
 		}
 	}
-	if _, err := NewPgTagStore(&fakeDB{answers: []answer{{rows: [][]any{{"#a", "many"}}}}}).Distinct(bg, nil); err == nil || !strings.Contains(err.Error(), `count "many"`) {
+	_, err := NewPgTagStore(&fakeDB{answers: []answer{{rows: [][]any{{"#a", "many"}}}}}).Distinct(bg, nil)
+	if err == nil || !strings.Contains(err.Error(), `count "many"`) {
 		t.Fatalf("a non-numeric count: error = %v", err)
 	}
 }
+
+const testExplicit = "explicit"
