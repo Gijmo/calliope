@@ -36,35 +36,40 @@ func run(
 	out := fs.String("out", "", "payload directory (default dist/babychaos-<platform>)")
 	chaos := fs.String("chaos", "", "chaos repository (default $CHAOS_REPO, else ../chaos)")
 	if err := fs.Parse(args); err != nil {
-		return 2
+		return exitUsage
 	}
 	pool := Platform(*platform)
 	if _, err := pool.flavor(); err != nil {
-		fmt.Fprintln(stderr, "--platform linux|windows is required")
+		_, _ = fmt.Fprintln(stderr, "--platform linux|windows is required")
 
-		return 2
+		return exitUsage
 	}
 	outAbs, err := filepath.Abs(cmp.Or(*out, filepath.Join("dist", "babychaos-"+*platform)))
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 
 		return 1
 	}
 	chaosAbs, err := filepath.Abs(cmp.Or(*chaos, getenv("CHAOS_REPO"), filepath.Join("..", "chaos")))
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 
 		return 1
 	}
 	err = assemble(ctx, Options{
 		Platform: pool, Out: outAbs, Chaos: chaosAbs, BaseURL: mavenBase,
-		Client: &http.Client{Timeout: 10 * time.Minute}, Run: execRunner, Log: stderr,
+		Client: &http.Client{Timeout: downloadTimeout}, Run: execRunner, Log: stderr,
 	})
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 
 		return 1
 	}
 
 	return 0
 }
+
+const (
+	exitUsage       = 2
+	downloadTimeout = 10 * time.Minute
+)

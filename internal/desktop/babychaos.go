@@ -80,7 +80,7 @@ func freePort() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 
 	return listener.Addr().(*net.TCPAddr).Port, nil
 }
@@ -119,7 +119,7 @@ type Boot struct {
 func (b Boot) Start(ctx context.Context, payload Payload, root string, onExit func(string)) (*Engine, error) {
 	home := filepath.Join(root, ".grace", "babychaos")
 	dataDir := filepath.Join(home, "pgdata")
-	if err := os.MkdirAll(home, 0o755); err != nil {
+	if err := os.MkdirAll(home, dirMode); err != nil {
 		return nil, err
 	}
 	if _, err := os.Stat(filepath.Join(dataDir, "PG_VERSION")); err != nil {
@@ -198,7 +198,7 @@ func probeChaos(url string) func(context.Context) error {
 		if err != nil {
 			return err
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {
 			return errors.New("openapi.json answered " + resp.Status)
 		}
@@ -382,3 +382,5 @@ func (b Boot) ensureDatabases(ctx context.Context, adminURL string, names ...str
 
 	return nil
 }
+
+const dirMode os.FileMode = 0o755

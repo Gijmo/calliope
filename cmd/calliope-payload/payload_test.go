@@ -183,6 +183,7 @@ func TestAssembleFaults(t *testing.T) {
 		},
 	}
 	for _, client := range cases {
+		t.Helper()
 		t.Run(client.name, func(t *testing.T) {
 			t.Parallel()
 			srv, _ := serve(t, client.status, client.body)

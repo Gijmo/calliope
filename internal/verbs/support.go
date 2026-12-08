@@ -55,7 +55,7 @@ func (r *registry) publishNote(ctx context.Context, node, authorKind string) {
 		projection, err = projectNote(ctx, r.deps.Containers, node, authorKind)
 	}
 	if err != nil {
-		slog.Warn("calliope-consciousness: could not project note", "node", node[:min(16, len(node))], "err", err.Error())
+		slog.Warn("calliope-consciousness: could not project note", "node", node[:min(nodeLogWidth, len(node))], "err", err.Error())
 
 		return
 	}
@@ -199,3 +199,5 @@ func (r *registry) afterContainerWrite(ctx context.Context, container string) ma
 
 	return map[string]any{"tags": delta}
 }
+
+const nodeLogWidth = 16

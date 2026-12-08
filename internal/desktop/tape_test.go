@@ -210,7 +210,7 @@ func send(t *testing.T, srv *httptest.Server, want tapeRequest) observed {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, _ := io.ReadAll(resp.Body)
 
 	media := ""

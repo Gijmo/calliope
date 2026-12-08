@@ -137,6 +137,7 @@ func TestPlanPatchRefusesAnEmptyFindAnEmptyContainerAnUnknownSlotAndADanglingSlo
 }
 
 func seededPlan(t *testing.T) (*rig, string) {
+	t.Helper()
 	r := newRig(t)
 	doc := r.note("plan")
 	r.write(doc, []Op{add("alpha ⬜ one\nalpha ⬜ two", "a0"), add("beta ⬜ three", "a1")})

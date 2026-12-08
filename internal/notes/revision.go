@@ -328,7 +328,7 @@ func (s *PgRevisionStore) AuthorshipFor(
 // ClaimJti implements JtiStore: the claim is an INSERT that conflicts on a spent
 // jti, after the rows whose exp passed a minute ago are pruned.
 func (s *PgRevisionStore) ClaimJti(ctx context.Context, jti string, expUnix int64) (bool, error) {
-	if _, err := s.db.Exec(ctx, `DELETE FROM act_jti WHERE exp < $1`, s.now().Unix()-60); err != nil {
+	if _, err := s.db.Exec(ctx, `DELETE FROM act_jti WHERE exp < $1`, s.now().Unix()-jtiGraceSeconds); err != nil {
 		return false, fmt.Errorf("notes: prune jti: %w", err)
 	}
 	tag, err := s.db.Exec(ctx, `INSERT INTO act_jti (jti, exp) VALUES ($1,$2) ON CONFLICT (jti) DO NOTHING`, jti, expUnix)
@@ -496,3 +496,5 @@ func (s *FixtureRevisionStore) Counts(_ context.Context) (RevisionCounts, error)
 
 	return RevisionCounts{Revisions: len(s.revisions), Deltas: len(s.deltas)}, nil
 }
+
+const jtiGraceSeconds = 60

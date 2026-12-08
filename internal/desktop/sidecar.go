@@ -181,7 +181,7 @@ func (b *bootState) fail(err error) {
 // "port":N}, written once the listener is bound, with the engine still booting;
 // requests wait for the engine rather than failing.
 func Run(ctx context.Context, cfg Config) int {
-	logf := func(format string, a ...any) { fmt.Fprintf(cfg.Stderr, "calliope-sidecar: "+format+"\n", a...) }
+	logf := func(format string, a ...any) { _, _ = fmt.Fprintf(cfg.Stderr, "calliope-sidecar: "+format+"\n", a...) }
 	args := ParseArgs(cfg.Args)
 	if args.Root == "" {
 		logf("--root <directory> is required")
@@ -203,7 +203,7 @@ func Run(ctx context.Context, cfg Config) int {
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	exit := make(chan int, 4)
+	exit := make(chan int, exitBuffer)
 	state := &bootState{root: root, state: EngineBooting, ready: make(chan struct{})}
 	var engine *Engine
 	bootDone := make(chan struct{})
@@ -235,13 +235,13 @@ func Run(ctx context.Context, cfg Config) int {
 		return 1
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
-	server := &http.Server{Handler: NewHandler(state), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Handler: NewHandler(state), ReadHeaderTimeout: headerTimeout}
 	go func() {
 		_ = server.Serve(listener)
 		exit <- 1
 	}()
 	line, _ := json.Marshal(map[string]any{"event": "listening", "port": port})
-	fmt.Fprintf(cfg.Stdout, "%s\n", line)
+	_, _ = fmt.Fprintf(cfg.Stdout, "%s\n", line)
 	logf("serving %s on http://127.0.0.1:%d", root, port)
 
 	if args.ParentGuard && cfg.Stdin != nil {
@@ -263,7 +263,7 @@ func Run(ctx context.Context, cfg Config) int {
 	if store != nil {
 		store.Close()
 	}
-	shutdown, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	shutdown, stop := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer stop()
 	_ = server.Shutdown(shutdown)
 	<-bootDone
@@ -316,3 +316,9 @@ func (cfg Config) bring(
 
 	return engine, New(root, facet, Options{Pool: pool}), nil
 }
+
+const (
+	exitBuffer      = 4
+	headerTimeout   = 10 * time.Second
+	shutdownTimeout = 5 * time.Second
+)

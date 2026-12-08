@@ -228,7 +228,8 @@ func TestTreeHeldGraphsDedupesAFactHeldInOneGraphTwice(t *testing.T) {
 
 func TestTreeStrAndOrNilBuildPointers(t *testing.T) {
 	t.Parallel()
-	if *new("x") != "x" || orNil("v", false) != nil || *orNil("v", true) != "v" {
+	const probe = "x"
+	if *Str(probe) != probe || orNil("v", false) != nil || *orNil("v", true) != "v" {
 		t.Fatal("pointer helpers misbehave")
 	}
 }

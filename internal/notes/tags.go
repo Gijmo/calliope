@@ -29,7 +29,7 @@ var (
 // those.
 func isHexColor(tag string) bool {
 	switch len(tag) {
-	case 3, 4, 6, 8:
+	case hexShortLen, hexShortAlphaLen, hexLongLen, hexLongAlphaLen:
 		return hexRE.MatchString(tag)
 	}
 
@@ -178,12 +178,12 @@ func collateWeight(reader rune) rune {
 	case '_':
 		return 1
 	case '-':
-		return 2
+		return weightDash
 	case '/':
-		return 3
+		return weightSlash
 	}
 
-	return 10 + reader
+	return weightLetters + reader
 }
 
 // Collate is localeCompare for tags: the order a tag listing is returned in.
@@ -262,3 +262,8 @@ func ComputeTagDelta(standing []TagRow, next TagNext) TagDelta {
 
 	return TagDelta{ToAdd: toAdd, ToRemove: toRemove}
 }
+
+const (
+	hexShortLen, hexShortAlphaLen, hexLongLen, hexLongAlphaLen = 3, 4, 6, 8
+	weightDash, weightSlash, weightLetters                     = 2, 3, 10
+)

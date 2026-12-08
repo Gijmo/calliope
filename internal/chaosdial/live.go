@@ -612,7 +612,7 @@ func (l *Live) QuadsFrom(
 	rows, _ := ChaosRows(raw)
 	out := []QuadRow{}
 	for _, r := range rows {
-		if row := listOf(r); len(row) >= 4 {
+		if row := listOf(r); len(row) >= minRowCols {
 			out = append(out, QuadRow{S: asStr(row[0]), P: asStr(row[1]), O: asStr(row[2]), G: asStr(row[3])})
 		}
 	}
@@ -767,3 +767,5 @@ func (l *Live) admitDirect(ctx context.Context, ops []Op, scope string, expect [
 
 	return out, nil
 }
+
+const minRowCols = 4

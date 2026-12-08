@@ -184,6 +184,7 @@ type placedWorld struct {
 }
 
 func newPlacedWorld(t *testing.T) placedWorld {
+	t.Helper()
 	rig := newRig(t)
 	writer := placedWorld{rig: rig, a: rig.note("a"), b: rig.note("b"), c: rig.note("c")}
 	writer.origin = rig.write(writer.a, []Op{add("shared", "a0")}).Minted[0]
@@ -281,6 +282,7 @@ func TestEveryReadFailureIsAnswered(t *testing.T) {
 	for name, run := range scenarios {
 		t.Run(name, func(t *testing.T) {
 			everyFailure(t, false, func(t *testing.T) (*rig, func(f *Facet) error) {
+				t.Helper()
 				w := newPlacedWorld(t)
 
 				return w.rig, func(f *Facet) error { return run(w, f) }
@@ -293,6 +295,7 @@ func TestEveryWriteFailureIsAnswered(t *testing.T) {
 	t.Parallel()
 	for _, plain := range []bool{false, true} {
 		everyFailure(t, plain, func(t *testing.T) (*rig, func(f *Facet) error) {
+			t.Helper()
 			placedWorld := newPlacedWorld(t)
 			second := placedWorld.write(placedWorld.a, []Op{add("second origin", "a1")}).Minted[0]
 			orphanMe := placedWorld.write(placedWorld.a, []Op{add("orphan me", "a2")}).Minted[0]
@@ -323,6 +326,7 @@ func TestEveryWriteFailureIsAnswered(t *testing.T) {
 func TestEveryMoveFailureIsAnswered(t *testing.T) {
 	t.Parallel()
 	everyFailure(t, false, func(t *testing.T) (*rig, func(f *Facet) error) {
+		t.Helper()
 		w := newWorld(t, []string{"01", "02"}, []string{"9998", "9999"})
 
 		return w.rig, func(f *Facet) error {
@@ -336,6 +340,7 @@ func TestEveryMoveFailureIsAnswered(t *testing.T) {
 func TestEveryRoutingFailureIsAnswered(t *testing.T) {
 	t.Parallel()
 	everyFailure(t, false, func(t *testing.T) (*rig, func(f *Facet) error) {
+		t.Helper()
 		placedWorld := newPlacedWorld(t)
 
 		return placedWorld.rig, func(f *Facet) error {

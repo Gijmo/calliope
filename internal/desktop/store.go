@@ -429,12 +429,12 @@ func (s *Store) remember(nodeID, text string) {
 // project writes text over the file atomically and records it as projected.
 func (s *Store) project(ctx context.Context, nodeID, abs, text string) error {
 	dir := filepath.Dir(abs)
-	err := mkdirAll(dir, 0o755)
+	err := mkdirAll(dir, dirMode)
 	if err != nil {
 		return err
 	}
 	tmp := filepath.Join(dir, ".calliope-tmp-"+strconv.Itoa(os.Getpid())+"-"+rand.Text())
-	err = writeFile(tmp, []byte(text), 0o666)
+	err = writeFile(tmp, []byte(text), fileMode)
 	if err != nil {
 		return err
 	}
@@ -535,3 +535,5 @@ func (s *Store) ingestGone(ctx context.Context, nodeID string, blocks []tree.Blo
 
 	return []tree.Block{}, nil
 }
+
+const fileMode os.FileMode = 0o666

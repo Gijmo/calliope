@@ -308,6 +308,7 @@ type batchSetup struct {
 }
 
 func newBatch(t *testing.T) batchSetup {
+	t.Helper()
 	rig := newRig(t)
 	store := &counting{FixtureStore: blobs.NewFixtureStore()}
 	rig.facet.Blobs = store
@@ -641,6 +642,7 @@ type placedHistory struct {
 }
 
 func newPlacedHistory(t *testing.T) placedHistory {
+	t.Helper()
 	rig := newRig(t)
 	a, origin := rig.withBlock("a", "v1")
 	b := rig.note("b")

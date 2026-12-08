@@ -18,6 +18,7 @@ type world struct {
 }
 
 func newWorld(t *testing.T, srcPositions, dstPositions []string) world {
+	t.Helper()
 	r := newRig(t)
 	w := world{rig: r, from: r.note("src"), to: r.note("dst")}
 	r.seed(w.from, "s", srcPositions...)
@@ -337,7 +338,7 @@ func TestAPopulatedDestinationIsGuardedALateWriteThereIsAConflict(t *testing.T) 
 		return world.dial.realAdmit(ctx, ops, scope, expect)
 	}
 	_, err := world.move(MoveArgs{Slots: world.slots(world.src)})
-	asCode(t, err, chaosdial.CodeConflict)
+	_ = asCode(t, err, chaosdial.CodeConflict)
 	eq(t, world.dump(world.from), []string{"s0@01"}, "source")
 }
 
@@ -356,7 +357,7 @@ func TestASourceThatChangedAfterItWasReadIsAConflict(t *testing.T) {
 		return world.dial.realAdmit(ctx, ops, scope, expect)
 	}
 	_, err := world.move(MoveArgs{Slots: []string{world.slots(world.src)[0]}})
-	asCode(t, err, chaosdial.CodeConflict)
+	_ = asCode(t, err, chaosdial.CodeConflict)
 	eq(t, world.dump(world.to), []string{testD003, testD106}, "destination")
 }
 

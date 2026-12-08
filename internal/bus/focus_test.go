@@ -346,6 +346,7 @@ func serving(s *fakeStream) func() (FocusStream, error) {
 }
 
 func selection(t *testing.T, text string) []byte {
+	t.Helper()
 	return wireMsg(
 		t,
 		map[string]any{

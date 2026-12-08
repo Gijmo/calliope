@@ -86,7 +86,7 @@ func StyxRef(node string) (string, error) {
 // RecordSourceID is eros's keys.record_source_id: blake2b with an 8-byte digest
 // of the ref, masked to 63 bits.
 func RecordSourceID(ref string) int64 {
-	h, _ := blake2b.New(8, nil)
+	h, _ := blake2b.New(digestSize, nil)
 	h.Write([]byte(ref))
 
 	return int64(binary.BigEndian.Uint64(h.Sum(nil)) & mask63)
@@ -260,7 +260,7 @@ func (p *ConsciousnessPublisher) fail(node string, err error) {
 		return
 	}
 	slog.Warn("calliope-consciousness: a note did NOT reach the index; the index is behind",
-		"node", node[:min(16, len(node))], "reason", err, "failed_since_start", n)
+		"node", node[:min(nodeLogWidth, len(node))], "reason", err, "failed_since_start", n)
 }
 
 // Bootstrap is the trimmed KAFKA_BOOTSTRAP, or "" when publishing is off: an
@@ -306,3 +306,8 @@ func MakeConsciousnessPublisher(
 
 	return NewConsciousnessPublisher(producer, nil), nil
 }
+
+const (
+	digestSize   = 8
+	nodeLogWidth = 16
+)

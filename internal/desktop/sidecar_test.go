@@ -171,7 +171,7 @@ func (s *sidecar) get(t *testing.T, port int, path string) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var out map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&out)
 
@@ -189,7 +189,7 @@ func (s *sidecar) post(t *testing.T, port int, body string) (int, map[string]any
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var out map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&out)
 
@@ -362,7 +362,7 @@ func TestRunExitsWhenItsPortIsTaken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer taken.Close()
+	defer func() { _ = taken.Close() }()
 	root := t.TempDir()
 	port := taken.Addr().(*net.TCPAddr).Port
 	s := launch(t, root, tweaks{args: []string{root2, root, port2, strconv.Itoa(port)}})

@@ -212,6 +212,7 @@ func idsOf(t *testing.T, r *rig, nodeID string) []string {
 
 func scenarios() []scenario {
 	seeded := func(t *testing.T, r *rig) []string {
+		t.Helper()
 		r.save(t, testNoteMd, "a", "b")
 
 		return idsOf(t, r, testNoteMd)
@@ -224,23 +225,27 @@ func scenarios() []scenario {
 
 	return []scenario{
 		{"read a file the engine has not seen", func(t *testing.T, r *rig) []string {
+			t.Helper()
 			r.write(t, testNoteMd, "fresh")
 
 			return nil
 		}, read},
 		{"read a file edited outside", func(t *testing.T, r *rig) []string {
+			t.Helper()
 			seeded(t, r)
 			r.write(t, testNoteMd, "c")
 
 			return nil
 		}, read},
 		{"read a file emptied outside", func(t *testing.T, r *rig) []string {
+			t.Helper()
 			seeded(t, r)
 			r.write(t, testNoteMd, "")
 
 			return nil
 		}, read},
 		{"read a file deleted outside", func(t *testing.T, r *rig) []string {
+			t.Helper()
 			seeded(t, r)
 			_ = os.Remove(r.path(testNoteMd))
 
@@ -278,6 +283,7 @@ func scenarios() []scenario {
 			return err
 		}},
 		{"read as of a revision", func(t *testing.T, reader *rig) []string {
+			t.Helper()
 			seeded(t, reader)
 			revs, err := reader.store.ReadRevisions(bg, testNoteMd, 1)
 			if err != nil {
@@ -299,6 +305,7 @@ func scenarios() []scenario {
 			return err
 		}},
 		{"scan", func(t *testing.T, r *rig) []string {
+			t.Helper()
 			r.write(t, testAMd, "one")
 			r.write(t, "b.md", "two")
 

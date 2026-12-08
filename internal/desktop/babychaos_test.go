@@ -495,7 +495,7 @@ func pgStub(t *testing.T) string {
 		return append(out, body...)
 	}
 	serve := func(conn net.Conn) {
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		var head [4]byte
 		_, err := io.ReadFull(conn, head[:])
 		if err != nil {
