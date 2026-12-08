@@ -61,6 +61,7 @@ func (f Fourth) target() chaosdial.Target {
 	if f.Domain == chaosdial.DomainBlob {
 		return chaosdial.Blob(f.Value)
 	}
+
 	return chaosdial.Node(f.Value)
 }
 
@@ -75,6 +76,7 @@ func BirthOps(container, slotLabel, position string, fourth Fourth, factOps ...c
 		chaosdial.OpAdd(slotLabel, PredPosition, chaosdial.Literal(position)),
 		chaosdial.OpAdd(slotLabel, fourth.Predicate, fourth.target()),
 	}
+
 	return append(ops, factOps...)
 }
 
@@ -101,13 +103,19 @@ func graphsHolding(edges []chaosdial.PlacedEdge, predicate, domain, value string
 	if len(graphs) == 0 {
 		return ownScope
 	}
+
 	return graphs
 }
 
 // HeldGraphs is where a slot's tree facts are held, for a retraction to pin
 // to. A dial that cannot say, a fact the door placed in no named scope, or a
 // fact not held at all answers the batch's own scope.
-func HeldGraphs(ctx context.Context, dial chaosdial.Dial, slot, container, position string, fourth Fourth) (SlotHeld, error) {
+func HeldGraphs(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	slot, container, position string,
+	fourth Fourth,
+) (SlotHeld, error) {
 	placed, ok := chaosdial.AsPlaced(dial)
 	if !ok {
 		return slotOwnScope, nil
@@ -120,6 +128,7 @@ func HeldGraphs(ctx context.Context, dial chaosdial.Dial, slot, container, posit
 	if err != nil {
 		return SlotHeld{}, err
 	}
+
 	return SlotHeld{
 		Member:   graphsHolding(box, PredMember, chaosdial.DomainNode, slot),
 		Position: graphsHolding(own, PredPosition, chaosdial.DomainScalar, position),
@@ -137,6 +146,7 @@ func ContentHeldGraphs(ctx context.Context, dial chaosdial.Dial, slot, blobID st
 	if err != nil {
 		return nil, err
 	}
+
 	return graphsHolding(own, PredContent, chaosdial.DomainBlob, blobID), nil
 }
 
@@ -154,6 +164,7 @@ func RemoveOps(slot, container, position string, fourth Fourth, held SlotHeld) [
 	for _, g := range held.Fourth {
 		ops = append(ops, chaosdial.OpRemove(slot, fourth.Predicate, fourth.target(), g))
 	}
+
 	return ops
 }
 
@@ -164,6 +175,7 @@ func RepointOps(slot, oldBlobID, newBlobID string, heldIn HeldIn) []chaosdial.Op
 	for _, g := range heldIn {
 		ops = append(ops, chaosdial.OpRemove(slot, PredContent, chaosdial.Blob(oldBlobID), g))
 	}
+
 	return append(ops, chaosdial.OpAdd(slot, PredContent, chaosdial.Blob(newBlobID)))
 }
 
@@ -204,16 +216,20 @@ func firstOf(edges []chaosdial.NodeEdge, predicate, domain string) (string, bool
 			return e.Value, true
 		}
 	}
+
 	return "", false
 }
 
 // Str is a pointer to s.
-func Str(s string) *string { return &s }
+//
+//go:fix inline
+func Str(s string) *string { return new(s) }
 
 func orNil(v string, ok bool) *string {
 	if !ok {
 		return nil
 	}
+
 	return &v
 }
 
@@ -231,26 +247,27 @@ func ReadTree(ctx context.Context, dial chaosdial.Dial, container string, withFa
 		return nil, err
 	}
 	out := []Slot{}
-	for _, e := range memberEdges {
-		if e.Predicate != PredMember || e.Domain != chaosdial.DomainNode {
+	for _, nodeEdge := range memberEdges {
+		if nodeEdge.Predicate != PredMember || nodeEdge.Domain != chaosdial.DomainNode {
 			continue
 		}
-		edges, err := dial.Edges(ctx, e.Value)
+		edges, err := dial.Edges(ctx, nodeEdge.Value)
 		if err != nil {
 			return nil, err
 		}
 		position, ok := firstOf(edges, PredPosition, chaosdial.DomainScalar)
 		if !ok {
-			position = danglingPrefix + e.Value
+			position = danglingPrefix + nodeEdge.Value
 		}
 		blob, hasBlob := firstOf(edges, PredContent, chaosdial.DomainBlob)
 		ref, _ := firstOf(edges, PredRef, chaosdial.DomainNode)
-		slot := Slot{Slot: e.Value, Position: position, BlobID: orNil(blob, hasBlob), Ref: ref}
+		slot := Slot{Slot: nodeEdge.Value, Position: position, BlobID: orNil(blob, hasBlob), Ref: ref}
 		if withFacts {
 			slot.Facts = FactsFromEdges(edges)
 		}
 		out = append(out, slot)
 	}
 	sortSlots(out)
+
 	return out, nil
 }

@@ -44,6 +44,7 @@ func heldNodes(tokens []string) []chaosdial.Held {
 	for _, t := range tokens {
 		out = append(out, chaosdial.HeldNode(t))
 	}
+
 	return out
 }
 
@@ -52,12 +53,19 @@ func slotTokens(slots []Slot) []string {
 	for _, s := range slots {
 		out = append(out, s.Slot)
 	}
+
 	return out
 }
 
 // assertSameTenant verifies the member edges live in the tenant's own graph,
 // where the dial can say; a membership homed elsewhere is cross-tenant.
-func assertSameTenant(ctx context.Context, dial chaosdial.Dial, container, scope string, members []string, label string) error {
+func assertSameTenant(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	container, scope string,
+	members []string,
+	label string,
+) error {
 	placed, ok := chaosdial.AsPlaced(dial)
 	if !ok {
 		return nil
@@ -67,16 +75,17 @@ func assertSameTenant(ctx context.Context, dial chaosdial.Dial, container, scope
 		return err
 	}
 	home := []string{chaosdial.ScopeHash(scope), chaosdial.GraphToken(scope)}
-	for _, e := range edges {
-		if e.Predicate != PredMember || !slices.Contains(members, e.Value) {
+	for _, placedEdge := range edges {
+		if placedEdge.Predicate != PredMember || !slices.Contains(members, placedEdge.Value) {
 			continue
 		}
-		if e.Graph != "" && !slices.Contains(home, e.Graph) {
+		if placedEdge.Graph != "" && !slices.Contains(home, placedEdge.Graph) {
 			return moveErr(CodeNotFound,
 				"move_blocks: %s %s holds %s in another tenant's graph (not %s); cross-tenant moves are refused",
-				label, container, e.Value, scope)
+				label, container, placedEdge.Value, scope)
 		}
 	}
+
 	return nil
 }
 
@@ -122,7 +131,12 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 		}
 	}
 	if len(missing) > 0 {
-		return MoveResult{}, moveErr(CodeNotFound, "move_blocks: %s is not a member of %s; nothing was moved", strings.Join(missing, ", "), from)
+		return MoveResult{}, moveErr(
+			CodeNotFound,
+			"move_blocks: %s is not a member of %s; nothing was moved",
+			strings.Join(missing, ", "),
+			from,
+		)
 	}
 	if slices.ContainsFunc(slots, func(s string) bool { return slices.Contains(destTokens, s) }) {
 		return MoveResult{}, moveErr(CodeBadArgs, "move_blocks: a named slot is already a member of %s", to)
@@ -154,14 +168,14 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 			hi = &dest[0].Position
 		}
 	default:
-		i := slices.Index(destTokens, where)
-		if i < 0 {
+		idx := slices.Index(destTokens, where)
+		if idx < 0 {
 			return MoveResult{}, moveErr(CodeNotFound, "move_blocks: %s is not a member of %s", where, to)
 		}
-		at = i + 1
-		lo = &dest[i].Position
-		if i+1 < len(dest) {
-			hi = &dest[i+1].Position
+		at = idx + 1
+		lo = &dest[idx].Position
+		if idx+1 < len(dest) {
+			hi = &dest[idx+1].Position
 		}
 	}
 	if lo != nil && hi != nil && *lo >= *hi {
@@ -191,14 +205,15 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 		for _, d := range dest[at:] {
 			order = append(order, placed{slot: d.Slot})
 		}
-		for i, o := range order {
-			if o.moving {
-				moved = append(moved, Moved{Slot: o.slot, Position: keys[i]})
+		for idx, placed := range order {
+			if placed.moving {
+				moved = append(moved, Moved{Slot: placed.slot, Position: keys[idx]})
+
 				continue
 			}
-			held := dest[slices.Index(destTokens, o.slot)].Position
-			if held != keys[i] {
-				rebalanced = append(rebalanced, rekey{slot: o.slot, from: held, to: keys[i]})
+			held := dest[slices.Index(destTokens, placed.slot)].Position
+			if held != keys[idx] {
+				rebalanced = append(rebalanced, rekey{slot: placed.slot, from: held, to: keys[idx]})
 			}
 		}
 	}
@@ -213,11 +228,17 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 	}
 	expects := []chaosdial.Expect{}
 	for _, r := range rebalanced {
-		expects = append(expects, chaosdial.Expect{S: r.slot, Predicate: PredPosition, Held: []chaosdial.Held{chaosdial.HeldLiteral(r.from)}})
+		expects = append(
+			expects,
+			chaosdial.Expect{S: r.slot, Predicate: PredPosition, Held: []chaosdial.Held{chaosdial.HeldLiteral(r.from)}},
+		)
 	}
 	expects = append(expects, chaosdial.Expect{S: from, Predicate: PredMember, Held: heldNodes(sourceTokens)})
 	for _, s := range picked {
-		expects = append(expects, chaosdial.Expect{S: s.Slot, Predicate: PredPosition, Held: []chaosdial.Held{chaosdial.HeldLiteral(s.Position)}})
+		expects = append(
+			expects,
+			chaosdial.Expect{S: s.Slot, Predicate: PredPosition, Held: []chaosdial.Held{chaosdial.HeldLiteral(s.Position)}},
+		)
 	}
 	if len(dest) > 0 {
 		expects = append(expects, chaosdial.Expect{S: to, Predicate: PredMember, Held: heldNodes(destTokens)})
@@ -238,9 +259,11 @@ func MoveBlocks(ctx context.Context, facet *Facet, args MoveArgs, tenant string)
 	}
 	if !res.Admitted {
 		return MoveResult{}, &chaosdial.Error{
-			Code: chaosdial.CodeAdmitRefused, Msg: "move_blocks: the gate refused the batch; nothing moved", Violations: res.Violations,
+			Code: chaosdial.CodeAdmitRefused, Msg: "move_blocks: the gate refused the batch; nothing " +
+				"moved", Violations: res.Violations,
 		}
 	}
+
 	return MoveResult{Moved: moved, Tx: res.Tx}, nil
 }
 
@@ -249,5 +272,6 @@ func slotsSet(slots []string) map[string]struct{} {
 	for _, s := range slots {
 		set[s] = struct{}{}
 	}
+
 	return set
 }

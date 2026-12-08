@@ -60,6 +60,7 @@ func ActConfigFromEnv(getenv func(string) string) ActConfig {
 	if td := strings.TrimSpace(getenv("CALLIOPE_ACT_TRUST_DOMAIN")); td != "" {
 		return ActConfig{TrustDomain: td}
 	}
+
 	return ActConfig{TrustDomain: DefaultTrustDomain}
 }
 
@@ -92,6 +93,7 @@ func NewMemoryJtiStore(now func() time.Time, maxEntries int) (*MemoryJtiStore, e
 	if now == nil {
 		now = time.Now
 	}
+
 	return &MemoryJtiStore{seen: seen, now: now}, nil
 }
 
@@ -106,9 +108,11 @@ func (s *MemoryJtiStore) ClaimJti(_ context.Context, jti string, expUnix int64) 
 	}
 	ttl := time.Unix(expUnix+LeewayS+1, 0).Sub(now)
 	if ttl > 0 {
-		if err := s.seen.Put(jti, struct{}{}, ttl, now); err != nil {
+		err := s.seen.Put(jti, struct{}{}, ttl, now)
+		if err != nil {
 			return false, err
 		}
 	}
+
 	return true, nil
 }

@@ -21,19 +21,27 @@ func same(t *testing.T, got, want any) {
 // admitStub is a Fixture whose Admit answers fn's override when it gives one.
 type admitStub struct {
 	*chaosdial.Fixture
+
 	fn func(ops []chaosdial.Op) (chaosdial.AdmitResult, bool)
 }
 
-func (d *admitStub) Admit(ctx context.Context, ops []chaosdial.Op, scope string, expect []chaosdial.Expect) (chaosdial.AdmitResult, error) {
+func (d *admitStub) Admit(
+	ctx context.Context,
+	ops []chaosdial.Op,
+	scope string,
+	expect []chaosdial.Expect,
+) (chaosdial.AdmitResult, error) {
 	if res, ok := d.fn(ops); ok {
 		return res, nil
 	}
+
 	return d.Fixture.Admit(ctx, ops, scope, expect)
 }
 
 // refsStub is a Fixture whose ResolveNodeRefs answers fixed rows.
 type refsStub struct {
 	*chaosdial.Fixture
+
 	rows map[string]chaosdial.NodeRefRow
 }
 
@@ -60,14 +68,14 @@ func (distinctErrStore) Distinct(context.Context, IDSet) ([]TagCount, error) {
 // until a run reaches no fault.
 func sweepTagFaults(t *testing.T, build func() TagStore, run func(TagStore) error) {
 	t.Helper()
-	for k := 1; k < 50; k++ {
-		ft := &faultTags{TagStore: build(), failAt: k}
+	for key := 1; key < 50; key++ {
+		ft := &faultTags{TagStore: build(), failAt: key}
 		err := run(ft)
-		if ft.calls < k {
+		if ft.calls < key {
 			return
 		}
 		if !errors.Is(err, errFault) {
-			t.Fatalf("fault at tag store call %d: error = %v, want errFault", k, err)
+			t.Fatalf("fault at tag store call %d: error = %v, want errFault", key, err)
 		}
 	}
 	t.Fatal("sweepTagFaults: no run completed within 50 calls")
@@ -80,6 +88,7 @@ func mintNote(t *testing.T, d chaosdial.Dial, title string, tags TagStore) strin
 	if err != nil {
 		t.Fatalf("CreateNote(%q): %v", title, err)
 	}
+
 	return r.NodeID
 }
 
@@ -97,6 +106,7 @@ func valuesOf(t *testing.T, d chaosdial.Dial, id, predicate string) []string {
 		}
 	}
 	slices.Sort(out)
+
 	return out
 }
 
@@ -106,6 +116,7 @@ func asCreateMiss(t *testing.T, err error) *CreateNoteError {
 	if !errors.As(err, &miss) {
 		t.Fatalf("error = %v, want a *CreateNoteError", err)
 	}
+
 	return miss
 }
 
@@ -115,5 +126,6 @@ func asPropsMiss(t *testing.T, err error) *SetPropertiesError {
 	if !errors.As(err, &miss) {
 		t.Fatalf("error = %v, want a *SetPropertiesError", err)
 	}
+
 	return miss
 }

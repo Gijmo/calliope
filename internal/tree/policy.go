@@ -36,6 +36,7 @@ func DefaultPlacementPolicy(req PlacementRequest) error {
 				"placements are closed until a permission check exists "+
 				"(placement-policy.ts)", req.Action, req.FromTenant, req.ToTenant, req.Origin)
 	}
+
 	return nil
 }
 

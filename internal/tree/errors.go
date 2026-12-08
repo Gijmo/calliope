@@ -81,5 +81,6 @@ func jsString(s string) string {
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(s)
+
 	return strings.TrimSuffix(b.String(), "\n")
 }

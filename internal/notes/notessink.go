@@ -67,6 +67,7 @@ func orString(p *string, def string) string {
 	if p == nil {
 		return def
 	}
+
 	return *p
 }
 
@@ -74,24 +75,25 @@ func orString(p *string, def string) string {
 // absent is unset.
 func provenanceAttrs(input WriteDocumentInput, dissolvedAt *string) *Attrs {
 	attrs := &Attrs{}
-	attrs.Set("source_path", input.SourcePath)
-	attrs.Set("raw_hash", orString(input.RawHash, tree.TextHash(input.BodyText)))
-	attrs.Set("source_kind", orString(input.SourceKind, "vault-note"))
+	attrs.Set(sourcePath, input.SourcePath)
+	attrs.Set(rawHash, orString(input.RawHash, tree.TextHash(input.BodyText)))
+	attrs.Set(sourceKind, orString(input.SourceKind, "vault-note"))
 	for _, kv := range []struct {
 		predicate string
 		value     *string
-	}{{"mtime", input.Mtime}, {"ctime", input.Ctime}, {"title", input.Subject}} {
+	}{{mtime, input.Mtime}, {ctime, input.Ctime}, {title, input.Subject}} {
 		if kv.value != nil {
 			attrs.Set(kv.predicate, *kv.value)
 		}
 	}
-	attrs.Set("schema_type", orString(input.SchemaType, "DigitalDocument"))
+	attrs.Set(schemaType, orString(input.SchemaType, "DigitalDocument"))
 	if input.FilePath != nil {
 		attrs.Set("file_path", *input.FilePath)
 	}
 	if dissolvedAt != nil {
 		attrs.Set("dissolved_at", *dissolvedAt)
 	}
+
 	return attrs
 }
 
@@ -111,6 +113,7 @@ func readHeld(ctx context.Context, dial chaosdial.Dial, nodeID string) ([]heldAt
 		for _, e := range edges {
 			out = append(out, heldAttr{e.Predicate, e.Value, e.IsNode, e.Graph})
 		}
+
 		return out, err
 	}
 	edges, err := dial.Edges(ctx, nodeID)
@@ -118,6 +121,7 @@ func readHeld(ctx context.Context, dial chaosdial.Dial, nodeID string) ([]heldAt
 	for _, e := range edges {
 		out = append(out, heldAttr{e.Predicate, e.Value, e.IsNode, ""})
 	}
+
 	return out, err
 }
 
@@ -134,6 +138,7 @@ func reconcileOps(nodeID string, current []heldAttr, next *Attrs) []chaosdial.Op
 			same := instant.SameValue(want.Predicate, held.value, want.Value)
 			if !kept && !held.isNode && same {
 				kept = true
+
 				continue
 			}
 			var targets []chaosdial.Target
@@ -153,6 +158,7 @@ func reconcileOps(nodeID string, current []heldAttr, next *Attrs) []chaosdial.Op
 			ops = append(ops, chaosdial.OpAdd(nodeID, want.Predicate, chaosdial.LiteralTarget(want.Predicate, want.Value)))
 		}
 	}
+
 	return ops
 }
 
@@ -161,16 +167,17 @@ func reconcileOps(nodeID string, current []heldAttr, next *Attrs) []chaosdial.Op
 func additiveOps(nodeID string, current []heldAttr, pairs []Attr) []chaosdial.Op {
 	ops := []chaosdial.Op{}
 	seen := IDSet{}
-	for _, p := range pairs {
-		k := p.Predicate + "\x00" + p.Value
+	for _, attr := range pairs {
+		k := attr.Predicate + "\x00" + attr.Value
 		standing := slices.ContainsFunc(current, func(e heldAttr) bool {
-			return e.predicate == p.Predicate && !e.isNode && instant.SameValue(p.Predicate, e.value, p.Value)
+			return e.predicate == attr.Predicate && !e.isNode && instant.SameValue(attr.Predicate, e.value, attr.Value)
 		})
 		if !standing && !seen.Has(k) {
 			seen[k] = struct{}{}
-			ops = append(ops, chaosdial.OpAdd(nodeID, p.Predicate, chaosdial.LiteralTarget(p.Predicate, p.Value)))
+			ops = append(ops, chaosdial.OpAdd(nodeID, attr.Predicate, chaosdial.LiteralTarget(attr.Predicate, attr.Value)))
 		}
 	}
+
 	return ops
 }
 
@@ -192,10 +199,11 @@ func ReconcileAttrs(ctx context.Context, dial chaosdial.Dial, scope, nodeID stri
 	}
 	if !res.Admitted {
 		return &NotesSinkError{
-			Msg:        fmt.Sprintf("notes-sink: the gate refused the provenance batch for %s", nodeID),
+			Msg:        "notes-sink: the gate refused the provenance batch for " + nodeID,
 			Violations: res.Violations,
 		}
 	}
+
 	return nil
 }
 
@@ -204,6 +212,7 @@ func heldEdges(held []heldAttr) []HeldEdge {
 	for _, h := range held {
 		out = append(out, HeldEdge{Predicate: h.predicate, Value: h.value, IsNode: h.isNode, Graph: h.graph})
 	}
+
 	return out
 }
 
@@ -211,7 +220,14 @@ func heldEdges(held []heldAttr) []HeldEdge {
 // (born whole, minted.AttrOps is what the mint batch sent); an existing note's
 // reconcile and additive assert are one admit. The converge core is asked the
 // same question, beside, never acting.
-func landAttrs(ctx context.Context, dial chaosdial.Dial, scope, name string, minted CreateNoteResult, attrs *Attrs, additive []Attr) error {
+func landAttrs(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	scope, name string,
+	minted CreateNoteResult,
+	attrs *Attrs,
+	additive []Attr,
+) error {
 	observation := Observation{Name: name, Scope: scope, One: attrs, Additive: additive}
 	if minted.Created {
 		observation.Holders = []string{}
@@ -219,6 +235,7 @@ func landAttrs(ctx context.Context, dial chaosdial.Dial, scope, name string, min
 		observation.LegacyOutcome = "created"
 		observation.LegacyOps = FactOps(minted.AttrOps)
 		Observe(ctx, observation, os.Getenv)
+
 		return nil
 	}
 	held, err := readHeld(ctx, dial, minted.NodeID)
@@ -233,19 +250,20 @@ func landAttrs(ctx context.Context, dial chaosdial.Dial, scope, name string, min
 		}
 		if !res.Admitted {
 			return &NotesSinkError{
-				Msg:        fmt.Sprintf("notes-sink: the gate refused the attribute batch for %s", minted.NodeID),
+				Msg:        "notes-sink: the gate refused the attribute batch for " + minted.NodeID,
 				Violations: res.Violations,
 			}
 		}
 	}
 	observation.Holders = []string{minted.NodeID}
 	observation.Held = heldEdges(held)
-	observation.LegacyOutcome = "updated"
+	observation.LegacyOutcome = updated2
 	if len(ops) == 0 {
-		observation.LegacyOutcome = "unchanged"
+		observation.LegacyOutcome = unchanged2
 	}
 	observation.LegacyOps = FactOps(ops)
 	Observe(ctx, observation, os.Getenv)
+
 	return nil
 }
 
@@ -254,11 +272,31 @@ func landAttrs(ctx context.Context, dial chaosdial.Dial, scope, name string, min
 // elementwise identical, reconcile the provenance attributes, materialise inline
 // tags. Both dissolve grains (a one-block document version, a multi-block
 // container) ride this one path.
-func landContainer(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, tags TagStore, sourcePath string, blocks []string, attrs *Attrs, additive []Attr) (SinkResult, error) {
-	minted, err := CreateNote(ctx, dial, scope, CreateNoteInput{Title: sourcePath, Attrs: slices.Concat(attrs.Pairs(), additive)}, nil, nil)
-	var miss *CreateNoteError
-	if errors.As(err, &miss) {
-		return SinkResult{}, &NotesSinkError{Msg: fmt.Sprintf("notes-sink: %s: %s", miss.Code, miss.Detail), Violations: miss.Violations}
+func landContainer(
+	ctx context.Context,
+	bodies tree.NoteBodies,
+	dial chaosdial.Dial,
+	scope string,
+	tags TagStore,
+	sourcePath string,
+	blocks []string,
+	attrs *Attrs,
+	additive []Attr,
+) (SinkResult, error) {
+	minted, err := CreateNote(
+		ctx,
+		dial,
+		scope,
+		CreateNoteInput{Title: sourcePath, Attrs: slices.Concat(attrs.Pairs(), additive)},
+		nil,
+		nil,
+	)
+	if miss, ok := errors.AsType[*CreateNoteError](err); ok {
+		return SinkResult{}, &NotesSinkError{Msg: fmt.Sprintf(
+			"notes-sink: %s: %s",
+			miss.Code,
+			miss.Detail,
+		), Violations: miss.Violations}
 	}
 	if err != nil {
 		return SinkResult{}, err
@@ -278,7 +316,8 @@ func landContainer(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.D
 		for _, text := range blocks {
 			sections = append(sections, tree.SectionInput{Text: text})
 		}
-		if err := bodies.SaveBody(ctx, minted.NodeID, sections); err != nil {
+		err := bodies.SaveBody(ctx, minted.NodeID, sections)
+		if err != nil {
 			return SinkResult{}, err
 		}
 		generation = GenerationSuperseded
@@ -287,15 +326,18 @@ func landContainer(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.D
 		}
 	}
 
-	if err := landAttrs(ctx, dial, scope, sourcePath, minted, attrs, additive); err != nil {
+	err = landAttrs(ctx, dial, scope, sourcePath, minted, attrs, additive)
+	if err != nil {
 		return SinkResult{}, err
 	}
 
 	if tags != nil {
-		if _, err := MaybeReconcileInlineTags(ctx, bodies, dial, scope, tags, minted.NodeID); err != nil {
+		_, err := MaybeReconcileInlineTags(ctx, bodies, dial, scope, tags, minted.NodeID)
+		if err != nil {
 			slog.Error("notes-sink: inline-tag reconcile failed", "node", minted.NodeID, "err", err)
 		}
 	}
+
 	return SinkResult{NodeID: minted.NodeID, Created: minted.Created, Generation: generation}, nil
 }
 
@@ -335,17 +377,27 @@ func AssertAdditiveAttrs(ctx context.Context, dial chaosdial.Dial, scope, nodeID
 	}
 	if !res.Admitted {
 		return &NotesSinkError{
-			Msg:        fmt.Sprintf("notes-sink: the gate refused the additive attr batch for %s", nodeID),
+			Msg:        "notes-sink: the gate refused the additive attr batch for " + nodeID,
 			Violations: res.Violations,
 		}
 	}
+
 	return nil
 }
 
 // SinkNoteVersion lands one dissolved document version as its note: mint or
 // reuse the identity, write the body as the next one-block generation (or
 // no-op), reconcile the provenance attributes and the inline tags.
-func SinkNoteVersion(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, tags TagStore, input WriteDocumentInput, dissolvedAt *string, opts SinkOptions) (SinkResult, error) {
+func SinkNoteVersion(
+	ctx context.Context,
+	bodies tree.NoteBodies,
+	dial chaosdial.Dial,
+	scope string,
+	tags TagStore,
+	input WriteDocumentInput,
+	dissolvedAt *string,
+	opts SinkOptions,
+) (SinkResult, error) {
 	attrs := provenanceAttrs(input, dissolvedAt)
 	if opts.ExtraAttrs != nil {
 		for _, a := range opts.ExtraAttrs.Pairs() {
@@ -353,6 +405,7 @@ func SinkNoteVersion(ctx context.Context, bodies tree.NoteBodies, dial chaosdial
 		}
 	}
 	identity := orString(opts.Identity, input.SourcePath)
+
 	return landContainer(ctx, bodies, dial, scope, tags, identity, []string{input.BodyText}, attrs, opts.AdditiveAttrs)
 }
 
@@ -377,7 +430,14 @@ type DissolveContainerInput struct {
 // provenance and tags) into the graph tenant. Per-note, human-chosen: the
 // inversion that retires C6's bulk sweep. Conflict semantics are last-write-wins
 // as a CoW generation (history keeps the old); identical content no-ops.
-func DissolveContainer(ctx context.Context, bodies tree.NoteBodies, dial chaosdial.Dial, scope string, tags TagStore, input DissolveContainerInput) (SinkResult, error) {
+func DissolveContainer(
+	ctx context.Context,
+	bodies tree.NoteBodies,
+	dial chaosdial.Dial,
+	scope string,
+	tags TagStore,
+	input DissolveContainerInput,
+) (SinkResult, error) {
 	attrs := provenanceAttrs(WriteDocumentInput{
 		SourcePath: input.SourcePath,
 		BodyText:   strings.Join(input.Blocks, "\n\n"),
@@ -389,5 +449,6 @@ func DissolveContainer(ctx context.Context, bodies tree.NoteBodies, dial chaosdi
 		Ctime:      input.Ctime,
 		FilePath:   input.FilePath,
 	}, nil)
+
 	return landContainer(ctx, bodies, dial, scope, tags, input.SourcePath, input.Blocks, attrs, nil)
 }

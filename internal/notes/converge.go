@@ -25,9 +25,10 @@ var ConvergeCases = []string{converge.CaseOutcome, converge.CaseOps, converge.Ca
 // ConvergeMode is legacy (the core is not called) or witness. Anything but
 // legacy is witness.
 func ConvergeMode(getenv func(string) string) string {
-	if getenv(ConvergeModeEnv) == "legacy" {
-		return "legacy"
+	if getenv(ConvergeModeEnv) == legacy {
+		return legacy
 	}
+
 	return "witness"
 }
 
@@ -69,8 +70,14 @@ func ConvergeMetrics() map[string]int64 {
 
 // ResetConvergeMetrics zeroes the counters (tests).
 func ResetConvergeMetrics() {
-	for _, c := range []*atomic.Int64{&counters.calls, &counters.faults, &counters.outcome, &counters.ops, &counters.refusal} {
-		c.Store(0)
+	for _, client := range []*atomic.Int64{
+		&counters.calls,
+		&counters.faults,
+		&counters.outcome,
+		&counters.ops,
+		&counters.refusal,
+	} {
+		client.Store(0)
 	}
 }
 
@@ -80,11 +87,11 @@ func FactOps(ops []chaosdial.Op) []FactOp {
 	out := []FactOp{}
 	for _, op := range ops {
 		name := op.Name()
-		if name != "addEdge" && name != "removeEdge" {
+		if name != addedge && name != removeedge {
 			continue
 		}
 		kind := "retract"
-		if name == "addEdge" {
+		if name == addedge {
 			kind = "add"
 		}
 		o, node := "", false
@@ -96,6 +103,7 @@ func FactOps(ops []chaosdial.Op) []FactOp {
 		p, _ := op["predicate"].(string)
 		out = append(out, FactOp{Kind: kind, P: p, O: o, Node: node})
 	}
+
 	return out
 }
 
@@ -119,47 +127,54 @@ type Observation struct {
 }
 
 // BuildQuery is the core's query for one observation.
-func BuildQuery(o Observation) converge.FactsQuery {
-	one := o.One.Pairs()
+func BuildQuery(observation Observation) converge.FactsQuery {
+	one := observation.One.Pairs()
 	slots := []converge.Slot{}
 	owned := map[string]struct{}{}
 	for _, a := range one {
-		slots = append(slots, converge.Slot{S: o.Name, P: a.Predicate, Mode: converge.SlotModeOne})
+		slots = append(slots, converge.Slot{S: observation.Name, P: a.Predicate, Mode: converge.SlotModeOne})
 		owned[a.Predicate] = struct{}{}
 	}
-	for _, a := range o.Additive {
+	for _, a := range observation.Additive {
 		if _, ok := owned[a.Predicate]; !ok {
-			slots = append(slots, converge.Slot{S: o.Name, P: a.Predicate, Mode: converge.SlotModeAddOnly})
+			slots = append(slots, converge.Slot{S: observation.Name, P: a.Predicate, Mode: converge.SlotModeAddOnly})
 			owned[a.Predicate] = struct{}{}
 		}
 	}
-	heldLabel, wantedLabel := "", o.Name
-	if len(o.Holders) > 0 {
-		heldLabel, wantedLabel = o.Name, ""
+	heldLabel, wantedLabel := "", observation.Name
+	if len(observation.Holders) > 0 {
+		heldLabel, wantedLabel = observation.Name, ""
 	}
 	wanted := []converge.Fact{}
-	for _, a := range slices.Concat(one, o.Additive) {
-		wanted = append(wanted, converge.Fact{S: o.Name, P: a.Predicate, O: a.Value, G: o.Scope})
+	for _, a := range slices.Concat(one, observation.Additive) {
+		wanted = append(wanted, converge.Fact{S: observation.Name, P: a.Predicate, O: a.Value, G: observation.Scope})
 	}
-	home := chaosdial.GraphToken(o.Scope)
+	home := chaosdial.GraphToken(observation.Scope)
 	held := []converge.Fact{}
-	for _, e := range o.Held {
-		if _, ok := owned[e.Predicate]; !ok {
+	for _, heldEdge := range observation.Held {
+		if _, ok := owned[heldEdge.Predicate]; !ok {
 			continue
 		}
-		g := e.Graph
+		g := heldEdge.Graph
 		if g == "" || g == home {
-			g = o.Scope
+			g = observation.Scope
 		}
-		held = append(held, converge.Fact{S: o.Name, P: e.Predicate, O: e.Value, G: g, Node: e.IsNode})
+		held = append(
+			held,
+			converge.Fact{S: observation.Name, P: heldEdge.Predicate, O: heldEdge.Value, G: g, Node: heldEdge.IsNode},
+		)
 	}
+
 	return converge.FactsQuery{
 		Author:  convergeAuthor,
-		Reach:   converge.Reach{WriteGraph: o.Scope, DrainGraphs: []string{}},
+		Reach:   converge.Reach{WriteGraph: observation.Scope, DrainGraphs: []string{}},
 		Consent: converge.ConsentOff,
 		Acks:    []string{},
 		Subjects: []converge.Subject{{
-			Key: o.Name, Holders: slices.Concat([]string{}, o.Holders), HeldLabel: heldLabel, WantedLabel: wantedLabel,
+			Key: observation.Name, Holders: slices.Concat(
+				[]string{},
+				observation.Holders,
+			), HeldLabel: heldLabel, WantedLabel: wantedLabel,
 		}},
 		Slots:       slots,
 		Wanted:      wanted,
@@ -185,6 +200,7 @@ func differing(legacy, core []FactOp) []FactOp {
 			legacyOnly = slices.Delete(legacyOnly, i, i+1)
 		}
 	}
+
 	return append(legacyOnly, coreOnly...)
 }
 
@@ -196,15 +212,15 @@ type Disagreement struct {
 
 // Classify names the disagreement between the legacy observation and the core's
 // answer (a receipt, or a refusal), or nil when they agree.
-func Classify(o Observation, r *converge.Receipt, refusal *converge.Refusal) *Disagreement {
+func Classify(observation Observation, receipt *converge.Receipt, refusal *converge.Refusal) *Disagreement {
 	if refusal != nil {
 		return &Disagreement{Case: converge.CaseRefusal, Why: "core refused a write legacy made: " + refusal.Code}
 	}
-	if verdict := fmt.Sprint(r.Verdict); verdict != "holds" {
+	if verdict := fmt.Sprint(receipt.Verdict); verdict != "holds" {
 		return &Disagreement{Case: converge.CaseOutcome, Why: fmt.Sprintf("core's verdict is %s, legacy wrote", verdict)}
 	}
 	core := []FactOp{}
-	for _, op := range r.Ops {
+	for _, op := range receipt.Ops {
 		kind := fmt.Sprint(op.Kind)
 		if kind == "relabel" {
 			continue
@@ -214,9 +230,9 @@ func Classify(o Observation, r *converge.Receipt, refusal *converge.Refusal) *Di
 		}
 		core = append(core, FactOp{Kind: kind, P: op.P, O: op.O, Node: op.Node})
 	}
-	differ := differing(o.LegacyOps, core)
-	coreOutcome := fmt.Sprint(r.Outcome)
-	sameOutcome := o.LegacyOutcome == coreOutcome
+	differ := differing(observation.LegacyOps, core)
+	coreOutcome := fmt.Sprint(receipt.Outcome)
+	sameOutcome := observation.LegacyOutcome == coreOutcome
 	if sameOutcome && len(differ) == 0 {
 		return nil
 	}
@@ -231,16 +247,22 @@ func Classify(o Observation, r *converge.Receipt, refusal *converge.Refusal) *Di
 	if sameOutcome {
 		kase = converge.CaseOps
 	}
+
 	return &Disagreement{
 		Case: kase,
-		Why:  fmt.Sprintf("legacy %s, core %s; differing ops [%s]", o.LegacyOutcome, coreOutcome, strings.Join(preds, ", ")),
+		Why: fmt.Sprintf(
+			"legacy %s, core %s; differing ops [%s]",
+			observation.LegacyOutcome,
+			coreOutcome,
+			strings.Join(preds, ", "),
+		),
 	}
 }
 
 // Observe asks the core and compares. It never changes the caller's answer and
 // never fails: a core that cannot answer is a counted fault.
-func Observe(ctx context.Context, o Observation, getenv func(string) string) {
-	if ConvergeMode(getenv) == "legacy" {
+func Observe(ctx context.Context, observation Observation, getenv func(string) string) {
+	if ConvergeMode(getenv) == legacy {
 		return
 	}
 	counters.calls.Add(1)
@@ -248,14 +270,15 @@ func Observe(ctx context.Context, o Observation, getenv func(string) string) {
 	var receipt *converge.Receipt
 	var refusal *converge.Refusal
 	if err == nil {
-		receipt, refusal, err = core.DecideFacts(ctx, BuildQuery(o))
+		receipt, refusal, err = core.DecideFacts(ctx, BuildQuery(observation))
 	}
 	if err != nil {
 		counters.faults.Add(1)
 		slog.Error("converge witness: core did not answer; the legacy answer stands", "err", err)
+
 		return
 	}
-	found := Classify(o, receipt, refusal)
+	found := Classify(observation, receipt, refusal)
 	if found == nil {
 		return
 	}

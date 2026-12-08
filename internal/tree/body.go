@@ -45,6 +45,7 @@ func SectionsOf(blocks []Block) []Section {
 		}
 		out = append(out, Section{ID: b.Slot, Text: text, OrderKey: b.Position})
 	}
+
 	return out
 }
 
@@ -81,11 +82,14 @@ func BodyDiffOps(blocks []Block, sections []SectionInput) []Op {
 		addKeys = minted
 	} else {
 		keys := ordkey.Sequence(shared + len(extras))
-		for i := range shared {
-			if blocks[i].Position == keys[i] {
+		for idx := range shared {
+			if blocks[idx].Position == keys[idx] {
 				continue
 			}
-			ops = append(ops, Op{Kind: KindReorder, Slot: blocks[i].Slot, OldPosition: blocks[i].Position, Position: keys[i], Guard: true})
+			ops = append(
+				ops,
+				Op{Kind: KindReorder, Slot: blocks[idx].Slot, OldPosition: blocks[idx].Position, Position: keys[idx], Guard: true},
+			)
 		}
 		addKeys = keys[shared:]
 	}
@@ -98,6 +102,7 @@ func BodyDiffOps(blocks []Block, sections []SectionInput) []Op {
 		}
 		ops = append(ops, Op{Kind: KindRemove, Slot: gone.Slot, Position: gone.Position, BlobID: *gone.BlobID})
 	}
+
 	return ops
 }
 
@@ -108,12 +113,19 @@ func ReadContainerBody(ctx context.Context, facet *Facet, container string) ([]S
 	if err != nil {
 		return nil, err
 	}
+
 	return SectionsOf(read.Blocks), nil
 }
 
 // SaveContainerBody coarse-saves a container's body: it reads the tree, diffs
 // and writes once. A save that diffs to nothing opens no transaction.
-func SaveContainerBody(ctx context.Context, facet *Facet, container string, sections []SectionInput, tenant string) error {
+func SaveContainerBody(
+	ctx context.Context,
+	facet *Facet,
+	container string,
+	sections []SectionInput,
+	tenant string,
+) error {
 	read, err := ReadContainer(ctx, facet, container, ReadOpts{})
 	if err != nil {
 		return err
@@ -123,6 +135,7 @@ func SaveContainerBody(ctx context.Context, facet *Facet, container string, sect
 		return nil
 	}
 	_, err = WriteContainer(ctx, facet, container, ops, tenant)
+
 	return err
 }
 

@@ -33,7 +33,7 @@ type Routing struct {
 // PlanRouting plans a save's transclusion. It answers a *PlacementError to
 // refuse, and nothing has been minted or written when it does.
 func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, tenant string) (*Routing, error) {
-	r := &Routing{
+	routing := &Routing{
 		Routed: map[int]string{}, Places: map[int]Place{}, Unplaces: map[int]string{},
 		Orphaning: map[int]bool{}, Tenant: tenant,
 	}
@@ -79,12 +79,13 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 			if err != nil {
 				return nil, err
 			}
-			if err := facet.policy()(PlacementRequest{
+			err = facet.policy()(PlacementRequest{
 				Action: ActionPlace, FromTenant: tenant, ToTenant: to, Origin: ref, Container: container,
-			}); err != nil {
+			})
+			if err != nil {
 				return nil, err
 			}
-			r.Places[index] = Place{Origin: ref, BlobID: *origin.BlobID}
+			routing.Places[index] = Place{Origin: ref, BlobID: *origin.BlobID}
 			addTenant(tenant)
 		case op.Kind == KindUpdate:
 			state, err := StateOf(ctx, dial, op.Slot)
@@ -96,7 +97,7 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 				target = *state.Ref
 				extra := []string{}
 				for _, f := range op.Facts {
-					if f.Predicate != "contentHash" {
+					if f.Predicate != contenthash {
 						extra = append(extra, f.Predicate)
 					}
 				}
@@ -109,19 +110,21 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 				if err != nil {
 					return nil, err
 				}
-				if err := facet.policy()(PlacementRequest{
+				err = facet.policy()(PlacementRequest{
 					Action: ActionWriteThrough, FromTenant: tenant, ToTenant: to, Origin: target, Placement: op.Slot, Container: container,
-				}); err != nil {
+				})
+				if err != nil {
 					return nil, err
 				}
-				r.Routed[index] = target
+				routing.Routed[index] = target
 				addTenant(to)
 			} else {
 				addTenant(tenant)
 			}
 			if prior, ok := edited[target]; ok {
 				return nil, placementErr(CodeBadArgs,
-					"write_container: ops %d and %d both rewrite slot %s (a placement edits its origin); send one", prior, index, target)
+					"write_container: ops %d and %d both rewrite slot %s (a placement edits its origin); send "+
+						"one", prior, index, target)
 			}
 			edited[target] = index
 		case op.Kind == KindRemove:
@@ -132,17 +135,20 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 				return nil, err
 			}
 			if state.Ref != nil {
-				r.Unplaces[index] = *state.Ref
+				routing.Unplaces[index] = *state.Ref
 			} else {
-				originRemoves = append(originRemoves, originRemove{index: index, slot: op.Slot, orphan: op.Placements == PlacementsOrphan})
+				originRemoves = append(
+					originRemoves,
+					originRemove{index: index, slot: op.Slot, orphan: op.Placements == PlacementsOrphan},
+				)
 			}
 		default:
 			addTenant(tenant)
 		}
 	}
 
-	for _, rm := range originRemoves {
-		placements, err := PlacementsOf(ctx, dial, rm.slot)
+	for _, originRemove := range originRemoves {
+		placements, err := PlacementsOf(ctx, dial, originRemove.slot)
 		if err != nil {
 			return nil, err
 		}
@@ -155,21 +161,24 @@ func PlanRouting(ctx context.Context, facet *Facet, container string, ops []Op, 
 		if len(live) == 0 {
 			continue
 		}
-		if !rm.orphan {
+		if !originRemove.orphan {
 			return nil, placementErr(CodeHasPlacements,
-				"write_container: slot %s is placed by %s; remove those first, or send placements: \"orphan\" to leave them dangling",
-				rm.slot, strings.Join(live, ", "))
+				"write_container: slot %s is placed by %s; remove those first, or send placements: \"orphan\" to leave them "+
+					"dangling",
+				originRemove.slot, strings.Join(live, ", "))
 		}
-		r.Orphaning[rm.index] = true
+		routing.Orphaning[originRemove.index] = true
 	}
 
 	if len(tenants) > 1 {
 		return nil, placementErr(CodeBadArgs,
-			"write_container: this save spans tenants %s (an edit through a placement lands in its origin's tenant); one save admits in one tenant, so split it",
+			"write_container: this save spans tenants %s (an edit through a placement lands in its origin's tenant); one save "+
+				"admits in one tenant, so split it",
 			strings.Join(tenants, ", "))
 	}
 	if len(tenants) == 1 {
-		r.Tenant = tenants[0]
+		routing.Tenant = tenants[0]
 	}
-	return r, nil
+
+	return routing, nil
 }

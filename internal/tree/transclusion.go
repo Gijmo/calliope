@@ -47,6 +47,7 @@ func ResolvePlacements(ctx context.Context, dial chaosdial.Dial, slots []Slot, a
 		}
 		out[i] = s
 	}
+
 	return out, nil
 }
 
@@ -71,6 +72,7 @@ func ContainersOf(ctx context.Context, dial chaosdial.Dial, slots []string) (map
 			out[slot] = referrers[i].Subject
 		}
 	}
+
 	return out, nil
 }
 
@@ -84,6 +86,7 @@ type Placement struct {
 // OrphanedPlacement is a placement whose origin holds no blob now.
 type OrphanedPlacement struct {
 	Placement
+
 	Origin string `json:"origin"`
 }
 
@@ -114,6 +117,7 @@ func PlacementsOf(ctx context.Context, dial chaosdial.Dial, origin string) ([]Pl
 	for _, slot := range slots {
 		out = append(out, Placement{Slot: slot, Container: homes[slot]})
 	}
+
 	return out, nil
 }
 
@@ -147,6 +151,7 @@ func OrphanedPlacements(ctx context.Context, dial chaosdial.Dial, origins []stri
 			out = append(out, OrphanedPlacement{Placement: p, Origin: origin})
 		}
 	}
+
 	return out, nil
 }
 
@@ -165,13 +170,19 @@ func StateOf(ctx context.Context, dial chaosdial.Dial, slot string) (SlotState, 
 	}
 	blob, hasBlob := firstOf(edges, PredContent, chaosdial.DomainBlob)
 	ref, hasRef := firstOf(edges, PredRef, chaosdial.DomainNode)
+
 	return SlotState{BlobID: orNil(blob, hasBlob), Ref: orNil(ref, hasRef)}, nil
 }
 
 // TenantOfSlot is the tenant a slot's tree facts live in, read off the scope
 // chaos placed them in. A dial that cannot say, or a fact in no named tenant's
 // scope, answers fallback. scope maps a tenant to its graph scope.
-func TenantOfSlot(ctx context.Context, dial chaosdial.Dial, slot, fallback string, scope func(string) string) (string, error) {
+func TenantOfSlot(
+	ctx context.Context,
+	dial chaosdial.Dial,
+	slot, fallback string,
+	scope func(string) string,
+) (string, error) {
 	placed, ok := chaosdial.AsPlaced(dial)
 	if !ok {
 		return fallback, nil
@@ -180,18 +191,19 @@ func TenantOfSlot(ctx context.Context, dial chaosdial.Dial, slot, fallback strin
 	if err != nil {
 		return "", err
 	}
-	i := slices.IndexFunc(edges, func(e chaosdial.PlacedEdge) bool {
+	idx := slices.IndexFunc(edges, func(e chaosdial.PlacedEdge) bool {
 		return (e.Predicate == PredContent || e.Predicate == PredRef) && e.Graph != ""
 	})
-	if i < 0 {
+	if idx < 0 {
 		return fallback, nil
 	}
 	for _, t := range chaosdial.Tenants {
 		name := scope(t)
-		if edges[i].Graph == chaosdial.ScopeHash(name) || edges[i].Graph == chaosdial.GraphToken(name) {
+		if edges[idx].Graph == chaosdial.ScopeHash(name) || edges[idx].Graph == chaosdial.GraphToken(name) {
 			return t, nil
 		}
 	}
+
 	return fallback, nil
 }
 
@@ -237,5 +249,6 @@ func FanOutContainers(ctx context.Context, dial chaosdial.Dial, slots []string, 
 		list = append(list, c)
 	}
 	slices.Sort(list)
+
 	return list, nil
 }

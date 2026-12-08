@@ -23,12 +23,18 @@ type quadCall struct {
 	preds    []string
 }
 
-type admitFunc func(ctx context.Context, ops []chaosdial.Op, scope string, expect []chaosdial.Expect) (chaosdial.AdmitResult, error)
+type admitFunc func(
+	ctx context.Context,
+	ops []chaosdial.Op,
+	scope string,
+	expect []chaosdial.Expect,
+) (chaosdial.AdmitResult, error)
 
 // spy is a Fixture that records what each read asks of the dial and lets a test
 // replace an answer.
 type spy struct {
 	*chaosdial.Fixture
+
 	mu sync.Mutex
 
 	expects     [][]chaosdial.Expect
@@ -46,7 +52,12 @@ type spy struct {
 
 func newSpy() *spy { return &spy{Fixture: chaosdial.NewFixture()} }
 
-func (s *spy) Admit(ctx context.Context, ops []chaosdial.Op, scope string, expect []chaosdial.Expect) (chaosdial.AdmitResult, error) {
+func (s *spy) Admit(
+	ctx context.Context,
+	ops []chaosdial.Op,
+	scope string,
+	expect []chaosdial.Expect,
+) (chaosdial.AdmitResult, error) {
 	s.mu.Lock()
 	s.expects = append(s.expects, expect)
 	override := s.admit
@@ -54,10 +65,7 @@ func (s *spy) Admit(ctx context.Context, ops []chaosdial.Op, scope string, expec
 	if override != nil {
 		return override(ctx, ops, scope, expect)
 	}
-	return s.Fixture.Admit(ctx, ops, scope, expect)
-}
 
-func (s *spy) realAdmit(ctx context.Context, ops []chaosdial.Op, scope string, expect []chaosdial.Expect) (chaosdial.AdmitResult, error) {
 	return s.Fixture.Admit(ctx, ops, scope, expect)
 }
 
@@ -65,13 +73,21 @@ func (s *spy) Edges(ctx context.Context, token string) ([]chaosdial.NodeEdge, er
 	s.mu.Lock()
 	s.edgeCalls++
 	s.mu.Unlock()
+
 	return s.Fixture.Edges(ctx, token)
 }
 
-func (s *spy) QuadsFrom(ctx context.Context, subjects []string, asOfTx *int64, preds []string, graph string) ([]chaosdial.QuadRow, error) {
+func (s *spy) QuadsFrom(
+	ctx context.Context,
+	subjects []string,
+	asOfTx *int64,
+	preds []string,
+	graph string,
+) ([]chaosdial.QuadRow, error) {
 	s.mu.Lock()
 	s.quads = append(s.quads, quadCall{subjects: slices.Clone(subjects), asOf: asOfTx, preds: slices.Clone(preds)})
 	s.mu.Unlock()
+
 	return s.Fixture.QuadsFrom(ctx, subjects, asOfTx, preds, graph)
 }
 
@@ -82,6 +98,7 @@ func (s *spy) ResolveScalars(ctx context.Context, hashes []string) (map[string]s
 	if s.unresolved {
 		return map[string]string{}, nil
 	}
+
 	return s.Fixture.ResolveScalars(ctx, hashes)
 }
 
@@ -92,6 +109,7 @@ func (s *spy) History(ctx context.Context, subjects, follow []string, graph stri
 	if s.historyStub != nil {
 		return s.historyStub(subjects), nil
 	}
+
 	return s.Fixture.History(ctx, subjects, follow, graph)
 }
 
@@ -99,6 +117,7 @@ func (s *spy) Referrers(ctx context.Context, token string) ([]chaosdial.PlacedEd
 	s.mu.Lock()
 	s.referred = append(s.referred, token)
 	s.mu.Unlock()
+
 	return s.Fixture.Referrers(ctx, token)
 }
 
@@ -112,7 +131,17 @@ func (s *spy) PlacedEdges(ctx context.Context, token string) ([]chaosdial.Placed
 			out = append(out, e)
 		}
 	}
+
 	return out, nil
+}
+
+func (s *spy) realAdmit(
+	ctx context.Context,
+	ops []chaosdial.Op,
+	scope string,
+	expect []chaosdial.Expect,
+) (chaosdial.AdmitResult, error) {
+	return s.Fixture.Admit(ctx, ops, scope, expect)
 }
 
 func (s *spy) reset() {
@@ -126,6 +155,7 @@ func (s *spy) lastScope(t *testing.T) string {
 	if len(s.Admits) == 0 {
 		t.Fatal("no admit yet")
 	}
+
 	return s.Admits[len(s.Admits)-1].Scope
 }
 
@@ -142,6 +172,7 @@ type plainDial struct{ chaosdial.Dial }
 // about and records the ids: a read must never lean on the store to say no.
 type everywhere struct {
 	*blobs.FixtureStore
+
 	fetched [][]string
 }
 
@@ -151,17 +182,20 @@ func (e *everywhere) GetTexts(_ context.Context, ids []string) (map[string]strin
 	for _, id := range ids {
 		out[id] = "x"
 	}
+
 	return out, nil
 }
 
 // counting is a prose store that counts its batched fetches.
 type counting struct {
 	*blobs.FixtureStore
+
 	fetches int
 }
 
 func (c *counting) GetTexts(ctx context.Context, ids []string) (map[string]string, error) {
 	c.fetches++
+
 	return c.FixtureStore.GetTexts(ctx, ids)
 }
 
@@ -175,13 +209,14 @@ type rig struct {
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	d, b := newSpy(), blobs.NewFixtureStore()
+
 	return &rig{t: t, dial: d, blobs: b, facet: &Facet{Blobs: b, Dial: d}}
 }
 
 // note mints a Note container and answers its token; tenant names the scope.
 func (r *rig) note(label string, tenant ...string) string {
 	r.t.Helper()
-	scope := "notes"
+	scope := testNotes
 	if len(tenant) > 0 {
 		scope = tenant[0]
 	}
@@ -189,6 +224,7 @@ func (r *rig) note(label string, tenant ...string) string {
 	if err != nil || len(res.Minted) != 1 {
 		r.t.Fatalf("mint %s: %v %v", label, res, err)
 	}
+
 	return res.Minted[0]
 }
 
@@ -202,6 +238,7 @@ func (r *rig) write(container string, ops []Op, tenant ...string) WriteResult {
 	if err != nil {
 		r.t.Fatalf("WriteContainer: %v", err)
 	}
+
 	return res
 }
 
@@ -210,12 +247,14 @@ func (r *rig) write(container string, ops []Op, tenant ...string) WriteResult {
 func (r *rig) withBlock(label, text string, tenant ...string) (string, string) {
 	r.t.Helper()
 	c := r.note(label, tenant...)
+
 	return c, r.write(c, []Op{add(text, "a0")}, tenant...).Minted[0]
 }
 
 // place places origin in container and answers the placement slot.
 func (r *rig) place(container, origin, position string, tenant ...string) string {
 	r.t.Helper()
+
 	return r.write(container, []Op{addRef(origin, position)}, tenant...).Minted[0]
 }
 
@@ -225,6 +264,7 @@ func (r *rig) read(container string, opts ReadOpts) ReadResult {
 	if err != nil {
 		r.t.Fatalf("ReadContainer: %v", err)
 	}
+
 	return res
 }
 
@@ -236,6 +276,7 @@ func (r *rig) block(container, slot string) Block {
 		}
 	}
 	r.t.Fatalf("no block %s in %s", slot, container)
+
 	return Block{}
 }
 
@@ -245,6 +286,7 @@ func (r *rig) tree(container string) []Slot {
 	if err != nil {
 		r.t.Fatalf("ReadTree: %v", err)
 	}
+
 	return slots
 }
 
@@ -268,7 +310,7 @@ func addFacts(text, position string, facts ...SlotFact) Op {
 }
 
 func addRef(origin, position string) Op {
-	return Op{Kind: KindAdd, Ref: Str(origin), Position: position}
+	return Op{Kind: KindAdd, Ref: new(origin), Position: position}
 }
 
 func update(slot, old, text string, facts ...SlotFact) Op {
@@ -286,21 +328,23 @@ func remove(slot, position, blob string) Op {
 func lit(predicate, value string) SlotFact { return LiteralFact(predicate, value) }
 
 func nodeFact(predicate, token string) SlotFact {
-	return SlotFact{Predicate: predicate, Node: Str(token)}
+	return SlotFact{Predicate: predicate, Node: new(token)}
 }
 
-func blobOf(t *testing.T, s Slot) string {
+func blobOf(t *testing.T, slot Slot) string {
 	t.Helper()
-	if s.BlobID == nil {
-		t.Fatalf("slot %s is dangling", s.Slot)
+	if slot.BlobID == nil {
+		t.Fatalf("slot %s is dangling", slot.Slot)
 	}
-	return *s.BlobID
+
+	return *slot.BlobID
 }
 
 func deref(p *string) string {
 	if p == nil {
 		return "<nil>"
 	}
+
 	return *p
 }
 
@@ -309,6 +353,7 @@ func texts(blocks []Block) []string {
 	for _, b := range blocks {
 		out = append(out, deref(b.Text))
 	}
+
 	return out
 }
 
@@ -317,6 +362,7 @@ func positions(blocks []Block) []string {
 	for _, b := range blocks {
 		out = append(out, b.Position)
 	}
+
 	return out
 }
 
@@ -347,6 +393,7 @@ func asCode(t *testing.T, err error, code string) *chaosdial.Error {
 	if !errors.As(err, &ce) || ce.Code != code {
 		t.Fatalf("err = %v, want a chaos error of code %s", err, code)
 	}
+
 	return ce
 }
 
@@ -356,6 +403,7 @@ func placementCode(t *testing.T, err error, code string) *PlacementError {
 	if !errors.As(err, &pe) || pe.Code != code {
 		t.Fatalf("err = %v, want a placement refusal of code %s", err, code)
 	}
+
 	return pe
 }
 
@@ -374,19 +422,27 @@ func heldLiteralExpect(s, predicate, v string) chaosdial.Expect {
 func sorted(xs []string) []string {
 	out := slices.Clone(xs)
 	slices.Sort(out)
+
 	return out
 }
 
 func factsOf(t *testing.T, r *rig, container string) []BlockFact {
 	t.Helper()
+
 	return r.read(container, ReadOpts{Facts: true}).Blocks[0].Facts
 }
 
 // withoutTx drops the transaction from an admit answer: a gate that names none.
 func withoutTx(next admitFunc) admitFunc {
-	return func(ctx context.Context, ops []chaosdial.Op, scope string, expect []chaosdial.Expect) (chaosdial.AdmitResult, error) {
+	return func(
+		ctx context.Context,
+		ops []chaosdial.Op,
+		scope string,
+		expect []chaosdial.Expect,
+	) (chaosdial.AdmitResult, error) {
 		res, err := next(ctx, ops, scope, expect)
 		res.Tx = nil
+
 		return res, err
 	}
 }

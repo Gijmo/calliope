@@ -15,36 +15,36 @@ import (
 // SlotFactPredicates is the closed predicate allow-list of a slot's metadata,
 // in the order a read answers them.
 var SlotFactPredicates = []string{
-	"authoredBy",
+	authoredby,
 	"writtenIn",
 	"fromCheckpoint",
-	"quotes",
-	"links",
-	"writtenAt",
-	"authorKind",
-	"contentHash",
+	quotes,
+	links,
+	writtenat,
+	authorkind,
+	contenthash,
 	"signedAs",
 	"inSeat",
-	"authored",
+	authored,
 	"legacyId",
-	"spanFrom",
-	"spanTo",
-	"turnsDigest",
+	spanfrom,
+	spanto,
+	turnsdigest,
 }
 
 var (
 	// nodeValued predicates take a node object, or its literal placeholder.
-	nodeValued = []string{"authoredBy", "writtenIn", "fromCheckpoint", "quotes", "links", "authored"}
+	nodeValued = []string{authoredby, "writtenIn", "fromCheckpoint", quotes, links, authored}
 	// repeatable predicates may appear more than once on a slot.
-	repeatable = []string{"quotes", "links", "authored"}
+	repeatable = []string{quotes, links, authored}
 	// updatable is what an update may carry: a rewrite replaces the hash and may
 	// add to the repeatable edges, and birth-only identity (who, where, when) is
 	// never rewritten by an edit. A segment's turn window may be added by an
 	// update, to backfill blocks written before one was stored.
-	updatable = []string{"contentHash", "quotes", "links", "authored", "spanFrom", "spanTo", "turnsDigest"}
+	updatable = []string{contenthash, quotes, links, authored, spanfrom, spanto, turnsdigest}
 	// spanPredicates is a segment's turn window: one value each, replaced as a
 	// whole.
-	spanPredicates = []string{"spanFrom", "spanTo", "turnsDigest"}
+	spanPredicates = []string{spanfrom, spanto, turnsdigest}
 )
 
 var (
@@ -83,6 +83,7 @@ type BlockFact struct {
 // TextHash is the sha256 hex of a slot's text.
 func TextHash(text string) string {
 	sum := sha256.Sum256([]byte(text))
+
 	return hex.EncodeToString(sum[:])
 }
 
@@ -97,81 +98,96 @@ func factErr(format string, args ...any) *SlotFactError {
 func ValidateSlotFacts(facts []SlotFact, text, mode string) ([]SlotFact, error) {
 	seen := []string{}
 	out := make([]SlotFact, 0, len(facts))
-	for _, f := range facts {
-		p := f.Predicate
-		if !slices.Contains(SlotFactPredicates, p) {
-			return nil, factErr("facts: predicate %s is not allowed (allowed: %s)", jsString(p), strings.Join(SlotFactPredicates, ", "))
+	for _, slotFact := range facts {
+		pool := slotFact.Predicate
+		if !slices.Contains(SlotFactPredicates, pool) {
+			return nil, factErr(
+				"facts: predicate %s is not allowed (allowed: %s)",
+				jsString(pool),
+				strings.Join(SlotFactPredicates, ", "),
+			)
 		}
-		if mode == KindUpdate && !slices.Contains(updatable, p) {
-			return nil, factErr("facts: %s is set when the block is added; an update may carry only %s", p, strings.Join(updatable, ", "))
+		if mode == KindUpdate && !slices.Contains(updatable, pool) {
+			return nil, factErr(
+				"facts: %s is set when the block is added; an update may carry only %s",
+				pool,
+				strings.Join(updatable, ", "),
+			)
 		}
-		computed := p == "contentHash" && f.Node == nil
-		if !computed && (f.Node == nil) == (f.Literal == nil) {
-			return nil, factErr("facts: %s needs exactly one of node or literal", p)
+		computed := pool == contenthash && slotFact.Node == nil
+		if !computed && (slotFact.Node == nil) == (slotFact.Literal == nil) {
+			return nil, factErr("facts: %s needs exactly one of node or literal", pool)
 		}
-		if f.Node != nil {
-			if !slices.Contains(nodeValued, p) {
-				return nil, factErr("facts: %s takes a literal, not a node", p)
+		if slotFact.Node != nil {
+			if !slices.Contains(nodeValued, pool) {
+				return nil, factErr("facts: %s takes a literal, not a node", pool)
 			}
-			if !hex64Re.MatchString(*f.Node) {
-				return nil, factErr("facts: %s node must be a 64-hex token", p)
+			if !hex64Re.MatchString(*slotFact.Node) {
+				return nil, factErr("facts: %s node must be a 64-hex token", pool)
 			}
 		}
-		if f.Literal != nil && *f.Literal == "" {
-			return nil, factErr("facts: %s literal is empty", p)
+		if slotFact.Literal != nil && *slotFact.Literal == "" {
+			return nil, factErr("facts: %s literal is empty", pool)
 		}
-		if f.Dtype != nil {
-			if p != "writtenAt" {
+		if slotFact.Dtype != nil {
+			if pool != writtenat {
 				return nil, factErr("facts: dtype applies only to writtenAt")
 			}
-			if *f.Dtype != "instant" && *f.Dtype != "wallclock" {
+			if *slotFact.Dtype != "instant" && *slotFact.Dtype != "wallclock" {
 				return nil, factErr("facts: writtenAt dtype must be instant or wallclock")
 			}
 		}
-		if !slices.Contains(repeatable, p) {
-			if slices.Contains(seen, p) {
-				return nil, factErr("facts: %s appears more than once", p)
+		if !slices.Contains(repeatable, pool) {
+			if slices.Contains(seen, pool) {
+				return nil, factErr("facts: %s appears more than once", pool)
 			}
-			seen = append(seen, p)
+			seen = append(seen, pool)
 		}
 		lit := ""
-		if f.Literal != nil {
-			lit = *f.Literal
+		if slotFact.Literal != nil {
+			lit = *slotFact.Literal
 		}
-		if err := checkShape(p, lit); err != nil {
+		err := checkShape(pool, lit)
+		if err != nil {
 			return nil, err
 		}
-		switch p {
-		case "contentHash":
+		switch pool {
+		case contenthash:
 			want := TextHash(text)
-			if f.Literal != nil && strings.ToLower(*f.Literal) != want {
-				return nil, factErr("facts: contentHash %s does not match the text (sha256 %s); nothing written", *f.Literal, want)
+			if slotFact.Literal != nil && strings.ToLower(*slotFact.Literal) != want {
+				return nil, factErr(
+					"facts: contentHash %s does not match the text (sha256 %s); nothing written",
+					*slotFact.Literal,
+					want,
+				)
 			}
-			out = append(out, LiteralFact("contentHash", want))
-		case "writtenAt":
-			if f.Dtype == nil {
-				f.Dtype = Str("instant")
+			out = append(out, LiteralFact(contenthash, want))
+		case writtenat:
+			if slotFact.Dtype == nil {
+				slotFact.Dtype = Str("instant")
 			}
-			out = append(out, f)
+			out = append(out, slotFact)
 		default:
-			out = append(out, f)
+			out = append(out, slotFact)
 		}
 	}
+
 	return out, nil
 }
 
 // checkShape holds the literal forms of the predicates that have one.
-func checkShape(p, lit string) error {
+func checkShape(pool, lit string) error {
 	switch {
-	case p == "legacyId" && !digitsRe.MatchString(lit):
+	case pool == "legacyId" && !digitsRe.MatchString(lit):
 		return factErr("facts: legacyId must be a non-negative integer")
-	case (p == "spanFrom" || p == "spanTo") && !integerRe.MatchString(lit):
-		return factErr("facts: %s must be an integer seq", p)
-	case p == "turnsDigest" && !digestRe.MatchString(lit):
+	case (pool == spanfrom || pool == spanto) && !integerRe.MatchString(lit):
+		return factErr("facts: %s must be an integer seq", pool)
+	case pool == turnsdigest && !digestRe.MatchString(lit):
 		return factErr("facts: turnsDigest must be 16 lower-case hex")
-	case p == "quotes" && strings.HasPrefix(lit, "{"):
+	case pool == quotes && strings.HasPrefix(lit, "{"):
 		return checkQuote(lit)
 	}
+
 	return nil
 }
 
@@ -179,7 +195,8 @@ func checkShape(p, lit string) error {
 // Moment.
 func checkQuote(literal string) error {
 	var parsed map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(literal), &parsed); err != nil {
+	err := json.Unmarshal([]byte(literal), &parsed)
+	if err != nil {
 		return factErr("facts: quotes literal starts with { but is not JSON")
 	}
 	for _, k := range []string{"session_uuid", "seq", "ts", "sha"} {
@@ -187,20 +204,22 @@ func checkQuote(literal string) error {
 			return factErr("facts: a JSON quote needs session_uuid, seq, ts and sha (missing %s)", k)
 		}
 	}
+
 	return nil
 }
 
-func factTarget(f SlotFact) chaosdial.Target {
-	if f.Node != nil {
-		return chaosdial.Node(*f.Node)
+func factTarget(slotFact SlotFact) chaosdial.Target {
+	if slotFact.Node != nil {
+		return chaosdial.Node(*slotFact.Node)
 	}
 	literal := ""
-	if f.Literal != nil {
-		literal = *f.Literal
+	if slotFact.Literal != nil {
+		literal = *slotFact.Literal
 	}
-	if f.Dtype != nil {
-		return chaosdial.TypedLiteral(literal, *f.Dtype)
+	if slotFact.Dtype != nil {
+		return chaosdial.TypedLiteral(literal, *slotFact.Dtype)
 	}
+
 	return chaosdial.Literal(literal)
 }
 
@@ -211,6 +230,7 @@ func SlotFactOps(subject string, facts []SlotFact) []chaosdial.Op {
 	for _, f := range facts {
 		ops = append(ops, chaosdial.OpAdd(subject, f.Predicate, factTarget(f)))
 	}
+
 	return ops
 }
 
@@ -220,10 +240,11 @@ func SlotFactOps(subject string, facts []SlotFact) []chaosdial.Op {
 func RetractContentHashOps(slot string, edges []chaosdial.PlacedEdge) []chaosdial.Op {
 	ops := []chaosdial.Op{}
 	for _, e := range edges {
-		if e.Predicate == "contentHash" && e.Domain == chaosdial.DomainScalar {
-			ops = append(ops, chaosdial.OpRemove(slot, "contentHash", chaosdial.Literal(e.Value), e.Graph))
+		if e.Predicate == contenthash && e.Domain == chaosdial.DomainScalar {
+			ops = append(ops, chaosdial.OpRemove(slot, contenthash, chaosdial.Literal(e.Value), e.Graph))
 		}
 	}
+
 	return ops
 }
 
@@ -233,6 +254,7 @@ func literalOf(f SlotFact) string {
 	if f.Literal == nil {
 		return ""
 	}
+
 	return *f.Literal
 }
 
@@ -244,11 +266,14 @@ func literalOf(f SlotFact) string {
 // than removed and re-added in one batch); a held digest goes with any new
 // window, since a window's digest is over its old bounds.
 func RetractSpanOps(slot string, edges []chaosdial.NodeEdge, facts []SlotFact) []chaosdial.Op {
-	carriesBound := slices.ContainsFunc(facts, func(f SlotFact) bool { return f.Predicate == "spanFrom" || f.Predicate == "spanTo" })
+	carriesBound := slices.ContainsFunc(facts, func(f SlotFact) bool {
+		return f.Predicate == spanfrom ||
+			f.Predicate == spanto
+	})
 	if !carriesBound {
 		return []chaosdial.Op{}
 	}
-	replaced := []string{"turnsDigest"}
+	replaced := []string{turnsdigest}
 	carried := map[string]bool{}
 	for _, f := range facts {
 		if slices.Contains(spanPredicates, f.Predicate) {
@@ -258,10 +283,12 @@ func RetractSpanOps(slot string, edges []chaosdial.NodeEdge, facts []SlotFact) [
 	}
 	ops := []chaosdial.Op{}
 	for _, e := range edges {
-		if slices.Contains(replaced, e.Predicate) && e.Domain == chaosdial.DomainScalar && !carried[spanKey(e.Predicate, e.Value)] {
+		if slices.Contains(replaced, e.Predicate) && e.Domain == chaosdial.DomainScalar &&
+			!carried[spanKey(e.Predicate, e.Value)] {
 			ops = append(ops, chaosdial.OpRemove(slot, e.Predicate, chaosdial.Literal(e.Value), ""))
 		}
 	}
+
 	return ops
 }
 
@@ -280,6 +307,7 @@ func HeldSpanFacts(edges []chaosdial.NodeEdge, facts []SlotFact) []SlotFact {
 			out = append(out, f)
 		}
 	}
+
 	return out
 }
 
@@ -288,8 +316,10 @@ func sortFacts(facts []BlockFact) []BlockFact {
 		if c := slices.Index(SlotFactPredicates, a.Predicate) - slices.Index(SlotFactPredicates, b.Predicate); c != 0 {
 			return c
 		}
+
 		return strings.Compare(a.Value, b.Value)
 	})
+
 	return facts
 }
 
@@ -299,16 +329,17 @@ func sortFacts(facts []BlockFact) []BlockFact {
 // literal.
 func FactsFromEdges(edges []chaosdial.NodeEdge) []BlockFact {
 	out := []BlockFact{}
-	for _, e := range edges {
-		if !slices.Contains(SlotFactPredicates, e.Predicate) || e.Domain == chaosdial.DomainBlob {
+	for _, nodeEdge := range edges {
+		if !slices.Contains(SlotFactPredicates, nodeEdge.Predicate) || nodeEdge.Domain == chaosdial.DomainBlob {
 			continue
 		}
-		form := "literal"
-		if e.Domain == chaosdial.DomainNode {
+		form := literal2
+		if nodeEdge.Domain == chaosdial.DomainNode {
 			form = "node"
 		}
-		out = append(out, BlockFact{Predicate: e.Predicate, Form: form, Value: e.Value})
+		out = append(out, BlockFact{Predicate: nodeEdge.Predicate, Form: form, Value: nodeEdge.Value})
 	}
+
 	return sortFacts(out)
 }
 
@@ -321,20 +352,21 @@ func FactsFromQuads(rows []chaosdial.QuadRow, values map[string]string) map[stri
 		byHash[chaosdial.ScopeHash(p)] = p
 	}
 	out := map[string][]BlockFact{}
-	for _, r := range rows {
-		predicate, ok := byHash[r.P]
-		if !ok || strings.HasPrefix(r.O, "blob:") {
+	for _, quadRow := range rows {
+		predicate, ok := byHash[quadRow.P]
+		if !ok || strings.HasPrefix(quadRow.O, "blob:") {
 			continue
 		}
-		fact := BlockFact{Predicate: predicate, Form: "node", Value: r.O}
-		if literal, ok := values[r.O]; ok {
-			fact = BlockFact{Predicate: predicate, Form: "literal", Value: literal}
+		fact := BlockFact{Predicate: predicate, Form: "node", Value: quadRow.O}
+		if literal, ok := values[quadRow.O]; ok {
+			fact = BlockFact{Predicate: predicate, Form: literal2, Value: literal}
 		}
-		out[r.S] = append(out[r.S], fact)
+		out[quadRow.S] = append(out[quadRow.S], fact)
 	}
 	for s, list := range out {
 		out[s] = sortFacts(list)
 	}
+
 	return out
 }
 
@@ -351,5 +383,6 @@ func FactScalarHashes(rows []chaosdial.QuadRow) []string {
 			out = append(out, r.O)
 		}
 	}
+
 	return out
 }
