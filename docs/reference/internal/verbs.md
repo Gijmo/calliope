@@ -6,31 +6,22 @@
 import "git.notusmi.com/rob/calliope/internal/verbs"
 ```
 
-Package verbs is calliope's MCP surface: every verb the star serves on its REST door, each registered only when the facets it reads are wired.
+Package verbs is calliope's surface: every verb the star serves on its REST door, each registered only when the facets it reads are wired.
 
 ## Index
 
-- [Constants](<#constants>)
-- [func NewServer\(version string, deps Deps\) \*mcp.Server](<#NewServer>)
+- [func All\(deps Deps\) verb.Verbs](<#All>)
 - [type Deps](<#Deps>)
 
 
-## Constants
-
-<a name="Star"></a>Star is the star's name: its X\-Star and its name on a staircase.
-
-```go
-const Star = "calliope"
-```
-
-<a name="NewServer"></a>
-## func NewServer
+<a name="All"></a>
+## func All
 
 ```go
-func NewServer(version string, deps Deps) *mcp.Server
+func All(deps Deps) verb.Verbs
 ```
 
-NewServer builds the MCP server with every verb its facets allow.
+All is every verb its facets allow.
 
 <a name="Deps"></a>
 ## type Deps

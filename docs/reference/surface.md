@@ -750,8 +750,7 @@ No exported identifiers.
 
 ## internal/verbs
 
-[Reference](internal/verbs.md) — Package verbs is calliope's MCP surface: every verb the star serves on its REST door, each registered only when the facets it reads are wired.
+[Reference](internal/verbs.md) — Package verbs is calliope's surface: every verb the star serves on its REST door, each registered only when the facets it reads are wired.
 
-- `const Star`
-- `func NewServer(version string, deps Deps) *mcp.Server`
+- `func All(deps Deps) verb.Verbs`
 - `type Deps`

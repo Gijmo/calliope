@@ -41,13 +41,9 @@ type Config struct {
     Backend string
     // DatabaseURL is the sovereign store's DSN (DATABASE_URL).
     DatabaseURL string
-    // Brokers are the Redpanda seeds (KAFKA_BOOTSTRAP).
-    Brokers []string
-    // OTLPEndpoint is where telemetry is exported.
-    OTLPEndpoint string
     // Getenv reads the environment the verbs, the gate and the door read.
     Getenv func(string) string
-    // Seams are the process's reach to the database, the broker and telemetry.
+    // Seams are the process's reach to the database and the broker.
     Seams Seams
 }
 ```
@@ -64,13 +60,12 @@ LoadConfig reads the environment. The pg backend refuses to start without a DATA
 <a name="Seams"></a>
 ## type Seams
 
-Seams are the process's reach to the database, the broker and the telemetry exporter. A nil member is the production one; a test sets its own on the Config it boots.
+Seams are the process's reach to the database and the broker. A nil member is the production one; a test sets its own on the star it boots.
 
 ```go
 type Seams struct {
-    Connect        func(context.Context, string, dbauth.SVIDSource) (pgdb.Conn, func(), error)
-    NewProducer    func(bootstrap, clientID string) (producer, error)
-    StartTelemetry func(context.Context, telemetry.Config, time.Duration) telemetry.Shutdown
+    Connect     func(context.Context, string, dbauth.SVIDSource) (pgdb.Conn, func(), error)
+    NewProducer func(bootstrap, clientID string) (producer, error)
 }
 ```
 
