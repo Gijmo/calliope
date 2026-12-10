@@ -7,42 +7,37 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"unicode/utf16"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
 	"git.notusmi.com/rob/calliope/internal/tree"
+	"git.notusmi.com/rob/stellar-core-go/star/verb"
 )
 
-// answer is a verb's success: its one-line text and its structured form.
-func answer(text string, structured any) *mcp.CallToolResult {
-	return &mcp.CallToolResult{
-		Content:           []mcp.Content{&mcp.TextContent{Text: text}},
-		StructuredContent: structured,
-	}
+// reply is a verb's answer: the value the door answers as JSON, or the
+// refusal it answers as {code, detail}.
+type reply struct {
+	value   any
+	refused *verb.Refused
 }
 
-// refusalResult is a refusal on the wire: the text "code: detail" and the
-// structured {code, detail}.
-func refusalResult(r chaosdial.RefusalLike) *mcp.CallToolResult {
+// answer is a verb's success: its result, answered as JSON.
+func answer(result any) *reply { return &reply{value: result} }
+
+// refusalResult is a refusal on the wire: {code, detail}, the detail carrying
+// the refusal's extras.
+func refusalResult(r chaosdial.RefusalLike) *reply {
 	body := r.Body()
-	slog.Info("verb refused", "code", body.Code, "detail", body.Detail)
 
-	return &mcp.CallToolResult{
-		Content:           []mcp.Content{&mcp.TextContent{Text: body.Code + ": " + body.Detail}},
-		StructuredContent: body,
-		IsError:           true,
-	}
+	return &reply{refused: &verb.Refused{Code: body.Code, Detail: body.Detail}}
 }
 
-func refuse(code, detail string) *mcp.CallToolResult {
+func refuse(code, detail string) *reply {
 	return refusalResult(chaosdial.RefusalLike{Code: code, Detail: detail})
 }
 
 // failure turns an error a verb did not expect into the refusal that names it.
-func failure(err error) *mcp.CallToolResult {
+func failure(err error) *reply {
 	if ce, ok := errors.AsType[*chaosdial.Error](err); ok {
 		return refusalResult(chaosdial.RefusalLike{Code: ce.Code, Detail: ce.Msg, Violations: ce.Violations})
 	}
@@ -53,7 +48,7 @@ func failure(err error) *mcp.CallToolResult {
 
 // writeFailure is failure for the container write verbs, which name their
 // structured misses.
-func writeFailure(err error) *mcp.CallToolResult {
+func writeFailure(err error) *reply {
 	var slotFact *tree.SlotFactError
 	var placement *tree.PlacementError
 	var move *tree.MoveBlocksError
@@ -73,7 +68,7 @@ func writeFailure(err error) *mcp.CallToolResult {
 }
 
 // noteFailure is failure for the note verbs, whose packages name their misses.
-func noteFailure(err error) *mcp.CallToolResult {
+func noteFailure(err error) *reply {
 	var create *notes.CreateNoteError
 	var props *notes.SetPropertiesError
 	var del *notes.DeleteNotesError
@@ -96,9 +91,6 @@ func noteFailure(err error) *mcp.CallToolResult {
 
 	return writeFailure(err)
 }
-
-// jsLen is the length JavaScript reports for s: UTF-16 code units.
-func jsLen(s string) int { return len(utf16.Encode([]rune(s))) }
 
 // withExtras is v's JSON object with extra keys laid over it. v is one of this
 // package's result types, which always marshal to an object: any other v is a

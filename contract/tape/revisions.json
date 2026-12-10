@@ -86,62 +86,58 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "3 revision(s).",
-              "structuredContent": {
-                "revisions": [
-                  {
-                    "id": 2,
-                    "schema_type": "Note",
-                    "repo": "vault",
-                    "commit_sha": "c2",
-                    "file_path": "a.md",
-                    "prior_file_path": null,
-                    "change_type": "modify",
-                    "authorship": "human",
-                    "summary": "second",
-                    "summary_model": null,
-                    "summary_generated_at": null,
-                    "git_blob_sha": "b2",
-                    "parent_blob_sha": "b1",
-                    "captured_at": "2026-01-02T00:00:00-05:00"
-                  },
-                  {
-                    "id": 1,
-                    "schema_type": "Note",
-                    "repo": "vault",
-                    "commit_sha": "c1",
-                    "file_path": "a.md",
-                    "prior_file_path": null,
-                    "change_type": "add",
-                    "authorship": "human",
-                    "summary": "first",
-                    "summary_model": "m",
-                    "summary_generated_at": "2026-01-01T00:00:00-05:00",
-                    "git_blob_sha": "b1",
-                    "parent_blob_sha": null,
-                    "captured_at": "2026-01-01T00:00:00-05:00"
-                  },
-                  {
-                    "id": 3,
-                    "schema_type": null,
-                    "repo": "other",
-                    "commit_sha": null,
-                    "file_path": "b.md",
-                    "prior_file_path": "old/b.md",
-                    "change_type": "rename",
-                    "authorship": null,
-                    "summary": null,
-                    "summary_model": null,
-                    "summary_generated_at": null,
-                    "git_blob_sha": null,
-                    "parent_blob_sha": null,
-                    "captured_at": null
-                  }
-                ]
-              },
-              "isError": false
+              "revisions": [
+                {
+                  "id": 2,
+                  "schema_type": "Note",
+                  "repo": "vault",
+                  "commit_sha": "c2",
+                  "file_path": "a.md",
+                  "prior_file_path": null,
+                  "change_type": "modify",
+                  "authorship": "human",
+                  "summary": "second",
+                  "summary_model": null,
+                  "summary_generated_at": null,
+                  "git_blob_sha": "b2",
+                  "parent_blob_sha": "b1",
+                  "captured_at": "2026-01-02T00:00:00-05:00"
+                },
+                {
+                  "id": 1,
+                  "schema_type": "Note",
+                  "repo": "vault",
+                  "commit_sha": "c1",
+                  "file_path": "a.md",
+                  "prior_file_path": null,
+                  "change_type": "add",
+                  "authorship": "human",
+                  "summary": "first",
+                  "summary_model": "m",
+                  "summary_generated_at": "2026-01-01T00:00:00-05:00",
+                  "git_blob_sha": "b1",
+                  "parent_blob_sha": null,
+                  "captured_at": "2026-01-01T00:00:00-05:00"
+                },
+                {
+                  "id": 3,
+                  "schema_type": null,
+                  "repo": "other",
+                  "commit_sha": null,
+                  "file_path": "b.md",
+                  "prior_file_path": "old/b.md",
+                  "change_type": "rename",
+                  "authorship": null,
+                  "summary": null,
+                  "summary_model": null,
+                  "summary_generated_at": null,
+                  "git_blob_sha": null,
+                  "parent_blob_sha": null,
+                  "captured_at": null
+                }
+              ]
             }
           },
           "emits": []
@@ -157,46 +153,42 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "2 revision(s).",
-              "structuredContent": {
-                "revisions": [
-                  {
-                    "id": 2,
-                    "schema_type": "Note",
-                    "repo": "vault",
-                    "commit_sha": "c2",
-                    "file_path": "a.md",
-                    "prior_file_path": null,
-                    "change_type": "modify",
-                    "authorship": "human",
-                    "summary": "second",
-                    "summary_model": null,
-                    "summary_generated_at": null,
-                    "git_blob_sha": "b2",
-                    "parent_blob_sha": "b1",
-                    "captured_at": "2026-01-02T00:00:00-05:00"
-                  },
-                  {
-                    "id": 1,
-                    "schema_type": "Note",
-                    "repo": "vault",
-                    "commit_sha": "c1",
-                    "file_path": "a.md",
-                    "prior_file_path": null,
-                    "change_type": "add",
-                    "authorship": "human",
-                    "summary": "first",
-                    "summary_model": "m",
-                    "summary_generated_at": "2026-01-01T00:00:00-05:00",
-                    "git_blob_sha": "b1",
-                    "parent_blob_sha": null,
-                    "captured_at": "2026-01-01T00:00:00-05:00"
-                  }
-                ]
-              },
-              "isError": false
+              "revisions": [
+                {
+                  "id": 2,
+                  "schema_type": "Note",
+                  "repo": "vault",
+                  "commit_sha": "c2",
+                  "file_path": "a.md",
+                  "prior_file_path": null,
+                  "change_type": "modify",
+                  "authorship": "human",
+                  "summary": "second",
+                  "summary_model": null,
+                  "summary_generated_at": null,
+                  "git_blob_sha": "b2",
+                  "parent_blob_sha": "b1",
+                  "captured_at": "2026-01-02T00:00:00-05:00"
+                },
+                {
+                  "id": 1,
+                  "schema_type": "Note",
+                  "repo": "vault",
+                  "commit_sha": "c1",
+                  "file_path": "a.md",
+                  "prior_file_path": null,
+                  "change_type": "add",
+                  "authorship": "human",
+                  "summary": "first",
+                  "summary_model": "m",
+                  "summary_generated_at": "2026-01-01T00:00:00-05:00",
+                  "git_blob_sha": "b1",
+                  "parent_blob_sha": null,
+                  "captured_at": "2026-01-01T00:00:00-05:00"
+                }
+              ]
             }
           },
           "emits": []
@@ -212,30 +204,26 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "1 revision(s).",
-              "structuredContent": {
-                "revisions": [
-                  {
-                    "id": 2,
-                    "schema_type": "Note",
-                    "repo": "vault",
-                    "commit_sha": "c2",
-                    "file_path": "a.md",
-                    "prior_file_path": null,
-                    "change_type": "modify",
-                    "authorship": "human",
-                    "summary": "second",
-                    "summary_model": null,
-                    "summary_generated_at": null,
-                    "git_blob_sha": "b2",
-                    "parent_blob_sha": "b1",
-                    "captured_at": "2026-01-02T00:00:00-05:00"
-                  }
-                ]
-              },
-              "isError": false
+              "revisions": [
+                {
+                  "id": 2,
+                  "schema_type": "Note",
+                  "repo": "vault",
+                  "commit_sha": "c2",
+                  "file_path": "a.md",
+                  "prior_file_path": null,
+                  "change_type": "modify",
+                  "authorship": "human",
+                  "summary": "second",
+                  "summary_model": null,
+                  "summary_generated_at": null,
+                  "git_blob_sha": "b2",
+                  "parent_blob_sha": "b1",
+                  "captured_at": "2026-01-02T00:00:00-05:00"
+                }
+              ]
             }
           },
           "emits": []
@@ -251,13 +239,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 revision(s).",
-              "structuredContent": {
-                "revisions": []
-              },
-              "isError": false
+              "revisions": []
             }
           },
           "emits": []
@@ -292,30 +276,26 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "1 revision(s).",
-              "structuredContent": {
-                "revisions": [
-                  {
-                    "id": 2,
-                    "schema_type": "Note",
-                    "repo": "vault",
-                    "commit_sha": "c2",
-                    "file_path": "a.md",
-                    "prior_file_path": null,
-                    "change_type": "modify",
-                    "authorship": "human",
-                    "summary": "second",
-                    "summary_model": null,
-                    "summary_generated_at": null,
-                    "git_blob_sha": "b2",
-                    "parent_blob_sha": "b1",
-                    "captured_at": "2026-01-02T00:00:00-05:00"
-                  }
-                ]
-              },
-              "isError": false
+              "revisions": [
+                {
+                  "id": 2,
+                  "schema_type": "Note",
+                  "repo": "vault",
+                  "commit_sha": "c2",
+                  "file_path": "a.md",
+                  "prior_file_path": null,
+                  "change_type": "modify",
+                  "authorship": "human",
+                  "summary": "second",
+                  "summary_model": null,
+                  "summary_generated_at": null,
+                  "git_blob_sha": "b2",
+                  "parent_blob_sha": "b1",
+                  "captured_at": "2026-01-02T00:00:00-05:00"
+                }
+              ]
             }
           },
           "emits": []
@@ -329,46 +309,42 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "2 revision(s).",
-              "structuredContent": {
-                "revisions": [
-                  {
-                    "id": 2,
-                    "schema_type": "Note",
-                    "repo": "vault",
-                    "commit_sha": "c2",
-                    "file_path": "a.md",
-                    "prior_file_path": null,
-                    "change_type": "modify",
-                    "authorship": "human",
-                    "summary": "second",
-                    "summary_model": null,
-                    "summary_generated_at": null,
-                    "git_blob_sha": "b2",
-                    "parent_blob_sha": "b1",
-                    "captured_at": "2026-01-02T00:00:00-05:00"
-                  },
-                  {
-                    "id": 1,
-                    "schema_type": "Note",
-                    "repo": "vault",
-                    "commit_sha": "c1",
-                    "file_path": "a.md",
-                    "prior_file_path": null,
-                    "change_type": "add",
-                    "authorship": "human",
-                    "summary": "first",
-                    "summary_model": "m",
-                    "summary_generated_at": "2026-01-01T00:00:00-05:00",
-                    "git_blob_sha": "b1",
-                    "parent_blob_sha": null,
-                    "captured_at": "2026-01-01T00:00:00-05:00"
-                  }
-                ]
-              },
-              "isError": false
+              "revisions": [
+                {
+                  "id": 2,
+                  "schema_type": "Note",
+                  "repo": "vault",
+                  "commit_sha": "c2",
+                  "file_path": "a.md",
+                  "prior_file_path": null,
+                  "change_type": "modify",
+                  "authorship": "human",
+                  "summary": "second",
+                  "summary_model": null,
+                  "summary_generated_at": null,
+                  "git_blob_sha": "b2",
+                  "parent_blob_sha": "b1",
+                  "captured_at": "2026-01-02T00:00:00-05:00"
+                },
+                {
+                  "id": 1,
+                  "schema_type": "Note",
+                  "repo": "vault",
+                  "commit_sha": "c1",
+                  "file_path": "a.md",
+                  "prior_file_path": null,
+                  "change_type": "add",
+                  "authorship": "human",
+                  "summary": "first",
+                  "summary_model": "m",
+                  "summary_generated_at": "2026-01-01T00:00:00-05:00",
+                  "git_blob_sha": "b1",
+                  "parent_blob_sha": null,
+                  "captured_at": "2026-01-01T00:00:00-05:00"
+                }
+              ]
             }
           },
           "emits": []
@@ -385,30 +361,26 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "1 revision(s).",
-              "structuredContent": {
-                "revisions": [
-                  {
-                    "id": 2,
-                    "schema_type": "Note",
-                    "repo": "vault",
-                    "commit_sha": "c2",
-                    "file_path": "a.md",
-                    "prior_file_path": null,
-                    "change_type": "modify",
-                    "authorship": "human",
-                    "summary": "second",
-                    "summary_model": null,
-                    "summary_generated_at": null,
-                    "git_blob_sha": "b2",
-                    "parent_blob_sha": "b1",
-                    "captured_at": "2026-01-02T00:00:00-05:00"
-                  }
-                ]
-              },
-              "isError": false
+              "revisions": [
+                {
+                  "id": 2,
+                  "schema_type": "Note",
+                  "repo": "vault",
+                  "commit_sha": "c2",
+                  "file_path": "a.md",
+                  "prior_file_path": null,
+                  "change_type": "modify",
+                  "authorship": "human",
+                  "summary": "second",
+                  "summary_model": null,
+                  "summary_generated_at": null,
+                  "git_blob_sha": "b2",
+                  "parent_blob_sha": "b1",
+                  "captured_at": "2026-01-02T00:00:00-05:00"
+                }
+              ]
             }
           },
           "emits": []
@@ -422,13 +394,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 revision(s).",
-              "structuredContent": {
-                "revisions": []
-              },
-              "isError": false
+              "revisions": []
             }
           },
           "emits": []
@@ -543,14 +511,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: Too small: expected number to be >0 at limit",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "Too small: expected number to be >0 at limit"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "Too small: expected number to be >0 at limit"
             }
           },
           "emits": []
@@ -742,30 +706,26 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "2 delta(s).",
-              "structuredContent": {
-                "deltas": [
-                  {
-                    "id": 1,
-                    "revision_id": 1,
-                    "op": "add",
-                    "subject": "a",
-                    "predicate": "links",
-                    "object": "b"
-                  },
-                  {
-                    "id": 2,
-                    "revision_id": 1,
-                    "op": "add",
-                    "subject": "a",
-                    "predicate": "tag",
-                    "object": "t"
-                  }
-                ]
-              },
-              "isError": false
+              "deltas": [
+                {
+                  "id": 1,
+                  "revision_id": 1,
+                  "op": "add",
+                  "subject": "a",
+                  "predicate": "links",
+                  "object": "b"
+                },
+                {
+                  "id": 2,
+                  "revision_id": 1,
+                  "op": "add",
+                  "subject": "a",
+                  "predicate": "tag",
+                  "object": "t"
+                }
+              ]
             }
           },
           "emits": []
@@ -781,13 +741,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 delta(s).",
-              "structuredContent": {
-                "deltas": []
-              },
-              "isError": false
+              "deltas": []
             }
           },
           "emits": []
@@ -803,13 +759,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 delta(s).",
-              "structuredContent": {
-                "deltas": []
-              },
-              "isError": false
+              "deltas": []
             }
           },
           "emits": []
@@ -823,14 +775,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: required: revision_id",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "required: revision_id"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "required: revision_id"
             }
           },
           "emits": []
@@ -890,13 +838,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 revision(s).",
-              "structuredContent": {
-                "revisions": []
-              },
-              "isError": false
+              "revisions": []
             }
           },
           "emits": []
@@ -912,13 +856,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 delta(s).",
-              "structuredContent": {
-                "deltas": []
-              },
-              "isError": false
+              "deltas": []
             }
           },
           "emits": []

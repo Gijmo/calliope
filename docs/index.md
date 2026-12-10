@@ -20,11 +20,11 @@ The same engine also ships as the Grace desktop sidecar (`calliope-sidecar`, ove
 | Direction | Peer | Why |
 | :--- | :--- | :--- |
 | In | `hades`, `charon` | the gateway and the act-assertion front door for human writes |
-| In | `demeter`, `glaucus`, `mnemosyne`, `nomos`, `ourea`, `proteus` | write verbs, per the audience lists in `deploy/ouranos/contract.yaml` |
+| In | `demeter`, `glaucus`, `mnemosyne`, `nomos`, `ourea`, `proteus` | write verbs |
 | Out | `chaos` (`CALLIOPE_CHAOS_REST_URL`) | tree and history facts |
 | Out | `themis` (`CALLIOPE_THEMIS_REST_URL`) | graph `admit` |
 | Out | `eros` (`CALLIOPE_EROS_URL`) | the `search` verb's ranked results |
-| Out | Redpanda | the `consciousness` topic and the `calliope._ops.calls` witness log |
+| Out | Redpanda | the `consciousness` and `aglaia.writing.deltas.v1` topics, and the focus telemetry topic it consumes |
 
 ## Next
 

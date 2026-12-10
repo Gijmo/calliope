@@ -8,7 +8,6 @@ import (
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
 	"git.notusmi.com/rob/calliope/internal/tree"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func (r *registry) createNote() {
@@ -18,7 +17,7 @@ func (r *registry) createNote() {
 		Parent *string  `json:"parent"`
 		Tags   []string `json:"tags"`
 		Type   *string  `json:"type"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		var minter notes.Minter
 		if r.deps.Containers != nil && r.deps.Containers.Blobs != nil {
 			minter = r.deps.Containers.Blobs
@@ -28,18 +27,14 @@ func (r *registry) createNote() {
 		if err != nil {
 			return noteFailure(err)
 		}
-		state := "existing"
-		if res.Created {
-			state = "created"
-		}
 
-		return answer(fmt.Sprintf("note %s (%s)", res.NodeID, state), res)
+		return answer(res)
 	}))
 }
 
 // noteHandle is a note verb's handle: the container id, else the source path,
 // each counted only when non-empty.
-func noteHandle(verb string, id, path *string) (string, string, *mcp.CallToolResult) {
+func noteHandle(verb string, id, path *string) (string, string, *reply) {
 	var idx, pool string
 	if id != nil {
 		idx = *id
@@ -77,7 +72,7 @@ type handleArgs struct {
 func (r *registry) exportNote() {
 	chaos := r.deps.Chaos
 	bodies := tree.NewBodies(r.deps.Containers, "")
-	r.add("export_note", typed(func(ctx context.Context, a handleArgs) *mcp.CallToolResult {
+	r.add("export_note", typed(func(ctx context.Context, a handleArgs) *reply {
 		id, path, bad := noteHandle("export_note", a.ContainerID, a.SourcePath)
 		if bad != nil {
 			return bad
@@ -111,8 +106,7 @@ func (r *registry) exportNote() {
 		}
 		markdown := notes.WithFrontmatter(text, yaml)
 
-		return answer(fmt.Sprintf("%d block(s), %d chars.", len(body), jsLen(markdown)),
-			map[string]any{"container_id": node, "markdown": markdown, "block_count": len(body)})
+		return answer(map[string]any{"container_id": node, "markdown": markdown, "block_count": len(body)})
 	}))
 }
 
@@ -132,7 +126,7 @@ func provenanceKeys() []string {
 
 func (r *registry) materialize() {
 	bodies := tree.NewBodies(r.deps.Containers, "")
-	r.add("materialize_note", typed(func(ctx context.Context, a handleArgs) *mcp.CallToolResult {
+	r.add("materialize_note", typed(func(ctx context.Context, a handleArgs) *reply {
 		return r.materializeCall(ctx, bodies, a)
 	}))
 }
@@ -164,7 +158,7 @@ func tagsAndProvenance(edges []chaosdial.NodeEdge) ([]string, map[string]string)
 	return tags, provenance
 }
 
-func (r *registry) materializeCall(ctx context.Context, bodies tree.NoteBodies, a handleArgs) *mcp.CallToolResult {
+func (r *registry) materializeCall(ctx context.Context, bodies tree.NoteBodies, a handleArgs) *reply {
 	ident, path, bad := noteHandle("materialize_note", a.ContainerID, a.SourcePath)
 	if bad != nil {
 		return bad
@@ -198,7 +192,7 @@ func (r *registry) materializeCall(ctx context.Context, bodies tree.NoteBodies, 
 	blocks = append(blocks, body...)
 	out["blocks"], out["tags"], out["provenance"] = blocks, tags, provenance
 
-	return answer(fmt.Sprintf("%d block(s), %d tag(s).", len(blocks), len(tags)), out)
+	return answer(out)
 }
 
 func (r *registry) dissolve() {
@@ -216,7 +210,7 @@ func (r *registry) dissolve() {
 		Mtime      *string `json:"mtime"`
 		Ctime      *string `json:"ctime"`
 		RawHash    *string `json:"raw_hash"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		blocks := make([]string, len(arg.Blocks))
 		for i, b := range arg.Blocks {
 			blocks[i] = b.Text
@@ -232,6 +226,6 @@ func (r *registry) dissolve() {
 			r.publishNote(ctx, res.NodeID, "human")
 		}
 
-		return answer(fmt.Sprintf("Dissolved %s -> note %s (%s).", arg.SourcePath, res.NodeID, res.Generation), res)
+		return answer(res)
 	}))
 }

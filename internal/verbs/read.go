@@ -12,7 +12,6 @@ import (
 	"git.notusmi.com/rob/calliope/internal/notes"
 	"git.notusmi.com/rob/calliope/internal/search"
 	"git.notusmi.com/rob/calliope/internal/tree"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func (r *registry) search() {
@@ -20,7 +19,7 @@ func (r *registry) search() {
 		Query string  `json:"query"`
 		Scope *string `json:"scope"`
 		K     *int    `json:"k"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		res := search.SearchResponse{
 			Hits:        []search.SearchHit{},
 			ArmsQueried: []search.SearchArm{},
@@ -51,16 +50,8 @@ func (r *registry) search() {
 		if res.ArmsDark == nil {
 			res.ArmsDark = []search.SearchArm{}
 		}
-		dark := ""
-		if len(res.ArmsDark) > 0 {
-			words := make([]string, len(res.ArmsDark))
-			for i, arm := range res.ArmsDark {
-				words[i] = string(arm)
-			}
-			dark = " (dark: " + strings.Join(words, ", ") + ")"
-		}
 
-		return answer(fmt.Sprintf("%d hit(s)%s.", len(res.Hits), dark), res)
+		return answer(res)
 	}))
 }
 
@@ -71,7 +62,7 @@ func (r *registry) revisions() {
 		FilePath *string `json:"file_path"`
 		Repo     *string `json:"repo"`
 		Limit    *int    `json:"limit"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		rows, err := store.Revisions(
 			ctx,
 			notes.RevisionQuery{ID: arg.ID, FilePath: arg.FilePath, Repo: arg.Repo, Limit: arg.Limit},
@@ -86,11 +77,11 @@ func (r *registry) revisions() {
 			out = append(out, row)
 		}
 
-		return answer(fmt.Sprintf("%d revision(s).", len(out)), map[string]any{"revisions": out})
+		return answer(map[string]any{"revisions": out})
 	}))
 	r.add("revision_deltas", typed(func(ctx context.Context, a struct {
 		RevisionID int64 `json:"revision_id"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		rows, err := store.DeltasFor(ctx, a.RevisionID)
 		if err != nil {
 			return failure(err)
@@ -99,7 +90,7 @@ func (r *registry) revisions() {
 			rows = []notes.RevisionDeltaRow{}
 		}
 
-		return answer(fmt.Sprintf("%d delta(s).", len(rows)), map[string]any{"deltas": rows})
+		return answer(map[string]any{"deltas": rows})
 	}))
 }
 
@@ -174,7 +165,7 @@ func (r *registry) resolve(
 
 func (r *registry) look() {
 	bodies := tree.NewBodies(r.deps.Containers, "")
-	r.add("look", func(ctx context.Context, _ json.RawMessage) *mcp.CallToolResult {
+	r.add("look", func(ctx context.Context, _ json.RawMessage) *reply {
 		hidden, err := r.hidden(ctx)
 		if err != nil {
 			return failure(err)
@@ -198,24 +189,20 @@ func (r *registry) look() {
 			}
 			pins = append(pins, resolvedPin{PinID: pin.PinID, resolvedPointer: p})
 		}
-		text := "no focus"
-		if focus != nil {
-			text = fmt.Sprintf("%s · %s · drift: %s", focus.Pointer.Node, focus.Pointer.Section, focus.Drift)
-		}
 
-		return answer(fmt.Sprintf("%s · %d pin(s)", text, len(pins)), map[string]any{"focus": focus, "pins": pins})
+		return answer(map[string]any{"focus": focus, "pins": pins})
 	})
 }
 
 func (r *registry) unpin() {
 	r.add("unpin", typed(func(_ context.Context, arg struct {
 		PinID string `json:"pin_id"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		if !r.deps.Focus.Unpin(arg.PinID) {
 			return refuse("not_found", arg.PinID+" names no pin in the register")
 		}
 
-		return answer("unpinned "+arg.PinID, map[string]any{"removed": true, "pin_id": arg.PinID})
+		return answer(map[string]any{"removed": true, "pin_id": arg.PinID})
 	}))
 }
 
@@ -223,7 +210,7 @@ func (r *registry) copyReference() {
 	dial := r.deps.Chaos.Dial
 	r.add("copy_reference", typed(func(ctx context.Context, arg struct {
 		NodeID string `json:"node_id"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		known, err := dial.ResolveNodes(ctx, []string{arg.NodeID})
 		if err != nil {
 			return failure(err)
@@ -239,7 +226,7 @@ func (r *registry) copyReference() {
 		wikilink := "[[" + clean + "]]"
 		compound := wikilink + " (" + arg.NodeID + ")"
 
-		return answer(compound, map[string]any{
+		return answer(map[string]any{
 			"compound": compound, "wikilink": wikilink, "id": arg.NodeID, title2: clean, "address_form": "node",
 		})
 	}))

@@ -27,14 +27,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "admit_refused: ensureNotesRoot: mint refused (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
-              "structuredContent": {
-                "code": "admit_refused",
-                "detail": "ensureNotesRoot: mint refused (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
-              },
-              "isError": true
+              "code": "admit_refused",
+              "detail": "ensureNotesRoot: mint refused (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
             }
           },
           "emits": []
@@ -56,14 +52,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -90,14 +82,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "admit_refused: the gate refused the mint (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
-              "structuredContent": {
-                "code": "admit_refused",
-                "detail": "the gate refused the mint (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
-              },
-              "isError": true
+              "code": "admit_refused",
+              "detail": "the gate refused the mint (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
             }
           },
           "emits": []
@@ -119,14 +107,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+              "created": true
             }
           },
           "emits": []
@@ -150,14 +134,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -181,25 +161,23 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "applied 1 op(s)",
-              "structuredContent": {
-                "noop": false,
-                "applied": [0],
-                "minted": {
-                  "0": "0000000000000000000000000000000000000000000000000000000000000004"
-                },
-                "blob_ids": {
-                  "0": "2"
-                },
-                "tx": 4,
-                "tags": {
-                  "added": [],
-                  "removed": []
-                }
+              "noop": false,
+              "applied": [
+                0
+              ],
+              "minted": {
+                "0": "0000000000000000000000000000000000000000000000000000000000000004"
               },
-              "isError": false
+              "blob_ids": {
+                "0": "2"
+              },
+              "tx": 4,
+              "tags": {
+                "added": [],
+                "removed": []
+              }
             }
           },
           "emits": [
@@ -255,14 +233,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "admit_refused: write_container: the gate refused the batch (minted blobs remain as orphans for the census; no tree change landed) (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
-              "structuredContent": {
-                "code": "admit_refused",
-                "detail": "write_container: the gate refused the batch (minted blobs remain as orphans for the census; no tree change landed) (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
-              },
-              "isError": true
+              "code": "admit_refused",
+              "detail": "write_container: the gate refused the batch (minted blobs remain as orphans for the census; no tree change landed) (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
             }
           },
           "emits": []
@@ -286,14 +260,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "admit_refused: write_container: the gate refused the batch (minted blobs remain as orphans for the census; no tree change landed) (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
-              "structuredContent": {
-                "code": "admit_refused",
-                "detail": "write_container: the gate refused the batch (minted blobs remain as orphans for the census; no tree change landed) (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
-              },
-              "isError": true
+              "code": "admit_refused",
+              "detail": "write_container: the gate refused the batch (minted blobs remain as orphans for the census; no tree change landed) (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
             }
           },
           "emits": []
@@ -314,28 +284,24 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "2 block(s)",
-              "structuredContent": {
-                "blocks": [
-                  {
-                    "slot": "0000000000000000000000000000000000000000000000000000000000000003",
-                    "position": "a0",
-                    "blob_id": "1",
-                    "text": "",
-                    "dangling": false
-                  },
-                  {
-                    "slot": "0000000000000000000000000000000000000000000000000000000000000004",
-                    "position": "a1",
-                    "blob_id": "2",
-                    "text": "foo",
-                    "dangling": false
-                  }
-                ]
-              },
-              "isError": false
+              "blocks": [
+                {
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "position": "a0",
+                  "blob_id": "1",
+                  "text": "",
+                  "dangling": false
+                },
+                {
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000004",
+                  "position": "a1",
+                  "blob_id": "2",
+                  "text": "foo",
+                  "dangling": false
+                }
+              ]
             }
           },
           "emits": []
@@ -359,14 +325,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -383,14 +345,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+              "created": true
             }
           },
           "emits": []
@@ -414,25 +372,23 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "applied 1 op(s)",
-              "structuredContent": {
-                "noop": false,
-                "applied": [0],
-                "minted": {
-                  "0": "0000000000000000000000000000000000000000000000000000000000000006"
-                },
-                "blob_ids": {
-                  "0": "2"
-                },
-                "tx": 5,
-                "tags": {
-                  "added": [],
-                  "removed": []
-                }
+              "noop": false,
+              "applied": [
+                0
+              ],
+              "minted": {
+                "0": "0000000000000000000000000000000000000000000000000000000000000006"
               },
-              "isError": false
+              "blob_ids": {
+                "0": "2"
+              },
+              "tx": 5,
+              "tags": {
+                "added": [],
+                "removed": []
+              }
             }
           },
           "emits": [
@@ -484,14 +440,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "admit_refused: move_blocks: the gate refused the batch; nothing moved (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
-              "structuredContent": {
-                "code": "admit_refused",
-                "detail": "move_blocks: the gate refused the batch; nothing moved (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
-              },
-              "isError": true
+              "code": "admit_refused",
+              "detail": "move_blocks: the gate refused the batch; nothing moved (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
             }
           },
           "emits": []
@@ -512,28 +464,24 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "2 block(s)",
-              "structuredContent": {
-                "blocks": [
-                  {
-                    "slot": "0000000000000000000000000000000000000000000000000000000000000003",
-                    "position": "a0",
-                    "blob_id": "1",
-                    "text": "",
-                    "dangling": false
-                  },
-                  {
-                    "slot": "0000000000000000000000000000000000000000000000000000000000000006",
-                    "position": "a1",
-                    "blob_id": "2",
-                    "text": "moving",
-                    "dangling": false
-                  }
-                ]
-              },
-              "isError": false
+              "blocks": [
+                {
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "position": "a0",
+                  "blob_id": "1",
+                  "text": "",
+                  "dangling": false
+                },
+                {
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000006",
+                  "position": "a1",
+                  "blob_id": "2",
+                  "text": "moving",
+                  "dangling": false
+                }
+              ]
             }
           },
           "emits": []
@@ -557,14 +505,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -601,14 +545,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "admit_refused: the gate refused the property batch for 0000000000000000000000000000000000000000000000000000000000000002 (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
-              "structuredContent": {
-                "code": "admit_refused",
-                "detail": "the gate refused the property batch for 0000000000000000000000000000000000000000000000000000000000000002 (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
-              },
-              "isError": true
+              "code": "admit_refused",
+              "detail": "the gate refused the property batch for 0000000000000000000000000000000000000000000000000000000000000002 (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
             }
           },
           "emits": []
@@ -640,19 +580,17 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "+1 -0 edge(s), +0 -0 tag(s).",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "added": ["p=v"],
-                "removed": [],
-                "tags_added": [],
-                "tags_removed": [],
-                "tags_skipped": [],
-                "tx": 4
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "added": [
+                "p=v"
+              ],
+              "removed": [],
+              "tags_added": [],
+              "tags_removed": [],
+              "tags_skipped": [],
+              "tx": 4
             }
           },
           "emits": []
@@ -676,14 +614,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -712,14 +646,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "admit_refused: the gate refused the suppression; nothing was written (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
-              "structuredContent": {
-                "code": "admit_refused",
-                "detail": "the gate refused the suppression; nothing was written (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
-              },
-              "isError": true
+              "code": "admit_refused",
+              "detail": "the gate refused the suppression; nothing was written (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
             }
           },
           "emits": []
@@ -739,14 +669,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "admit_refused: the gate refused the retraction of 0000000000000000000000000000000000000000000000000000000000000002 (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
-              "structuredContent": {
-                "code": "admit_refused",
-                "detail": "the gate refused the retraction of 0000000000000000000000000000000000000000000000000000000000000002 (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
-              },
-              "isError": true
+              "code": "admit_refused",
+              "detail": "the gate refused the retraction of 0000000000000000000000000000000000000000000000000000000000000002 (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
             }
           },
           "emits": []
@@ -770,26 +696,22 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "suppressed 1 note(s), 0 already suppressed, 0 not found.",
-              "structuredContent": {
-                "mode": "suppress",
-                "dry_run": false,
-                "notes": [
-                  {
-                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                    "status": "suppressed"
-                  }
-                ],
-                "totals": {
-                  "suppressed": 1,
-                  "already_suppressed": 0,
-                  "not_found": 0
-                },
-                "tx": 4
+              "mode": "suppress",
+              "dry_run": false,
+              "notes": [
+                {
+                  "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "status": "suppressed"
+                }
+              ],
+              "totals": {
+                "suppressed": 1,
+                "already_suppressed": 0,
+                "not_found": 0
               },
-              "isError": false
+              "tx": 4
             }
           },
           "emits": [
@@ -824,14 +746,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "admit_refused: the gate refused the restore; nothing was written (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])",
-              "structuredContent": {
-                "code": "admit_refused",
-                "detail": "the gate refused the restore; nothing was written (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
-              },
-              "isError": true
+              "code": "admit_refused",
+              "detail": "the gate refused the restore; nothing was written (violations: [{\"rule\":\"fixture\",\"detail\":\"refused\"}])"
             }
           },
           "emits": []
@@ -855,14 +773,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -887,14 +801,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "conflict: write_container: conflict — slot 0000000000000000000000000000000000000000000000000000000000000003 no longer holds the content the update was based on (another writer changed it after old_blob_id was read); re-read the container and retry. Nothing was written (blobs minted for this save remain as orphans for the census). [admit: conflict: expect[0] s=0000000000000000000000000000000000000000000000000000000000000003 predicate=tree_content g=* want=held have=rev:1]",
-              "structuredContent": {
-                "code": "conflict",
-                "detail": "write_container: conflict — slot 0000000000000000000000000000000000000000000000000000000000000003 no longer holds the content the update was based on (another writer changed it after old_blob_id was read); re-read the container and retry. Nothing was written (blobs minted for this save remain as orphans for the census). [admit: conflict: expect[0] s=0000000000000000000000000000000000000000000000000000000000000003 predicate=tree_content g=* want=held have=rev:1]"
-              },
-              "isError": true
+              "code": "conflict",
+              "detail": "write_container: conflict — slot 0000000000000000000000000000000000000000000000000000000000000003 no longer holds the content the update was based on (another writer changed it after old_blob_id was read); re-read the container and retry. Nothing was written (blobs minted for this save remain as orphans for the census). [admit: conflict: expect[0] s=0000000000000000000000000000000000000000000000000000000000000003 predicate=tree_content g=* want=held have=rev:1]"
             }
           },
           "emits": []
@@ -914,56 +824,52 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "INCOMPLETE census — nothing marked, nothing reaped",
-              "structuredContent": {
-                "complete": false,
-                "reporters": [
-                  {
-                    "graph": "notes",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  },
-                  {
-                    "graph": "documents",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  },
-                  {
-                    "graph": "comments",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  },
-                  {
-                    "graph": "governance",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  },
-                  {
-                    "graph": "issues",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  },
-                  {
-                    "graph": "threads",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  }
-                ],
-                "held": 0,
-                "dangling": [],
-                "marked": [],
-                "reaped": [],
-                "executed": false
-              },
-              "isError": false
+              "complete": false,
+              "reporters": [
+                {
+                  "graph": "notes",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                },
+                {
+                  "graph": "documents",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                },
+                {
+                  "graph": "comments",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                },
+                {
+                  "graph": "governance",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                },
+                {
+                  "graph": "issues",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                },
+                {
+                  "graph": "threads",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                }
+              ],
+              "held": 0,
+              "dangling": [],
+              "marked": [],
+              "reaped": [],
+              "executed": false
             }
           },
           "emits": []
@@ -980,56 +886,52 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "INCOMPLETE census — nothing marked, nothing reaped",
-              "structuredContent": {
-                "complete": false,
-                "reporters": [
-                  {
-                    "graph": "notes",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  },
-                  {
-                    "graph": "documents",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  },
-                  {
-                    "graph": "comments",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  },
-                  {
-                    "graph": "governance",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  },
-                  {
-                    "graph": "issues",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  },
-                  {
-                    "graph": "threads",
-                    "ok": false,
-                    "count": 0,
-                    "error": "held_blobs: fixture refuses"
-                  }
-                ],
-                "held": 0,
-                "dangling": [],
-                "marked": [],
-                "reaped": [],
-                "executed": false
-              },
-              "isError": false
+              "complete": false,
+              "reporters": [
+                {
+                  "graph": "notes",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                },
+                {
+                  "graph": "documents",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                },
+                {
+                  "graph": "comments",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                },
+                {
+                  "graph": "governance",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                },
+                {
+                  "graph": "issues",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                },
+                {
+                  "graph": "threads",
+                  "ok": false,
+                  "count": 0,
+                  "error": "held_blobs: fixture refuses"
+                }
+              ],
+              "held": 0,
+              "dangling": [],
+              "marked": [],
+              "reaped": [],
+              "executed": false
             }
           },
           "emits": []
@@ -1049,50 +951,48 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "complete: 1 held, 1 marked, 0 reaped, 0 dangling",
-              "structuredContent": {
-                "complete": true,
-                "reporters": [
-                  {
-                    "graph": "notes",
-                    "ok": true,
-                    "count": 1
-                  },
-                  {
-                    "graph": "documents",
-                    "ok": true,
-                    "count": 1
-                  },
-                  {
-                    "graph": "comments",
-                    "ok": true,
-                    "count": 1
-                  },
-                  {
-                    "graph": "governance",
-                    "ok": true,
-                    "count": 1
-                  },
-                  {
-                    "graph": "issues",
-                    "ok": true,
-                    "count": 1
-                  },
-                  {
-                    "graph": "threads",
-                    "ok": true,
-                    "count": 1
-                  }
-                ],
-                "held": 1,
-                "dangling": [],
-                "marked": ["2"],
-                "reaped": [],
-                "executed": false
-              },
-              "isError": false
+              "complete": true,
+              "reporters": [
+                {
+                  "graph": "notes",
+                  "ok": true,
+                  "count": 1
+                },
+                {
+                  "graph": "documents",
+                  "ok": true,
+                  "count": 1
+                },
+                {
+                  "graph": "comments",
+                  "ok": true,
+                  "count": 1
+                },
+                {
+                  "graph": "governance",
+                  "ok": true,
+                  "count": 1
+                },
+                {
+                  "graph": "issues",
+                  "ok": true,
+                  "count": 1
+                },
+                {
+                  "graph": "threads",
+                  "ok": true,
+                  "count": 1
+                }
+              ],
+              "held": 1,
+              "dangling": [],
+              "marked": [
+                "2"
+              ],
+              "reaped": [],
+              "executed": false
             }
           },
           "emits": []
@@ -1158,14 +1058,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -1189,14 +1085,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -1213,14 +1105,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+              "created": true
             }
           },
           "emits": []
@@ -1262,14 +1150,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "batch_refused: 1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope)",
-              "structuredContent": {
-                "code": "batch_refused",
-                "detail": "1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope)"
-              },
-              "isError": true
+              "code": "batch_refused",
+              "detail": "1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope)"
             }
           },
           "emits": []
@@ -1288,14 +1172,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "batch_refused: 1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))",
-              "structuredContent": {
-                "code": "batch_refused",
-                "detail": "1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))"
-              },
-              "isError": true
+              "code": "batch_refused",
+              "detail": "1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))"
             }
           },
           "emits": []
@@ -1315,14 +1195,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "batch_refused: 1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope)",
-              "structuredContent": {
-                "code": "batch_refused",
-                "detail": "1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope)"
-              },
-              "isError": true
+              "code": "batch_refused",
+              "detail": "1 of 1 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope)"
             }
           },
           "emits": []
@@ -1342,14 +1218,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "batch_refused: 2 of 2 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope; protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))",
-              "structuredContent": {
-                "code": "batch_refused",
-                "detail": "2 of 2 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope; protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))"
-              },
-              "isError": true
+              "code": "batch_refused",
+              "detail": "2 of 2 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope; protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))"
             }
           },
           "emits": []
@@ -1369,14 +1241,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "batch_refused: 2 of 2 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope; protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))",
-              "structuredContent": {
-                "code": "batch_refused",
-                "detail": "2 of 2 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope; protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))"
-              },
-              "isError": true
+              "code": "batch_refused",
+              "detail": "2 of 2 id(s) refused; nothing was written (protected: 0000000000000000000000000000000000000000000000000000000000000002 is owned by rival, not calliope; protected: 0000000000000000000000000000000000000000000000000000000000000004 is in the frozen archive (isArchived=true))"
             }
           },
           "emits": []
@@ -1400,14 +1268,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -1431,25 +1295,23 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "applied 1 op(s)",
-              "structuredContent": {
-                "noop": false,
-                "applied": [0],
-                "minted": {
-                  "0": "0000000000000000000000000000000000000000000000000000000000000004"
-                },
-                "blob_ids": {
-                  "0": "2"
-                },
-                "tx": 4,
-                "tags": {
-                  "added": [],
-                  "removed": []
-                }
+              "noop": false,
+              "applied": [
+                0
+              ],
+              "minted": {
+                "0": "0000000000000000000000000000000000000000000000000000000000000004"
               },
-              "isError": false
+              "blob_ids": {
+                "0": "2"
+              },
+              "tx": 4,
+              "tags": {
+                "added": [],
+                "removed": []
+              }
             }
           },
           "emits": [
@@ -1491,28 +1353,24 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "2 block(s)",
-              "structuredContent": {
-                "blocks": [
-                  {
-                    "slot": "0000000000000000000000000000000000000000000000000000000000000003",
-                    "position": "a0",
-                    "blob_id": "1",
-                    "text": "",
-                    "dangling": false
-                  },
-                  {
-                    "slot": "0000000000000000000000000000000000000000000000000000000000000004",
-                    "position": "a1",
-                    "blob_id": "2",
-                    "text": null,
-                    "dangling": true
-                  }
-                ]
-              },
-              "isError": false
+              "blocks": [
+                {
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000003",
+                  "position": "a0",
+                  "blob_id": "1",
+                  "text": "",
+                  "dangling": false
+                },
+                {
+                  "slot": "0000000000000000000000000000000000000000000000000000000000000004",
+                  "position": "a1",
+                  "blob_id": "2",
+                  "text": null,
+                  "dangling": true
+                }
+              ]
             }
           },
           "emits": []
@@ -1537,14 +1395,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "dangling_slot: 0000000000000000000000000000000000000000000000000000000000000004 names an absent blob; there is no text to patch",
-              "structuredContent": {
-                "code": "dangling_slot",
-                "detail": "0000000000000000000000000000000000000000000000000000000000000004 names an absent blob; there is no text to patch"
-              },
-              "isError": true
+              "code": "dangling_slot",
+              "detail": "0000000000000000000000000000000000000000000000000000000000000004 names an absent blob; there is no text to patch"
             }
           },
           "emits": []
@@ -1568,21 +1422,17 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "noop: the replacements changed nothing",
-              "structuredContent": {
-                "container": "0000000000000000000000000000000000000000000000000000000000000002",
-                "noop": true,
-                "counts": [
-                  {
-                    "expected": 0,
-                    "found": 0
-                  }
-                ],
-                "slots_changed": []
-              },
-              "isError": false
+              "container": "0000000000000000000000000000000000000000000000000000000000000002",
+              "noop": true,
+              "counts": [
+                {
+                  "expected": 0,
+                  "found": 0
+                }
+              ],
+              "slots_changed": []
             }
           },
           "emits": []

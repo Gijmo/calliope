@@ -34,8 +34,9 @@ in-memory backend whose observable rules the tape records:
   arrival order (byte-identical text reuses its id; `""` is blob `"1"` on the
   first `create_note`). A dropped blob's id is never reused.
 - **Facets present.** Revision store, chaos dial, tag mirror, focus register,
-  container facet, consciousness publisher, telemetry producer and witness are
-  all wired on every rest case.
+  container facet, consciousness publisher and telemetry producer are all
+  wired on every rest case. There is no witness: the `_ops.calls` records are
+  retired.
 - **Search.** No search provider: `search` answers its dark arms.
 
 ## Clock
@@ -43,9 +44,8 @@ in-memory backend whose observable rules the tape records:
 The wall clock is pinned for the whole run to `2026-12-03T12:00:00.000Z`
 (`Date` only; timers stay real). Anything the build derives from "now" is
 therefore recorded as a literal: the consciousness `date_sent`, a focus
-`received_at`, `dissolved_at`, and the witness `ts`, which renders as
-`2026-12-03T07:00:00-05:00` (America/New_York). A replayer must pin its clock
-to the same instant and render it the same way.
+`received_at` and `dissolved_at`. A replayer must pin its clock to the same
+instant and render it the same way.
 
 ## Steps
 
@@ -84,10 +84,11 @@ Compared in both directions (no extra keys, no missing keys):
   fails, or the type is not JSON, the body is the response text as a string.
   Then deep equality (object key order is not significant, array order is).
 
-Success and refusal bodies of tool verbs are the REST adapter's result envelope
-(`application/vnd.stellar.result+json`: `{text, structuredContent, isError}`)
-when the tool's text differs from its structured form; adapter-level refusals
-are `{code, detail}` with `application/json`.
+A tool verb answers `application/json`: its result object on success, and
+`{code, detail}` on a refusal, as adapter-level refusals do. The TypeScript
+build's result envelope (`application/vnd.stellar.result+json`, `{text,
+structuredContent, isError}`) and its one-line summary text are retired; the
+tape records the structured form the envelope carried.
 
 ### `$file` and `$metric_names`
 
@@ -117,38 +118,30 @@ Any other `<<...>>` string compares literally.
 
 Used today: `<<hex32>>` for the op id (ops.json); `<<string>>` for the sidecar
 `/health` `root` (a fresh temp directory) and for runtime-specific parse text
-(V8's JSON parse message in `detail` / `error`); `<<number>>`, `<<listener>>`
-and `<<ip>>` for the witness record's `latency_ms`, `listener` (ephemeral port)
-and `peer_ip`.
+(V8's JSON parse message in `detail` / `error`).
 
 ## Emits (rest door)
 
-Three producers are captured, each by a fake that records
+Two producers are captured, each by a fake that records
 `{topic, key, value}`; `value` is the produced JSON document (`null` for a
-tombstone). A Go replayer fakes the same three:
+tombstone). A Go replayer fakes the same two:
 
 | Producer | Topic | Key | Notes |
 | :-- | :-- | :-- | :-- |
 | consciousness publisher | `consciousness` | `calliope_notes:<source_id>`; tombstone value `null` | published after a committed note write and after restore; retracted (tombstone) after suppress or purge. Its clock is the pinned instant |
 | telemetry producer | `aglaia.writing.deltas.v1` | the event's `nodeId`, else `eventId` | one record per event, in one batch |
-| witness sink | `calliope._ops.calls` | `null` | one record per tool call |
 
 - `source_id` is a 63-bit integer written as a raw integer literal on the wire;
   in the tape it is the **decimal string** of the same integer. A replayer
   rewrites `"source_id":<16+ digits>` to a string before comparing.
 - **Every rest step carries `emits`** (an empty array where the step produces
   nothing). A rest step with no `emits` key is unrecorded and fails the replay.
-- `emits` is the complete ordered list for the step, **except** witness-topic
-  records: they are dropped from the actual list unless the step's `emits`
-  names at least one witness record (steps marked `"w"` in the generator), in
-  which case all records are compared. The door's own records (probes, spec,
-  unknown verbs, personal-history refusals) produce no witness record.
+- `emits` is the complete ordered list for the step.
 - The buffer is cleared before each request. After the response is received
   the replayer **flushes**: it yields to the event loop at least three
   macrotask turns before reading the buffer. Consciousness publishes and
-  telemetry sends complete before the HTTP response is written; the witness
-  record is queued by a fire-and-forget sink after the call and is delivered
-  within a microtask, so the flush is deterministic, not a timeout. A Go
+  telemetry sends complete before the HTTP response is written, so the flush
+  is deterministic, not a timeout. A Go
   replayer must read its fake producers' queues after the response and after
   every pending send has finished.
 

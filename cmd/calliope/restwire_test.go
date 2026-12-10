@@ -41,7 +41,7 @@ func TestRestwireRoutesFileRevisionsByRepoToAServedForm(t *testing.T) {
 	if seeded.ID == "" {
 		t.Fatal("the file_revisions/reads case is not on the tape")
 	}
-	running := startDoor(t, seeded, &logBuffer{})
+	running := startDoor(t, seeded)
 	ctx := context.Background()
 
 	docReq, err := http.NewRequestWithContext(ctx, http.MethodGet, running.base+"/openapi.json", nil)

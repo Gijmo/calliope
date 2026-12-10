@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -69,5 +70,27 @@ func runBin(t *testing.T, bin string, env []string, args ...string) (int, string
 		t.Fatalf("running %s %v: %v", bin, args, err)
 
 		return -1, ""
+	}
+}
+
+// TestTheProbeWordsAskTheServingDoor runs the built binary as the kubelet's
+// exec probes would: healthcheck and readycheck answer 0 against a serving
+// calliope's door and 1 when nothing serves, and a word the star does not
+// know is refused.
+func TestTheProbeWordsAskTheServingDoor(t *testing.T) {
+	t.Parallel()
+	bin := buildBin(t)
+	served := serveStar(t, fixtureEnv(), Seams{})
+	port := served.URL[strings.LastIndex(served.URL, ":")+1:]
+	for _, word := range []string{"healthcheck", "readycheck"} {
+		if code, out := runBin(t, bin, []string{"STELLAR_REST_PLAINTEXT_PORT=" + port}, word); code != 0 {
+			t.Errorf("%s against a serving door = %d: %s", word, code, out)
+		}
+		if code, _ := runBin(t, bin, []string{"STELLAR_REST_PLAINTEXT_PORT=1"}, word); code == 0 {
+			t.Errorf("%s against nothing = 0, want a failure", word)
+		}
+	}
+	if code, _ := runBin(t, bin, nil, "serve"); code == 0 {
+		t.Error("an unknown word must be refused")
 	}
 }

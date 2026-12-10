@@ -11,7 +11,6 @@ import (
 	"git.notusmi.com/rob/calliope/internal/bus"
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/tree"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func tenantOf(t *string) string {
@@ -35,7 +34,6 @@ type writeContainerArgs struct {
 type containerWrite struct {
 	result any
 	noop   bool
-	text   string
 	edited []string
 }
 
@@ -43,12 +41,12 @@ func (r *registry) writeContainer() {
 	r.add(writeContainer, typed(r.writeContainerCall))
 }
 
-func (r *registry) writeContainerCall(ctx context.Context, arg writeContainerArgs) *mcp.CallToolResult {
+func (r *registry) writeContainerCall(ctx context.Context, arg writeContainerArgs) *reply {
 	facet := r.deps.Containers
 	graph := tenantOf(arg.Tenant)
 	const exactlyOne = "send exactly one of ops or replacements"
 	var done containerWrite
-	var refused *mcp.CallToolResult
+	var refused *reply
 	switch {
 	case arg.Replacements != nil:
 		if arg.Ops != nil {
@@ -74,7 +72,7 @@ func (r *registry) writeContainerCall(ctx context.Context, arg writeContainerArg
 		}
 	}
 
-	return answer(done.text, withExtras(done.result, extra))
+	return answer(withExtras(done.result, extra))
 }
 
 func patchWrite(
@@ -82,7 +80,7 @@ func patchWrite(
 	facet *tree.Facet,
 	arg writeContainerArgs,
 	graph string,
-) (containerWrite, *mcp.CallToolResult) {
+) (containerWrite, *reply) {
 	slot := ""
 	if arg.Slot != nil {
 		slot = *arg.Slot
@@ -96,19 +94,8 @@ func patchWrite(
 	if err != nil {
 		return containerWrite{}, writeFailure(err)
 	}
-	done := containerWrite{edited: patched.SlotsChanged, result: patched, noop: patched.Noop}
-	if patched.Noop {
-		done.text = "noop: the replacements changed nothing"
 
-		return done, nil
-	}
-	tx := int64(0)
-	if patched.Tx != nil {
-		tx = *patched.Tx
-	}
-	done.text = fmt.Sprintf("patched %d block(s) in tx %d", len(patched.SlotsChanged), tx)
-
-	return done, nil
+	return containerWrite{edited: patched.SlotsChanged, result: patched, noop: patched.Noop}, nil
 }
 
 func opsWrite(
@@ -116,7 +103,7 @@ func opsWrite(
 	facet *tree.Facet,
 	arg writeContainerArgs,
 	graph string,
-) (containerWrite, *mcp.CallToolResult) {
+) (containerWrite, *reply) {
 	typed, detail := tree.ContainerOps(*arg.Ops)
 	if detail != "" {
 		return containerWrite{}, refuse("bad_args", detail)
@@ -131,11 +118,6 @@ func opsWrite(
 			done.edited = append(done.edited, op.Slot)
 		}
 	}
-	if saved.Noop {
-		done.text = "noop: every op netted out"
-	} else {
-		done.text = fmt.Sprintf("applied %d op(s)", len(saved.Applied))
-	}
 
 	return done, nil
 }
@@ -146,7 +128,7 @@ func (r *registry) afterWrite(
 	container string,
 	edited []string,
 	extra map[string]any,
-) *mcp.CallToolResult {
+) *reply {
 	maps.Copy(extra, r.afterContainerWrite(ctx, container))
 	r.publishNote(ctx, container, "")
 	if len(edited) == 0 {
@@ -172,7 +154,7 @@ func (r *registry) moveBlocks() {
 		Slots    []string `json:"slots"`
 		Position string   `json:"position"`
 		Tenant   *string  `json:"tenant"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		moved, err := tree.MoveBlocks(
 			ctx,
 			facet,
@@ -183,7 +165,7 @@ func (r *registry) moveBlocks() {
 			return writeFailure(err)
 		}
 
-		return answer(fmt.Sprintf("moved %d block(s)", len(moved.Moved)), moved)
+		return answer(moved)
 	}))
 }
 
@@ -194,7 +176,7 @@ func (r *registry) readContainer() {
 		AsOfTx     *int64 `json:"as_of_tx"`
 		Facts      bool   `json:"facts"`
 		Placements bool   `json:"placements"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		token := arg.Container
 		if chaosdial.IsStyx(token) {
 			res, err := chaosdial.ResolveStyx(ctx, facet.Dial, []string{token})
@@ -216,12 +198,8 @@ func (r *registry) readContainer() {
 		if err != nil {
 			return writeFailure(err)
 		}
-		asOf := ""
-		if arg.AsOfTx != nil {
-			asOf = fmt.Sprintf(" as of tx %d", *arg.AsOfTx)
-		}
 
-		return answer(fmt.Sprintf("%d block(s)%s", len(res.Blocks), asOf), res)
+		return answer(res)
 	}))
 }
 
@@ -235,7 +213,7 @@ func (r *registry) readContainers() {
 	r.add("read_containers", typed(r.readContainersCall))
 }
 
-func (r *registry) readContainersCall(ctx context.Context, arg readContainersArgs) *mcp.CallToolResult {
+func (r *registry) readContainersCall(ctx context.Context, arg readContainersArgs) *reply {
 	facet := r.deps.Containers
 	texts := arg.Texts == nil || *arg.Texts
 	asked := dedupe(arg.Containers)
@@ -256,7 +234,7 @@ func (r *registry) readContainersCall(ctx context.Context, arg readContainersArg
 		out = names.rename(out, asked, readable)
 	}
 
-	return answer(fmt.Sprintf("%d container(s), %d missing", len(out.Containers), len(out.Missing)), out)
+	return answer(out)
 }
 
 func styxAmong(asked []string) []string {
@@ -358,7 +336,7 @@ func (r *registry) containerHistory() {
 	facet := r.deps.Containers
 	r.add("container_history", typed(func(ctx context.Context, a struct {
 		Container string `json:"container"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		txs, err := tree.ContainerHistory(ctx, facet, a.Container)
 		if err != nil {
 			return writeFailure(err)
@@ -367,7 +345,7 @@ func (r *registry) containerHistory() {
 			txs = []chaosdial.HistoryEntry{}
 		}
 
-		return answer(fmt.Sprintf("%d transaction(s)", len(txs)), map[string]any{"transactions": txs, "count": len(txs)})
+		return answer(map[string]any{"transactions": txs, "count": len(txs)})
 	}))
 }
 
@@ -375,7 +353,7 @@ func (r *registry) blobCensus() {
 	facet := r.deps.Containers
 	r.add("blob_census", typed(func(ctx context.Context, arg struct {
 		Execute *bool `json:"execute"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		report, err := blobs.RunCensus(ctx, blobs.Deps{
 			GC:   facet.GC,
 			Dial: facet.Dial,
@@ -384,41 +362,31 @@ func (r *registry) blobCensus() {
 		if err != nil {
 			return failure(err)
 		}
-		text := "INCOMPLETE census — nothing marked, nothing reaped"
-		if report.Complete {
-			text = fmt.Sprintf(
-				"complete: %d held, %d marked, %d reaped, %d dangling",
-				report.Held,
-				len(report.Marked),
-				len(report.Reaped),
-				len(report.Dangling),
-			)
-		}
 
-		return answer(text, report)
+		return answer(report)
 	}))
 }
 
 func (r *registry) tagSeed() {
-	r.add("tag_seed_read", func(_ context.Context, _ json.RawMessage) *mcp.CallToolResult {
+	r.add("tag_seed_read", func(_ context.Context, _ json.RawMessage) *reply {
 		seed, refused := bus.ReadTagSeed(r.deps.env)
 		if refused != nil {
 			return refuse(refused.Code, refused.Detail)
 		}
 
-		return answer(seed.TagStyles, seed)
+		return answer(seed)
 	})
 }
 
 func (r *registry) writingDeltas() {
 	r.add("writing_deltas_ingest", typed(func(ctx context.Context, a struct {
 		Events json.RawMessage `json:"events"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		res, refused := bus.IngestBatch(ctx, r.deps.Telemetry, a.Events)
 		if refused != nil {
 			return refuse(refused.Code, refused.Detail)
 		}
 
-		return answer(fmt.Sprintf("accepted %d onto %s", res.Accepted, res.Topic), res)
+		return answer(res)
 	}))
 }

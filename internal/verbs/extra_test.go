@@ -9,28 +9,17 @@ import (
 
 	"git.notusmi.com/rob/calliope/internal/asserts"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
 	"git.notusmi.com/rob/calliope/internal/search"
 	"git.notusmi.com/rob/calliope/internal/tree"
 )
 
-func textOf(t *testing.T, r *mcp.CallToolResult) string {
-	t.Helper()
-
-	var text *mcp.TextContent
-	asserts.As(t, r.Content[0], &text)
-
-	return text.Text
-}
-
 func TestFailureNamesTheMissAndKeepsTheFaultsApart(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name string
-		got  *mcp.CallToolResult
+		got  *reply
 		want string
 	}{
 		{"chaos", failure(&chaosdial.Error{Code: "conflict", Msg: "stale"}), "conflict: stale"},
@@ -50,7 +39,7 @@ func TestFailureNamesTheMissAndKeepsTheFaultsApart(t *testing.T) {
 		{"note other", noteFailure(errBoom), testInternalBoom},
 	}
 	for _, c := range cases {
-		if !c.got.IsError || textOf(t, c.got) != c.want {
+		if c.got.refused == nil || textOf(t, c.got) != c.want {
 			t.Errorf("%s = %q, want %q", c.name, textOf(t, c.got), c.want)
 		}
 	}
@@ -78,9 +67,6 @@ func TestWithExtrasPanicsOnWhatIsNotAnObject(t *testing.T) {
 	if len(out) != 2 {
 		t.Errorf("withExtras = %v", out)
 	}
-	if jsLen("a\U0001F600") != 3 {
-		t.Error("jsLen counts UTF-16 code units")
-	}
 }
 
 func TestRegistrationRefusesAVerbItDoesNotDefine(t *testing.T) {
@@ -90,7 +76,7 @@ func TestRegistrationRefusesAVerbItDoesNotDefine(t *testing.T) {
 			t.Error("registering an undefined verb must panic at boot")
 		}
 	}()
-	(&registry{server: NewServer("t", Deps{})}).add("no_such_verb", nil)
+	(&registry{}).add("no_such_verb", nil)
 }
 
 func TestMustReadPanicsOnAMissingEmbed(t *testing.T) {
@@ -129,33 +115,17 @@ func TestSearchFiltersTheHiddenAndSurfacesAFailure(t *testing.T) {
 	deps := Deps{Chaos: facet, Search: fixedSearch{res: search.SearchResponse{Hits: []search.SearchHit{{ID: "a"}}}}}
 	failing := Deps{Chaos: facet, Search: fixedSearch{err: errDown}}
 	res := callOn(t, failing, search2, map[string]any{testQuery: "q"})
-	if !res.IsError || !strings.HasPrefix(textOf(t, res), "internal: down") {
-		t.Errorf("a failing provider = %q", textOf(t, res))
+	if !res.IsError || !strings.HasPrefix(res.Text, "internal: down") {
+		t.Errorf("a failing provider = %q", res.Text)
 	}
 	ok := callOn(t, deps, search2, map[string]any{testQuery: "q", "scope": "s", "k": 3})
-	if ok.IsError || textOf(t, ok) != "1 hit(s)." {
-		t.Errorf("a provider hit = %q", textOf(t, ok))
+	if hits, _ := ok.Structured["hits"].([]any); ok.IsError || len(hits) != 1 {
+		t.Errorf("a provider hit = %q", ok.Text)
 	}
 	empty := callOn(t, Deps{Search: fixedSearch{}}, search2, map[string]any{testQuery: "q"})
-	if textOf(t, empty) != "0 hit(s)." {
-		t.Errorf("an empty provider = %q", textOf(t, empty))
+	if hits, isList := empty.Structured["hits"].([]any); empty.IsError || !isList || len(hits) != 0 {
+		t.Errorf("an empty provider = %q", empty.Text)
 	}
-}
-
-func callOn(t *testing.T, d Deps, verb string, args map[string]any) *mcp.CallToolResult {
-	t.Helper()
-	ctx := context.Background()
-	server := NewServer("test", d)
-	a, b := mcp.NewInMemoryTransports()
-	_, err := server.Connect(ctx, a, nil)
-	asserts.NoErr(t, err)
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "1"}, nil).Connect(ctx, b, nil)
-	asserts.NoErr(t, err)
-	defer func() { _ = cs.Close() }()
-	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: verb, Arguments: args})
-	asserts.NoErr(t, err)
-
-	return res
 }
 
 func TestUTF16SliceIsJavaScriptsSlice(t *testing.T) {

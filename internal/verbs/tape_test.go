@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -12,8 +13,6 @@ import (
 	"time"
 
 	"git.notusmi.com/rob/calliope/internal/asserts"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"git.notusmi.com/rob/calliope/internal/blobs"
 	"git.notusmi.com/rob/calliope/internal/bus"
@@ -58,8 +57,8 @@ type tapeStep struct {
 		RawBody *string           `json:"raw_body"`
 	} `json:"request"`
 	Response *struct {
+		Status      int    `json:"status"`
 		ContentType string `json:"content_type"`
-		Body        any    `json:"body"`
 	} `json:"response"`
 	FocusMessage json.RawMessage            `json:"focus_message"`
 	Fault        map[string]json.RawMessage `json:"fault"`
@@ -109,7 +108,7 @@ type rig struct {
 	fixture *chaosdial.Fixture
 	prose   *blobs.FixtureStore
 	focus   *bus.FocusRegister
-	session *mcp.ClientSession
+	deps    Deps
 }
 
 func parseInputs() map[string]*schema {
@@ -162,19 +161,13 @@ func newRig(t *testing.T, client tapeCase) *rig {
 		Telemetry:     &faultProducer{inner: telemetry, b: buf},
 		Getenv:        func(name string) string { return client.Env[name] },
 	}
-	server := NewServer("test", deps)
-	a, z := mcp.NewInMemoryTransports()
-	_, err = server.Connect(ctx, a, nil)
-	asserts.NoErr(t, err)
-	reader.session, err = mcp.NewClient(&mcp.Implementation{Name: "tape", Version: "1"}, nil).Connect(ctx, z, nil)
-	asserts.NoErr(t, err)
-	t.Cleanup(func() { _ = reader.session.Close() })
+	reader.deps = deps
 
 	return reader
 }
 
 // toolCall is the verb and arguments a recorded request makes, or false when
-// the request is the door's own business (a refusal, a poll, a replay).
+// the request is the door's own business (a poll, a replay, a raw body).
 func toolCall(inputs map[string]*schema, step tapeStep) (string, map[string]any, bool) {
 	req := step.Request
 	if !replayable(step) {
@@ -206,8 +199,8 @@ func toolCall(inputs map[string]*schema, step tapeStep) (string, map[string]any,
 
 func replayable(step tapeStep) bool {
 	req := step.Request
-	if req == nil || step.Response == nil || step.Response.ContentType != "application/vnd.stellar.result+json" ||
-		req.RawBody != nil {
+	if req == nil || step.Response == nil || step.Response.ContentType != "application/json" ||
+		step.Response.Status == http.StatusAccepted || req.RawBody != nil {
 		return false
 	}
 	for k := range req.Headers {
@@ -269,24 +262,11 @@ func typedQueryValue(kind, val string) (any, bool) {
 	return val, true
 }
 
-func (r *rig) call(t *testing.T, verb string, args map[string]any) map[string]any {
+// call runs one verb as the door runs it; a refusal is an answer, never a
+// failure of the test.
+func (r *rig) call(t *testing.T, verb string, args map[string]any) {
 	t.Helper()
-	res, err := r.session.CallTool(context.Background(), &mcp.CallToolParams{Name: verb, Arguments: args})
-	if err != nil {
-		t.Fatalf("%s: %v", verb, err)
-	}
-	var joined strings.Builder
-	for _, c := range res.Content {
-		if tc, ok := c.(*mcp.TextContent); ok {
-			joined.WriteString(tc.Text)
-		}
-	}
-	text := joined.String()
-	raw, _ := json.Marshal(res.StructuredContent)
-	var structured any
-	_ = json.Unmarshal(raw, &structured)
-
-	return map[string]any{testText: text, "structuredContent": structured, "isError": res.IsError}
+	callOn(t, r.deps, verb, args)
 }
 
 func (r *rig) apply(t *testing.T, step tapeStep) {
@@ -330,29 +310,6 @@ func (r *rig) fault(f map[string]json.RawMessage) {
 			_ = json.Unmarshal(raw, &id)
 			r.prose.ReapIDs([]string{id})
 		}
-	}
-}
-
-func TestToolsAnswerTheTape(t *testing.T) {
-	t.Parallel()
-	inputs := parseInputs()
-	for _, c := range loadRestCases(t) {
-		t.Run(c.ID, func(t *testing.T) {
-			t.Parallel()
-			rig := newRig(t, c)
-			for idx, step := range c.Steps {
-				verb, args, ok := toolCall(inputs, step)
-				if !ok {
-					rig.apply(t, step)
-
-					continue
-				}
-				got := rig.call(t, verb, args)
-				if issues := diff(step.Response.Body, got, "result"); len(issues) > 0 {
-					t.Errorf("step %d (%s): %s", idx, verb, strings.Join(issues, "\n  "))
-				}
-			}
-		})
 	}
 }
 

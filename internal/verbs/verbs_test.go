@@ -1,41 +1,50 @@
 package verbs
 
 import (
-	"context"
 	"encoding/json"
 	"slices"
 	"testing"
 
 	"git.notusmi.com/rob/calliope/internal/asserts"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"git.notusmi.com/rob/calliope/internal/blobs"
 	"git.notusmi.com/rob/calliope/internal/bus"
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
 	"git.notusmi.com/rob/calliope/internal/tree"
+	"git.notusmi.com/rob/stellar-core-go/star/verb"
 )
 
 func listed(t *testing.T, d Deps) []string {
 	t.Helper()
-	ctx := context.Background()
-	server := NewServer("test", d)
-	a, b := mcp.NewInMemoryTransports()
-	_, err := server.Connect(ctx, a, nil)
-	asserts.NoErr(t, err)
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "1"}, nil).Connect(ctx, b, nil)
-	asserts.NoErr(t, err)
-	defer func() { _ = cs.Close() }()
-	res, err := cs.ListTools(ctx, nil)
-	asserts.NoErr(t, err)
-	names := make([]string, 0, len(res.Tools))
-	for _, tool := range res.Tools {
-		names = append(names, tool.Name)
-	}
-	slices.Sort(names)
 
-	return names
+	return All(d).Names()
+}
+
+// TestEveryVerbDeclaresWhatItDoesToState: each verb carries its own class, a
+// read with a body stays POST, and every definition keeps its title.
+func TestEveryVerbDeclaresWhatItDoesToState(t *testing.T) {
+	t.Parallel()
+	for name, def := range defs() {
+		if def.title == "" {
+			t.Errorf("%s has no title", name)
+		}
+		want := verb.Mutation
+		switch {
+		case def.readOnly:
+			want = verb.Read
+		case def.destructive:
+			want = verb.Destroy
+		}
+		if def.class() != want {
+			t.Errorf("%s class = %q, want %q", name, def.class(), want)
+		}
+	}
+	if ops := defs()["read_containers"].ops(); ops[""] != verb.Mutation {
+		t.Errorf("read_containers takes a body and is served over POST: ops = %v", ops)
+	}
+	if ops := defs()["read_container"].ops(); ops != nil {
+		t.Errorf("read_container is a GET: ops = %v", ops)
+	}
 }
 
 func TestRegistrationFollowsTheFacets(t *testing.T) {
@@ -117,20 +126,20 @@ func TestCheckCallSpellsTheFirstRuleBroken(t *testing.T) {
 	}
 }
 
-func wantFirstRule(t *testing.T, verb, args, want string) {
+func wantFirstRule(t *testing.T, name, args, want string) {
 	t.Helper()
-	s, err := parseSchema(mustRead(inputSchemas, "inputschema/"+verb+".schema.json"))
+	s, err := parseSchema(mustRead(inputSchemas, "inputschema/"+name+".schema.json"))
 	asserts.NoErr(t, err)
 	got := checkCall(s, json.RawMessage(args))
 	switch {
 	case want == "" && got != nil:
-		t.Errorf("%s %s refused: %v", verb, args, got.Content)
+		t.Errorf("%s %s refused: %s", name, args, textOf(t, got))
 	case want != "" && got == nil:
-		t.Errorf("%s %s held, want %q", verb, args, want)
+		t.Errorf("%s %s held, want %q", name, args, want)
 	case got != nil:
 		text := textOf(t, got)
 		if text != "bad_args: "+want {
-			t.Errorf("%s %s = %q, want %q", verb, args, text, "bad_args: "+want)
+			t.Errorf("%s %s = %q, want %q", name, args, text, "bad_args: "+want)
 		}
 	}
 }

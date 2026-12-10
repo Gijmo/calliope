@@ -6,192 +6,141 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
-	"os/signal"
-	"syscall"
-	"time"
 
 	"git.notusmi.com/rob/calliope/internal/bus"
 	"git.notusmi.com/rob/calliope/internal/notes"
 	"git.notusmi.com/rob/calliope/internal/verbs"
-	probe "git.notusmi.com/rob/stellar-core-go/healthcheck"
-	"git.notusmi.com/rob/stellar-core-go/mcpserve/rest"
-	"git.notusmi.com/rob/stellar-core-go/mtls"
-	"git.notusmi.com/rob/stellar-core-go/ops"
-	"git.notusmi.com/rob/stellar-core-go/telemetry"
+	"git.notusmi.com/rob/stellar-core-go/star"
+	"git.notusmi.com/rob/stellar-core-go/star/verb"
 )
 
-func main() { os.Exit(execute(os.Args[1:])) }
+func main() { os.Exit(execute(os.Args)) }
 
-// execute is the process: a subcommand's code, else the star's own, 0 when it
-// ends cleanly and 1 when it exits on an error.
+// execute runs calliope for argv, logging JSON to stderr, and answers the exit
+// code: what star.Run does, with the code returned rather than taken.
 func execute(args []string) int {
-	if code, handled := subcommand(args); handled {
-		return code
-	}
-	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
-	slog.SetDefault(log)
-	err := run(log)
-	if err != nil {
-		log.Error("calliope exiting", "err", err.Error())
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	wiring := &wired{}
 
-		return 1
-	}
-
-	return 0
+	return star.Main(args, spec(wiring, Seams{}), options(wiring)...)
 }
 
-// subcommand dispatches argv. An unknown word refuses rather than booting a
-// second full star.
-func subcommand(args []string) (int, bool) {
-	if len(args) == 0 {
-		return 0, false
-	}
-	switch args[0] {
-	case "healthcheck":
-		return healthcheck(), true
-	case "readycheck":
-		return readycheck(), true
-	default:
-		fmt.Fprintf(
-			os.Stderr,
-			"calliope: unknown subcommand %q: this binary takes `healthcheck`, `readycheck` or nothing\n",
-			args[0],
-		)
+// wired is what Boot builds and the verbs, the gate and the focus job read.
+type wired struct {
+	deps   verbs.Deps
+	gate   actGate
+	booted bool
+}
 
-		return exitUsage, true
+// spec is calliope as star.Run serves it: Boot opens the backend and the bus,
+// the verbs serve over them, and the focus consumer folds the telemetry topic
+// into the register look and unpin read.
+func spec(wiring *wired, seams Seams) star.Spec {
+	return star.Spec{
+		Name: Star, Version: Version,
+		Boot: func(ctx context.Context, env *star.Env) error {
+			return wiring.boot(ctx, env, seams)
+		},
+		Verbs: wiring.verbs,
+		Jobs:  []star.Job{focusJob(wiring)},
 	}
 }
 
-// healthcheck is the liveness probe: GET /live on the REST door
-// (STELLAR_REST_PLAINTEXT_PORT), calliope's only listener, over loopback.
-func healthcheck() int {
-	return probe.Live("", rest.EnvPlaintextPort)
+// options are calliope's only listener, the REST door on
+// STELLAR_REST_PLAINTEXT_PORT, with the authorship gate and the body check
+// every request passes. calliope is a personal-history star.
+func options(wiring *wired) []star.Option {
+	declarePersonalHistory()
+
+	return []star.Option{star.WithWrap(wiring.wrap)}
 }
 
-// readycheck is the Kubernetes readiness probe: /ready answers 200 on the REST
-// door, on loopback. A config that will not load is a star that is not ready.
-func readycheck() int {
-	_, err := LoadConfig(os.Getenv)
-
-	return readycheckOf(err)
-}
-
-func readycheckOf(err error) int {
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "calliope readycheck: config: %v\n", err)
-
-		return 1
+// verbs are the verbs Boot's facets allow. Before Boot (the surface word) they
+// are the verbs an empty fixture serves: the same names, schemas and classes.
+func (w *wired) verbs(env *star.Env) verb.Verbs {
+	if !w.booted {
+		return verbs.All(surfaceDeps(env.Getenv))
 	}
 
-	return probe.Ready("", "")
+	return verbs.All(w.deps)
 }
 
-func run(log *slog.Logger) error {
-	cfg, err := LoadConfig(os.Getenv)
+// wrap runs every request through the authorship gate, then the body check.
+func (w *wired) wrap(next http.Handler) http.Handler {
+	return w.gate.wrap(refuseNonObjectBody(next))
+}
+
+// boot opens the backend, bootstraps its schemas and wires the bus. Boot is
+// loud: a config that will not load, a schema that will not bootstrap or a
+// facet that will not build ends the process before it serves. What it opens
+// closes in the drain, after the door and the jobs have stopped.
+func (w *wired) boot(ctx context.Context, env *star.Env, seams Seams) error {
+	cfg, err := LoadConfig(env.Getenv)
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer stop()
-
-	return serve(ctx, cfg, log)
-}
-
-// producer is a bus producer that is closed with the star.
-type producer struct {
-	bus.Producer
-
-	Close func()
-}
-
-// probes answers /live and /ready: ok while the process serves, and ok on
-// /ready once the schemas are in.
-func probes(mux *http.ServeMux, ready *ops.Ready) {
-	say := func(w http.ResponseWriter, code int, text string) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.WriteHeader(code)
-		_, _ = io.WriteString(w, text)
-	}
-	mux.HandleFunc("/live", func(w http.ResponseWriter, _ *http.Request) { say(w, http.StatusOK, "ok\n") })
-	mux.HandleFunc("/ready", func(writer http.ResponseWriter, _ *http.Request) {
-		if ready.Get() {
-			say(writer, http.StatusOK, "ok\n")
-
-			return
-		}
-		say(writer, http.StatusServiceUnavailable, "starting\n")
-	})
-}
-
-// serve runs the star until ctx ends. Boot is loud: a schema that will not
-// bootstrap, or a facet that will not build, ends the process before it serves.
-func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
-	reg := ops.Registry(ops.RegistryOpts{Star: Star, Version: Version})
-	shutdownTelemetry := cfg.Seams.startTelemetry()(context.WithoutCancel(ctx), telemetry.Config{
-		Endpoint: cfg.OTLPEndpoint, Service: Star, Version: Version, Gatherer: reg,
-	}, healthTimeout)
-	defer func() {
-		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), flushTimeout)
-		defer cancel()
-		err := shutdownTelemetry(fctx)
-		if err != nil {
-			log.Warn("telemetry: shutdown incomplete", "err", err.Error())
-		}
-	}()
-
+	cfg.Seams = seams
 	var backing *backend
 	if cfg.Backend == fixture {
 		backing = fixtureBackend(cfg.Getenv)
 	} else {
-		identity := mtls.NewSource(context.WithoutCancel(ctx))
-		defer identity.Close()
-		var err error
-		backing, err = pgBackend(ctx, cfg, identity)
+		backing, err = pgBackend(ctx, cfg, env.Identity())
 		if err != nil {
 			return err
 		}
 	}
-	defer backing.closer()
-	err := backing.ensureSchemas(ctx)
-	if err != nil {
-		return err
-	}
+	env.OnClose("backend", func(context.Context) error {
+		backing.closer()
 
-	deps, closeBus, err := busDeps(ctx, cfg, backing, log)
+		return nil
+	})
+	err = backing.ensureSchemas(ctx)
 	if err != nil {
 		return err
 	}
-	defer closeBus()
-	server := verbs.NewServer(Version, deps)
+	deps, closeBus, err := busDeps(cfg, backing, env.Log)
+	env.OnClose("bus", func(context.Context) error {
+		closeBus()
 
-	ready := &ops.Ready{}
-	mux := http.NewServeMux()
-	probes(mux, ready)
-	mux.Handle("/metrics", unvaried(ops.HandlerForRegistry(reg)))
-	gate := &actGate{jti: backing.revisions, trustDomain: notes.ActConfigFromEnv(cfg.Getenv).TrustDomain}
-	err = mountDoor(ctx, mux, server, reg, cfg.Brokers, cfg.Getenv, gate, nil)
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	ready.Set(true)
-	log.Info("calliope serving", "door", cfg.Getenv(rest.EnvPlaintextPort), "backend", cfg.Backend, "version", Version)
-	<-ctx.Done()
+	w.deps = deps
+	w.gate = actGate{jti: backing.revisions, trustDomain: notes.ActConfigFromEnv(cfg.Getenv).TrustDomain}
+	w.booted = true
+	env.Log.Info("calliope wired", "backend", cfg.Backend, "verbs", verbs.All(deps).Names())
 
 	return nil
 }
 
+// focusJob consumes the telemetry topic into the focus register until the
+// drain. It never holds readiness: calliope serves without live focus.
+func focusJob(wiring *wired) star.Job {
+	return star.Job{
+		Name: "focus", Gate: star.Informational,
+		Run: func(ctx context.Context, env *star.Env) error {
+			consumer := bus.StartFocusConsumer(ctx, wiring.deps.Focus, bus.FocusOptions{Getenv: env.Getenv, Log: env.Log})
+			<-ctx.Done()
+			consumer.Stop()
+
+			return nil
+		},
+	}
+}
+
 // busDeps wires the verbs' facets over the backend and the bus.
-func busDeps(ctx context.Context, cfg Config, backing *backend, log *slog.Logger) (verbs.Deps, func(), error) {
+func busDeps(cfg Config, backing *backend, log *slog.Logger) (verbs.Deps, func(), error) {
 	deps := verbs.Deps{
 		Revisions: backing.revisions, Chaos: backing.chaos, Tags: backing.tags, Containers: backing.containers,
-		Getenv: cfg.Getenv,
+		Focus: &bus.FocusRegister{}, Getenv: cfg.Getenv,
 	}
 	newProducer := cfg.Seams.newProducer()
-	closers := []func(){}
+	closers := make([]func(), 0, busProducers)
 	closeAll := func() {
 		for _, c := range closers {
 			c()
@@ -215,10 +164,6 @@ func busDeps(ctx context.Context, cfg Config, backing *backend, log *slog.Logger
 	case !errors.Is(err, bus.ErrPublishingOff):
 		return deps, closeAll, fmt.Errorf("bus.MakeConsciousnessPublisher: %w", err)
 	}
-	focus := &bus.FocusRegister{}
-	consumer := bus.StartFocusConsumer(ctx, focus, bus.FocusOptions{Getenv: cfg.Getenv, Log: log})
-	closers = append(closers, consumer.Stop)
-	deps.Focus = focus
 	telemetryProducer, err := newProducer(bus.ResolveBootstrap(cfg.Getenv), bus.TelemetryClientID)
 	if err != nil {
 		return deps, closeAll, err
@@ -229,8 +174,24 @@ func busDeps(ctx context.Context, cfg Config, backing *backend, log *slog.Logger
 	return deps, closeAll, nil
 }
 
-const (
-	exitUsage     = 2
-	healthTimeout = 10 * time.Second
-	flushTimeout  = 5 * time.Second
-)
+// surfaceDeps are the facets of an empty fixture, which register every verb
+// and dial nothing: what the surface word describes.
+func surfaceDeps(getenv func(string) string) verbs.Deps {
+	backing := fixtureBackend(getenv)
+
+	return verbs.Deps{
+		Revisions: backing.revisions, Chaos: backing.chaos, Tags: backing.tags, Containers: backing.containers,
+		Focus: &bus.FocusRegister{}, Telemetry: &bus.MemoryProducer{}, Getenv: getenv,
+	}
+}
+
+// busProducers is how many producers Boot opens: the consciousness publisher's
+// and the telemetry producer.
+const busProducers = 2
+
+// producer is a bus producer that is closed with the star.
+type producer struct {
+	bus.Producer
+
+	Close func()
+}

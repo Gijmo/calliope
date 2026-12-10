@@ -16,15 +16,14 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 hit(s) (dark: fts, semantic).",
-              "structuredContent": {
-                "hits": [],
-                "arms_queried": [],
-                "arms_dark": ["fts", "semantic"]
-              },
-              "isError": false
+              "hits": [],
+              "arms_queried": [],
+              "arms_dark": [
+                "fts",
+                "semantic"
+              ]
             }
           },
           "emits": []
@@ -42,15 +41,14 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 hit(s) (dark: fts, semantic).",
-              "structuredContent": {
-                "hits": [],
-                "arms_queried": [],
-                "arms_dark": ["fts", "semantic"]
-              },
-              "isError": false
+              "hits": [],
+              "arms_queried": [],
+              "arms_dark": [
+                "fts",
+                "semantic"
+              ]
             }
           },
           "emits": []
@@ -67,14 +65,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: Too small: expected number to be >=1 at k",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "Too small: expected number to be >=1 at k"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "Too small: expected number to be >=1 at k"
             }
           },
           "emits": []
@@ -91,14 +85,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: Too big: expected number to be <=100 at k",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "Too big: expected number to be <=100 at k"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "Too big: expected number to be <=100 at k"
             }
           },
           "emits": []
@@ -134,14 +124,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: Too small: expected string to have >=1 characters at query",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "Too small: expected string to have >=1 characters at query"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "Too small: expected string to have >=1 characters at query"
             }
           },
           "emits": []
@@ -155,14 +141,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: required: query",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "required: query"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "required: query"
             }
           },
           "emits": []

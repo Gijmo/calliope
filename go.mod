@@ -3,14 +3,12 @@ module git.notusmi.com/rob/calliope
 go 1.27.3
 
 require (
-	git.notusmi.com/rob/aiws-lib v0.0.0-20261206035714-33ff61f494dc
-	git.notusmi.com/rob/stellar-core-go v0.404.0
+	git.notusmi.com/rob/aiws-lib v0.0.0-20261210041207-9fd20cd31e35
+	git.notusmi.com/rob/stellar-core-go v0.419.0
 	github.com/exaring/otelpgx v0.13.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/google/jsonschema-go v0.4.3
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/modelcontextprotocol/go-sdk v1.8.0
-	github.com/prometheus/client_golang v1.25.0
 	github.com/spiffe/go-spiffe/v2 v2.9.0
 	github.com/twmb/franz-go v1.22.3
 	golang.org/x/crypto v0.59.0
@@ -34,9 +32,11 @@ require (
 	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/jaegertracing/jaeger-idl v0.14.0 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/modelcontextprotocol/go-sdk v1.8.0 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/pandatix/go-abnf v0.5.5 // indirect
 	github.com/pierrec/lz4/v4 v4.1.34 // indirect
+	github.com/prometheus/client_golang v1.25.0 // indirect
 	github.com/prometheus/client_model v0.6.3 // indirect
 	github.com/prometheus/common v0.74.0 // indirect
 	github.com/prometheus/otlptranslator v1.0.0 // indirect

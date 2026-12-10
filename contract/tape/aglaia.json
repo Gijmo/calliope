@@ -16,13 +16,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "a=red:star,b=blue:moon",
-              "structuredContent": {
-                "tag_styles": "a=red:star,b=blue:moon"
-              },
-              "isError": false
+              "tag_styles": "a=red:star,b=blue:moon"
             }
           },
           "emits": []
@@ -85,14 +81,10 @@
           },
           "response": {
             "status": 404,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "not_found: no tag seed configured (AGLAIA_TAG_SEED is unset)",
-              "structuredContent": {
-                "code": "not_found",
-                "detail": "no tag seed configured (AGLAIA_TAG_SEED is unset)"
-              },
-              "isError": true
+              "code": "not_found",
+              "detail": "no tag seed configured (AGLAIA_TAG_SEED is unset)"
             }
           },
           "emits": []
@@ -113,14 +105,10 @@
           },
           "response": {
             "status": 404,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "not_found: no tag seed configured (AGLAIA_TAG_SEED is unset)",
-              "structuredContent": {
-                "code": "not_found",
-                "detail": "no tag seed configured (AGLAIA_TAG_SEED is unset)"
-              },
-              "isError": true
+              "code": "not_found",
+              "detail": "no tag seed configured (AGLAIA_TAG_SEED is unset)"
             }
           },
           "emits": []
@@ -166,14 +154,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "accepted 3 onto aglaia.writing.deltas.v1",
-              "structuredContent": {
-                "accepted": 3,
-                "topic": "aglaia.writing.deltas.v1"
-              },
-              "isError": false
+              "accepted": 3,
+              "topic": "aglaia.writing.deltas.v1"
             }
           },
           "emits": [
@@ -282,14 +266,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required"
             }
           },
           "emits": []
@@ -310,14 +290,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "event breaks aglaia.writing.deltas.v1: field eventId in WritingDeltaEvent: required"
             }
           },
           "emits": []
@@ -334,14 +310,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: Too small: expected array to have >=1 items at events",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "Too small: expected array to have >=1 items at events"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "Too small: expected array to have >=1 items at events"
             }
           },
           "emits": []
@@ -3866,14 +3838,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: Too big: expected array to have <=500 items at events",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "Too big: expected array to have <=500 items at events"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "Too big: expected array to have <=500 items at events"
             }
           },
           "emits": []
@@ -3890,14 +3858,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: Invalid input: expected array, received string at events",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "Invalid input: expected array, received string at events"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "Invalid input: expected array, received string at events"
             }
           },
           "emits": []
@@ -3909,19 +3873,17 @@
             "query": {},
             "headers": {},
             "body": {
-              "events": [1]
+              "events": [
+                1
+              ]
             }
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: Invalid input: expected record, received number at events[0]",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "Invalid input: expected record, received number at events[0]"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "Invalid input: expected record, received number at events[0]"
             }
           },
           "emits": []
@@ -3936,14 +3898,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: required: events",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "required: events"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "required: events"
             }
           },
           "emits": []
@@ -3969,14 +3927,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: no such field: extra",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "no such field: extra"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "no such field: extra"
             }
           },
           "emits": []
@@ -4033,14 +3987,10 @@
           },
           "response": {
             "status": 422,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "backend_unavailable: broker unavailable, keep the batch and replay: connection refused",
-              "structuredContent": {
-                "code": "backend_unavailable",
-                "detail": "broker unavailable, keep the batch and replay: connection refused"
-              },
-              "isError": true
+              "code": "backend_unavailable",
+              "detail": "broker unavailable, keep the batch and replay: connection refused"
             }
           },
           "emits": []

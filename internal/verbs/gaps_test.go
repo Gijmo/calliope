@@ -9,8 +9,6 @@ import (
 
 	"git.notusmi.com/rob/calliope/internal/asserts"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"git.notusmi.com/rob/calliope/internal/blobs"
 	"git.notusmi.com/rob/calliope/internal/bus"
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
@@ -44,11 +42,10 @@ func (w *world) call(t *testing.T, verb string, args map[string]any) map[string]
 	t.Helper()
 	res := callOn(t, w.deps, verb, args)
 	if res.IsError {
-		t.Fatalf("%s refused: %s", verb, textOf(t, res))
+		t.Fatalf("%s refused: %s", verb, res.Text)
 	}
-	m, _ := res.StructuredContent.(map[string]any)
 
-	return m
+	return res.Structured
 }
 
 func (w *world) mint(t *testing.T, title string) string {
@@ -269,33 +266,17 @@ func TestAnExportCarriesTheNotesFrontmatter(t *testing.T) {
 
 func TestACallWithNoArgumentsRunsAsAnEmptyObject(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
-	a, b := mcp.NewInMemoryTransports()
-	_, err := NewServer("test", Deps{}).Connect(ctx, a, nil)
-	asserts.NoErr(t, err)
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "1"}, nil).Connect(ctx, b, nil)
-	asserts.NoErr(t, err)
-	defer func() { _ = cs.Close() }()
-	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: search2})
-	asserts.NoErr(t, err)
-	if !res.IsError || textOf(t, res) != "bad_args: required: query" {
-		t.Errorf("no arguments = %q", textOf(t, res))
+	res := invoke(t, Deps{}, search2, nil)
+	if !res.IsError || res.Text != "bad_args: required: query" {
+		t.Errorf("no arguments = %q", res.Text)
 	}
 }
 
 func TestACallWhoseNumberDoesNotDecodeIsRefused(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
-	a, b := mcp.NewInMemoryTransports()
-	_, err := NewServer("test", Deps{}).Connect(ctx, a, nil)
-	asserts.NoErr(t, err)
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "1"}, nil).Connect(ctx, b, nil)
-	asserts.NoErr(t, err)
-	defer func() { _ = cs.Close() }()
-	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: search2, Arguments: json.RawMessage(`{"query":"q","k":5.0}`)})
-	asserts.NoErr(t, err)
-	if !res.IsError || !strings.HasPrefix(textOf(t, res), "bad_args: decoding arguments: ") {
-		t.Errorf("a number that is whole and spelled fractional = %q", textOf(t, res))
+	res := invoke(t, Deps{}, search2, json.RawMessage(`{"query":"q","k":5.0}`))
+	if !res.IsError || !strings.HasPrefix(res.Text, "bad_args: decoding arguments: ") {
+		t.Errorf("a number that is whole and spelled fractional = %q", res.Text)
 	}
 }
 

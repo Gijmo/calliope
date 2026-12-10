@@ -6,7 +6,7 @@ The module is `git.notusmi.com/rob/calliope`. Entry points are under `cmd/`, beh
 
 | Path | Role |
 | :--- | :--- |
-| `cmd/calliope` | the served entry point: builds the backend, mounts the REST door (`mcpserve`), the act gate, the witness, the consciousness publisher and the focus consumer |
+| `cmd/calliope` | the served entry point on stellar-core-go `star.Run`: Boot builds the backend and the consciousness publisher, the REST door serves the verbs behind the act gate, and the focus consumer runs as a job |
 | `cmd/calliope-sidecar` | the desktop sidecar Grace's Tauri shell spawns; a thin main over `internal/desktop` |
 | `cmd/calliope-payload` | assembles the Postgres and `chaosstore` payload the sidecar boots beside its executable |
 | `internal/verbs` | every verb: the registry, tool definitions, input and output schemas (`outputschema/` is embedded verbatim), the REST wiring |
@@ -49,13 +49,12 @@ A container node holds `tree_member` edges to block slot nodes. Each slot has a 
 | `calliope-db` on `aether` (Postgres) | the `blobs` table, tag mirror rows, the frozen document and revision archives, act-assertion replay ids |
 | `chaos` graph (per-tenant scope) | containers, slots, positions, facts, the transaction history |
 
-Tenant scopes are `notes`, `documents`, `comments`, `governance`, `issues` and `threads`; the last four read their scope names from `CALLIOPE_*_SCOPE`. There is no Redis or SeaweedFS use. Kafka topics written: `consciousness` (note writes) and `calliope._ops.calls` (the call witness).
+Tenant scopes are `notes`, `documents`, `comments`, `governance`, `issues` and `threads`; the last four read their scope names from `CALLIOPE_*_SCOPE`. There is no Redis or SeaweedFS use. Kafka topics written: `consciousness` (note writes) and `aglaia.writing.deltas.v1` (`writing_deltas_ingest`).
 
 ## Identity and access
 
 - ServiceAccount `calliope-sa`; the pod gets its SPIFFE identity from the CSI socket at `/run/spire/agent/public`, and `STELLAR_DB_AUTH=svid` makes each Postgres connection present the current SVID (`internal/pgdb`).
 - Write verbs (`create_note`, `delete_note`, `move_blocks`, `restore_note`, `set_properties`, `write_container`) are declared rob-tier `attributed`: a human caller is required. The act gate (`cmd/calliope/actgate.go`, on stellar-core-go `caller`) accepts a waypoint-verified `calliope_write` act assertion (the gate checks the act name and the arguments digest, and spends the `jti` once) or a waypoint-verified human caller.
-- `deploy/ouranos/contract.yaml` restricts who may call each write verb; other verbs are open.
 
 ## Design decisions visible in the code
 
