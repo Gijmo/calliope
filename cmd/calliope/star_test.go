@@ -21,7 +21,6 @@ import (
 	"git.notusmi.com/rob/stellar-core-go/healthcheck"
 	"git.notusmi.com/rob/stellar-core-go/mcpserve"
 	"git.notusmi.com/rob/stellar-core-go/mcpserve/rest"
-	"git.notusmi.com/rob/stellar-core-go/mcpserve/rest/resttest"
 	"git.notusmi.com/rob/stellar-core-go/observe"
 	"git.notusmi.com/rob/stellar-core-go/star"
 	"git.notusmi.com/rob/stellar-core-go/star/startest"
@@ -58,10 +57,18 @@ func TestOpenAPI(t *testing.T) {
 		for at < len(got) && at < len(want) && got[at] == want[at] {
 			at++
 		}
-		t.Fatalf("served /openapi.json (%d, %d bytes) differs from the committed one (%d bytes) at byte %d\n%s",
-			status, len(got), len(want), at, resttest.Armor(got))
+		var served any
+		err = json.Unmarshal(got, &served)
+		asserts.NoErr(t, err)
+		issues := diff(committedDocument(), served, "openapi")
+		t.Fatalf("served /openapi.json (%d, %d bytes) differs from the committed one (%d bytes) at byte %d: %q\n  %s",
+			status, len(got), len(want), at, got[max(0, at-120):min(len(got), at+120)],
+			strings.Join(issues[:min(len(issues), maxIssues)], "\n  "))
 	}
 }
+
+// maxIssues bounds the differences a failed document comparison prints.
+const maxIssues = 120
 
 // calliope answers its probes on the door, /ready carries the focus job's row,
 // there is no /mcp, and a signal drains it clean.
