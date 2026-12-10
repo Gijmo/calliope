@@ -53,16 +53,16 @@ func TestOpenAPI(t *testing.T) {
 	want, err := os.ReadFile(openAPI)
 	asserts.NoErr(t, err)
 	if status != http.StatusOK || !bytes.Equal(got, want) {
-		at := 0
-		for at < len(got) && at < len(want) && got[at] == want[at] {
-			at++
+		same := 0
+		for same < len(got) && same < len(want) && got[same] == want[same] {
+			same++
 		}
 		var served any
 		err = json.Unmarshal(got, &served)
 		asserts.NoErr(t, err)
 		issues := diff(committedDocument(), served, "openapi")
 		t.Fatalf("served /openapi.json (%d, %d bytes) differs from the committed one (%d bytes) at byte %d: %q\n  %s",
-			status, len(got), len(want), at, got[max(0, at-120):min(len(got), at+120)],
+			status, len(got), len(want), same, got[max(0, same-120):min(len(got), same+120)],
 			strings.Join(issues[:min(len(issues), maxIssues)], "\n  "))
 	}
 }
