@@ -9,6 +9,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
+## [0.21.11] - 2026-12-10
+
+### Changed
+
+- **calliope** — Serve on stellar-core-go star.Run with neutral verbs `b27953c1`
+- **calliope** — Preallocate the bus closers and wrap the Rob probe line `f259bbc8`
+- **calliope** — Commit the served openapi.json form and diff it compactly `f488cd1f`
+- **calliope** — Commit the served file_revisions, read_containers and ingest rows `6ff2274d`
+
 ## [0.21.10] - 2026-12-08
 
 ### Changed
