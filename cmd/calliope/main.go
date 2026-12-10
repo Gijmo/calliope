@@ -140,7 +140,7 @@ func busDeps(cfg Config, backing *backend, log *slog.Logger) (verbs.Deps, func()
 		Focus: &bus.FocusRegister{}, Getenv: cfg.Getenv,
 	}
 	newProducer := cfg.Seams.newProducer()
-	closers := []func(){}
+	closers := make([]func(), 0, busProducers)
 	closeAll := func() {
 		for _, c := range closers {
 			c()
@@ -184,6 +184,10 @@ func surfaceDeps(getenv func(string) string) verbs.Deps {
 		Focus: &bus.FocusRegister{}, Telemetry: &bus.MemoryProducer{}, Getenv: getenv,
 	}
 }
+
+// busProducers is how many producers Boot opens: the consciousness publisher's
+// and the telemetry producer.
+const busProducers = 2
 
 // producer is a bus producer that is closed with the star.
 type producer struct {

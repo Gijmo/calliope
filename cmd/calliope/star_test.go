@@ -136,7 +136,8 @@ func TestAHumanWhoIsNotRobIsRefusedEveryVerb(t *testing.T) {
 	if status, code := ask(http.MethodGet, "/openapi.json", guest); status != http.StatusForbidden {
 		t.Errorf("/openapi.json as a guest = %d %q, want 403", status, code)
 	}
-	if status, code := ask(http.MethodGet, "/v1/list_tags", "spiffe://notusmi.com/human/robfischer1"); status != http.StatusOK {
+	const rob = "spiffe://notusmi.com/human/robfischer1"
+	if status, code := ask(http.MethodGet, "/v1/list_tags", rob); status != http.StatusOK {
 		t.Errorf("list_tags as Rob = %d %q, want 200", status, code)
 	}
 }
