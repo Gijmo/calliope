@@ -2,7 +2,7 @@
   "cases": [
     {
       "id": "door/probes",
-      "note": "the probes the door answers itself, and no /mcp",
+      "note": "the probes the door answers itself, and no /mcp; the probes answer star.Run's JSON",
       "env": {},
       "steps": [
         {
@@ -14,8 +14,12 @@
           },
           "response": {
             "status": 200,
-            "content_type": "text/plain",
-            "body": "ok\n"
+            "content_type": "application/json",
+            "body": {
+              "service": "calliope",
+              "status": "ok",
+              "version": "<<string>>"
+            }
           },
           "emits": []
         },
@@ -28,8 +32,12 @@
           },
           "response": {
             "status": 200,
-            "content_type": "text/plain",
-            "body": "ok\n"
+            "content_type": "application/json",
+            "body": {
+              "ready": true,
+              "service": "calliope",
+              "status": "ok"
+            }
           },
           "emits": []
         },
@@ -47,6 +55,9 @@
               "$metric_names": [
                 "rest_plaintext_listener"
               ]
+            },
+            "headers": {
+              "vary": "Accept"
             }
           },
           "emits": []
