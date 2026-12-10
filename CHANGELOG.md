@@ -9,6 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com); this
 project adheres to [Semantic Versioning](https://semver.org).
 
 
+## [0.21.12] - 2026-12-10
+
+### Fixed
+
+- **calliope** — Serve read_containers as a plain read, marked safe `89da21e4`
+
 ## [0.21.11] - 2026-12-10
 
 ### Changed
