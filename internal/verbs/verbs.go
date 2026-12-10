@@ -129,7 +129,6 @@ func (r *registry) add(name string, handle handler) {
 		In:          json.RawMessage(input),
 		Out:         json.RawMessage(mustRead(outputSchemas, "outputschema/"+name+".schema.json")),
 		Class:       def.class(),
-		Ops:         def.ops(),
 		Idempotent:  def.idempotent,
 		Invoke: func(ctx context.Context, call verb.Call) (any, error) {
 			raw := call.Args
