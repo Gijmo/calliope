@@ -612,10 +612,23 @@ func replayRequest(t *testing.T, running *running, caseID string, idx int, step 
 		running.opID = opIDOf(got.Body, running.opID)
 	}
 	if len(issues) > 0 {
-		t.Errorf("step %d (%s %s): %s\n  observed: %s", idx, step.Request.Method, step.Request.Path,
-			strings.Join(issues, "\n  "),
-			render(map[string]any{testStatus: got.Status, testContentType: got.ContentType, testBody: got.Body}))
+		t.Errorf("step %d (%s %s): %s", idx, step.Request.Method, step.Request.Path, brief(issues))
 	}
+}
+
+// brief is the first few differences of a step, each cut to a readable
+// length: the tape's bodies are large, and one wrong field is the lead.
+func brief(issues []string) string {
+	const most, width = 3, 400
+	out := make([]string, 0, most)
+	for _, issue := range issues[:min(len(issues), most)] {
+		if len(issue) > width {
+			issue = issue[:width] + "…"
+		}
+		out = append(out, issue)
+	}
+
+	return strings.Join(out, "\n  ")
 }
 
 func opIDOf(body any, current string) string {

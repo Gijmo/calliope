@@ -290,6 +290,14 @@
         "parameters": [
           {
             "in": "query",
+            "name": "repo",
+            "schema": {
+              "description": "Repo filter.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "file_path",
             "schema": {
               "description": "Vault-relative path filter.",
@@ -329,6 +337,7 @@
           }
         },
         "x-mcp-match": {},
+        "x-mcp-repo": "query",
         "x-mcp-tool": "file_revisions"
       }
     },
@@ -606,7 +615,6 @@
           }
         },
         "x-mcp-match": {},
-        "x-mcp-safe": true,
         "x-mcp-tool": "read_containers"
       }
     },
@@ -3408,7 +3416,6 @@
     },
     "writing_deltas_ingest": {
       "annotations": {
-        "destructiveHint": false,
         "idempotentHint": false,
         "readOnlyHint": false
       },
