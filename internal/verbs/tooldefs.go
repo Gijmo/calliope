@@ -7,12 +7,10 @@ import (
 )
 
 // toolDef is a verb's advertised identity: its title, description and what a
-// call does to state. bodyRead is a read whose arguments ride a POST body: a
-// list of ids does not fit a query.
+// call does to state.
 type toolDef struct {
 	title, description                string
 	readOnly, destructive, idempotent bool
-	bodyRead                          bool
 }
 
 // class is what a call does to state: a read, a destroy or a mutation.
@@ -25,15 +23,6 @@ func (d toolDef) class() verb.OpClass {
 	default:
 		return verb.Mutation
 	}
-}
-
-// ops is the method override of a read served over POST, else none.
-func (d toolDef) ops() map[string]verb.OpClass {
-	if !d.bodyRead {
-		return nil
-	}
-
-	return map[string]verb.OpClass{"": verb.Mutation}
 }
 
 // defs is every verb calliope can register, by name.
@@ -209,7 +198,7 @@ func verbDefs3() map[string]toolDef {
 				"does. texts=false skips the blob fetch and answers text null. An id with no " +
 				"tree and no frontmatter is listed in missing. Fewer than 1 or more than 500 " +
 				"ids is refused as bad_args; a repeated id is read once.",
-			readOnly: true, destructive: false, idempotent: true, bodyRead: true,
+			readOnly: true, destructive: false, idempotent: true,
 		},
 		"restore_note": {
 			title: "Restore suppressed notes",

@@ -20,8 +20,9 @@ func listed(t *testing.T, d Deps) []string {
 	return All(d).Names()
 }
 
-// TestEveryVerbDeclaresWhatItDoesToState: each verb carries its own class, a
-// read with a body stays POST, and every definition keeps its title.
+// TestEveryVerbDeclaresWhatItDoesToState: each verb carries its own class and
+// no method override (a read whose arguments do not fit a query is the door's
+// to serve over POST, marked safe), and every definition keeps its title.
 func TestEveryVerbDeclaresWhatItDoesToState(t *testing.T) {
 	t.Parallel()
 	for name, def := range defs() {
@@ -39,11 +40,10 @@ func TestEveryVerbDeclaresWhatItDoesToState(t *testing.T) {
 			t.Errorf("%s class = %q, want %q", name, def.class(), want)
 		}
 	}
-	if ops := defs()["read_containers"].ops(); ops[""] != verb.Mutation {
-		t.Errorf("read_containers takes a body and is served over POST: ops = %v", ops)
-	}
-	if ops := defs()["read_container"].ops(); ops != nil {
-		t.Errorf("read_container is a GET: ops = %v", ops)
+	for _, served := range All(newWorld().deps) {
+		if served.Ops != nil {
+			t.Errorf("%s overrides its method: ops = %v", served.Name, served.Ops)
+		}
 	}
 }
 

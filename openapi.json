@@ -615,6 +615,7 @@
           }
         },
         "x-mcp-match": {},
+        "x-mcp-safe": true,
         "x-mcp-tool": "read_containers"
       }
     },
