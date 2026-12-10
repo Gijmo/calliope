@@ -22,8 +22,7 @@ Set by flux; unlisted variables use their defaults.
 | `CALLIOPE_EROS_URL` | the eros endpoint behind `search` |
 | `CALLIOPE_ACT_TRUST_DOMAIN` | the SPIFFE trust domain a caller's identity must live in |
 | `CALLIOPE_CONSCIOUSNESS_EMIT` | `0` turns note-event publishing off |
-| `KAFKA_BOOTSTRAP` | the Redpanda broker; empty keeps the witness on the log stream |
-| `STELLAR_CALLS_SINK` | `stdout` writes call records to the log only |
+| `KAFKA_BOOTSTRAP` | the Redpanda broker for the consciousness and telemetry producers and the focus consumer |
 | `CALLIOPE_NOTES_SCOPE`, `CALLIOPE_DOCUMENTS_SCOPE`, `CALLIOPE_COMMENTS_SCOPE`, `CALLIOPE_GOVERNANCE_SCOPE`, `CALLIOPE_ISSUES_SCOPE`, `CALLIOPE_THREADS_SCOPE` | tenant scope names in chaos |
 | `CALLIOPE_CONVERGE_MODE` | converge-witness mode for the container write |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | where telemetry is exported |
@@ -83,4 +82,4 @@ go run ./cmd/calliope-payload --platform windows --out dist/babychaos-windows --
 | Writes fail with a conflict | the container changed since the caller read it | re-read, then retry |
 | `search` returns nothing | eros unreachable or the source is empty | check `CALLIOPE_EROS_URL` and eros health |
 | Tags uncoloured | `calliope-tag-seed` Secret missing | check the ExternalSecret sync |
-| Broker down | witness and consciousness publishing log once per beat | requests are not affected; restore Redpanda |
+| Broker down | consciousness publishing logs once per beat | requests are not affected; restore Redpanda |

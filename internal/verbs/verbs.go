@@ -1,5 +1,5 @@
-// Package verbs is calliope's MCP surface: every verb the star serves on its
-// REST door, each registered only when the facets it reads are wired.
+// Package verbs is calliope's surface: every verb the star serves on its REST
+// door, each registered only when the facets it reads are wired.
 package verbs
 
 import (
@@ -9,18 +9,13 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"git.notusmi.com/rob/calliope/internal/bus"
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
 	"git.notusmi.com/rob/calliope/internal/search"
 	"git.notusmi.com/rob/calliope/internal/tree"
-	"git.notusmi.com/rob/stellar-core-go/mcpserve"
+	"git.notusmi.com/rob/stellar-core-go/star/verb"
 )
-
-// Star is the star's name: its X-Star and its name on a staircase.
-const Star = "calliope"
 
 //go:embed inputschema/*.schema.json
 var inputSchemas embed.FS
@@ -52,16 +47,16 @@ func (d Deps) env(name string) string {
 }
 
 // handler runs one verb over its checked arguments.
-type handler func(ctx context.Context, args json.RawMessage) *mcp.CallToolResult
+type handler func(ctx context.Context, args json.RawMessage) *reply
 
 type registry struct {
-	server *mcp.Server
-	deps   Deps
+	verbs verb.Verbs
+	deps  Deps
 }
 
-// NewServer builds the MCP server with every verb its facets allow.
-func NewServer(version string, deps Deps) *mcp.Server {
-	reader := &registry{server: mcpserve.New(Star, version), deps: deps}
+// All is every verb its facets allow.
+func All(deps Deps) verb.Verbs {
+	reader := &registry{deps: deps}
 	reader.search()
 	if deps.Revisions != nil {
 		reader.revisions()
@@ -74,7 +69,7 @@ func NewServer(version string, deps Deps) *mcp.Server {
 		reader.writingDeltas()
 	}
 
-	return reader.server
+	return reader.verbs
 }
 
 func (r *registry) addFocusVerbs() {
@@ -118,37 +113,41 @@ func (r *registry) addContainerVerbs() {
 	}
 }
 
-// add registers one verb: its advertised identity, its schemas and a handler
-// that holds every call to the schema before it runs.
+// add registers one verb: its advertised identity, its schemas, its class and
+// a handler that holds every call to the schema before it runs. A call with
+// no arguments runs as the empty object.
 func (r *registry) add(name string, handle handler) {
 	def, ok := defs()[name]
 	if !ok {
 		panic(fmt.Sprintf("verbs: %s has no definition", name))
 	}
 	input := mustRead(inputSchemas, "inputschema/"+name+".schema.json")
-	out := mustRead(outputSchemas, "outputschema/"+name+".schema.json")
 	parsed := mustParse(name, input)
-	notDestructive := def.destructive
-	tool := &mcp.Tool{
-		Name:         name,
-		Title:        def.title,
-		Description:  def.description,
-		InputSchema:  json.RawMessage(input),
-		OutputSchema: json.RawMessage(out),
-		Annotations: &mcp.ToolAnnotations{
-			ReadOnlyHint:    def.readOnly,
-			DestructiveHint: &notDestructive,
-			IdempotentHint:  def.idempotent,
+	served := verb.Verb{
+		Name:        name,
+		Description: def.description,
+		In:          json.RawMessage(input),
+		Out:         json.RawMessage(mustRead(outputSchemas, "outputschema/"+name+".schema.json")),
+		Class:       def.class(),
+		Ops:         def.ops(),
+		Idempotent:  def.idempotent,
+		Invoke: func(ctx context.Context, call verb.Call) (any, error) {
+			raw := call.Args
+			if len(raw) == 0 {
+				raw = json.RawMessage(emptyObject)
+			}
+			if refused := checkCall(parsed, raw); refused != nil {
+				return nil, refused.refused
+			}
+			res := handle(ctx, raw)
+			if res.refused != nil {
+				return nil, res.refused
+			}
+
+			return res.value, nil
 		},
 	}
-	r.server.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		raw := req.Params.Arguments
-		if refused := checkCall(parsed, raw); refused != nil {
-			return refused, nil
-		}
-
-		return handle(ctx, raw), nil
-	})
+	r.verbs = append(r.verbs, served)
 }
 
 // mustParse is the checked form of a verb's input schema; a schema that will
@@ -174,17 +173,17 @@ func mustRead(fs embed.FS, name string) []byte {
 // checkCall holds a call to its schema: the door's required and closure rules,
 // then the shape rules. A body that is not a JSON object passes: the handler
 // refuses it.
-func checkCall(text *schema, raw json.RawMessage) *mcp.CallToolResult {
+func checkCall(text *schema, raw json.RawMessage) *reply {
 	var call map[string]any
 	err := json.Unmarshal(raw, &call)
 	if err != nil || call == nil {
 		return nil
 	}
 	if detail := doorCheck(text, call); detail != "" {
-		return refuse(mcpserve.CodeBadArgs, detail)
+		return refuse(verb.CodeBadArgs, detail)
 	}
 	if detail := shapeIssue("", text, call, true); detail != "" {
-		return refuse(mcpserve.CodeBadArgs, detail)
+		return refuse(verb.CodeBadArgs, detail)
 	}
 
 	return nil

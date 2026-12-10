@@ -2,7 +2,7 @@
 
 ## Layout
 
-A Go star from `go-repo-template` (variant `star`, `mcp: true`). `cmd/` holds the three entry points, `internal/` the packages ([Architecture](architecture.md)). Other top-level paths: `contract/tape/` (the recorded wire contract), `deploy/ouranos/` (the provider contract), `specs/` (spec-kit feature specs, historical), `rules/sast/` (the opengrep ruleset), `openapi.json`, `docs/`.
+A Go star from `go-repo-template` (variant `star`, `mcp: true`). `cmd/` holds the three entry points, `internal/` the packages ([Architecture](architecture.md)). Other top-level paths: `contract/tape/` (the recorded wire contract), `specs/` (spec-kit feature specs, historical), `rules/sast/` (the opengrep ruleset), `openapi.json`, `docs/`.
 
 Read [`CLAUDE-INIT.md`](https://git.notusmi.com/rob/calliope/src/branch/main/CLAUDE-INIT.md) for the repo map sessions load.
 

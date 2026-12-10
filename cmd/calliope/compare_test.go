@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 )
 
 func placeholders() map[string]func(any) bool {
@@ -164,19 +163,4 @@ func metricsDiff(names any, body any) []string {
 	}
 
 	return out
-}
-
-// pinnedWitnessTS rewrites a witness record's ts to the pinned instant's
-// spelling when it names the present: the door's request log reads the real
-// clock.
-func pinnedWitnessTS(rec map[string]any, now time.Time) {
-	s, ok := rec["ts"].(string)
-	if !ok {
-		return
-	}
-	t, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil || t.Sub(now).Abs() > 10*time.Minute {
-		return
-	}
-	rec["ts"] = "2026-12-03T07:00:00-05:00"
 }

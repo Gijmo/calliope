@@ -28,11 +28,12 @@ ownership ruling.
 ## Module map
 
 ```
-cmd/calliope/            the served binary: config.go (env), backend.go (pg|fixture),
-                         door.go (mcpserve.Arm, REST door), actgate.go (act gate on
-                         stellar-core-go caller), personal_history.go, main.go;
-                         replay_test.go replays contract/tape against the Go fixture door;
-                         openapi_compare_test.go holds the served document to openapi.json
+cmd/calliope/            the served binary on stellar-core-go star.Run: main.go (Spec, Boot,
+                         the focus job), config.go (env), backend.go (pg|fixture),
+                         door.go (the body check), actgate.go (act gate on
+                         stellar-core-go caller), personal_history.go;
+                         replay_test.go replays contract/tape against the fixture star;
+                         star_test.go holds the served document to openapi.json
 cmd/calliope-sidecar/    desktop sidecar, thin main over internal/desktop
 cmd/calliope-payload/    assembles the sidecar's Postgres + chaosstore payload
 internal/verbs/          every verb, tool definitions, inputschema/, outputschema/ (embedded)
@@ -51,7 +52,6 @@ internal/pgdb/           pgx pool over dbauth (SVID)
 internal/instant/, internal/ordkey/   timestamps; fractional order keys (native)
 contract/tape/           the recorded wire contract (FORMAT.md, tape.schema.json)
 openapi.json             the TypeScript build's document; stays the comparison baseline
-deploy/ouranos/          provider contract (who may call which verb)
 specs/                   spec-kit feature specs, historical
 rules/sast/fleet-go.yml  opengrep ruleset (CI-emitted)
 ```

@@ -16,8 +16,5 @@
 FROM registry.notusmi.com/foundry/base-images/go:stable@sha256:d0b5ceb99787b484900998b61d2c80c2e9a2673b40862848e85a969885e68317
 COPY release/calliope /calliope
 
-# 8207 is the REST door, STELLAR_REST_PLAINTEXT_PORT; the probes read that variable.
-EXPOSE 8207
-
 # CMD, not ENTRYPOINT: the base's ENTRYPOINT is empty, so this CMD is PID 1.
 CMD ["/calliope"]

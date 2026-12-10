@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"git.notusmi.com/rob/calliope/internal/notes"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // hideable are the types a suppress or restore takes: a Note, a document or a
@@ -28,7 +27,7 @@ func (r *registry) deleteVerbs() {
 	r.add("restore_note", typed(r.restoreNoteCall))
 }
 
-func (r *registry) deleteNoteCall(ctx context.Context, arg idsArgs) *mcp.CallToolResult {
+func (r *registry) deleteNoteCall(ctx context.Context, arg idsArgs) *reply {
 	if arg.Purge == nil || !*arg.Purge {
 		return r.suppressCall(ctx, arg)
 	}
@@ -36,7 +35,7 @@ func (r *registry) deleteNoteCall(ctx context.Context, arg idsArgs) *mcp.CallToo
 	return r.purgeCall(ctx, arg)
 }
 
-func (r *registry) suppressCall(ctx context.Context, arg idsArgs) *mcp.CallToolResult {
+func (r *registry) suppressCall(ctx context.Context, arg idsArgs) *reply {
 	chaos := r.deps.Chaos
 	res, err := notes.SuppressNotes(
 		ctx,
@@ -55,25 +54,11 @@ func (r *registry) suppressCall(ctx context.Context, arg idsArgs) *mcp.CallToolR
 			}
 		}
 	}
-	verb := "suppressed"
-	if res.DryRun {
-		verb = "would suppress"
-	}
-	suppressTotals := res.Totals
 
-	return answer(
-		fmt.Sprintf(
-			"%s %d note(s), %d already suppressed, %d not found.",
-			verb,
-			suppressTotals.Suppressed,
-			suppressTotals.AlreadySuppressed,
-			suppressTotals.NotFound,
-		),
-		res,
-	)
+	return answer(res)
 }
 
-func (r *registry) purgeCall(ctx context.Context, arg idsArgs) *mcp.CallToolResult {
+func (r *registry) purgeCall(ctx context.Context, arg idsArgs) *reply {
 	chaos := r.deps.Chaos
 	res, err := notes.DeleteNotes(
 		ctx,
@@ -92,24 +77,8 @@ func (r *registry) purgeCall(ctx context.Context, arg idsArgs) *mcp.CallToolResu
 			}
 		}
 	}
-	verb := "purged"
-	if res.DryRun {
-		verb = "would purge"
-	}
-	deleteTotals := res.Totals
-	body := purgeBody{DeleteNotesResult: res, Mode: "purge"}
 
-	return answer(
-		fmt.Sprintf(
-			"%s %d note(s), %d not found, %d block(s), %d tag row(s).",
-			verb,
-			deleteTotals.Deleted,
-			deleteTotals.NotFound,
-			deleteTotals.Blocks,
-			deleteTotals.TagRows,
-		),
-		body,
-	)
+	return answer(purgeBody{DeleteNotesResult: res, Mode: "purge"})
 }
 
 type purgeBody struct {
@@ -118,7 +87,7 @@ type purgeBody struct {
 	Mode string `json:"mode"`
 }
 
-func (r *registry) restoreNoteCall(ctx context.Context, arg idsArgs) *mcp.CallToolResult {
+func (r *registry) restoreNoteCall(ctx context.Context, arg idsArgs) *reply {
 	chaos := r.deps.Chaos
 	res, err := notes.RestoreNotes(ctx, chaos.Dial, chaos.Scope, arg.IDs, hideable())
 	if err != nil {
@@ -129,12 +98,8 @@ func (r *registry) restoreNoteCall(ctx context.Context, arg idsArgs) *mcp.CallTo
 			r.publishNote(ctx, n.NodeID, "")
 		}
 	}
-	t := res.Totals
 
-	return answer(
-		fmt.Sprintf("restored %d note(s), %d not suppressed, %d not found.", t.Restored, t.NotSuppressed, t.NotFound),
-		res,
-	)
+	return answer(res)
 }
 
 func (r *registry) tagVerbs() {
@@ -142,15 +107,15 @@ func (r *registry) tagVerbs() {
 	r.add("list_by_tag", typed(func(ctx context.Context, a struct {
 		Tag               string `json:"tag"`
 		IncludeSuppressed *bool  `json:"include_suppressed"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		res, err := notes.ListByTag(ctx, chaos.Dial, chaos.Scope, a.Tag, a.IncludeSuppressed != nil && *a.IncludeSuppressed)
 		if err != nil {
 			return failure(err)
 		}
 
-		return answer(fmt.Sprintf("%d note(s) carry %s.", len(res.NodeIDs), res.Tag), res)
+		return answer(res)
 	}))
-	r.add("list_tags", func(ctx context.Context, _ json.RawMessage) *mcp.CallToolResult {
+	r.add("list_tags", func(ctx context.Context, _ json.RawMessage) *reply {
 		hidden, err := r.hidden(ctx)
 		if err != nil {
 			return failure(err)
@@ -163,7 +128,7 @@ func (r *registry) tagVerbs() {
 			res.Tags = []notes.TagCount{}
 		}
 
-		return answer(fmt.Sprintf("%d tag(s).", len(res.Tags)), res)
+		return answer(res)
 	})
 }
 
@@ -181,7 +146,7 @@ func (r *registry) setProperties() {
 		Tags        []string `json:"tags"`
 		Frontmatter *string  `json:"frontmatter"`
 		Retract     bool     `json:"retract"`
-	}) *mcp.CallToolResult {
+	}) *reply {
 		setPropertiesInput := notes.SetPropertiesInput{
 			ContainerID: arg.ContainerID,
 			Tags:        arg.Tags,
@@ -203,15 +168,6 @@ func (r *registry) setProperties() {
 			return noteFailure(err)
 		}
 
-		return answer(
-			fmt.Sprintf(
-				"+%d -%d edge(s), +%d -%d tag(s).",
-				len(res.Added),
-				len(res.Removed),
-				len(res.TagsAdded),
-				len(res.TagsRemoved),
-			),
-			res,
-		)
+		return answer(res)
 	}))
 }

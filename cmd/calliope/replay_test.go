@@ -6,14 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
-	"maps"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,16 +24,16 @@ import (
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
 	"git.notusmi.com/rob/calliope/internal/verbs"
-	"git.notusmi.com/rob/stellar-core-go/mcpserve/rest"
-	"git.notusmi.com/rob/stellar-core-go/ops"
+	"git.notusmi.com/rob/stellar-core-go/star"
+	"git.notusmi.com/rob/stellar-core-go/star/startest"
 )
 
 const (
-	restCases    = 72
-	tapeDir      = "../../contract/tape"
-	schemaFile   = "tape.schema.json"
-	witnessTopic = "calliope._ops.calls"
-	pinned       = "2026-12-03T12:00:00.000Z"
+	restCases  = 72
+	tapeDir    = "../../contract/tape"
+	schemaFile = "tape.schema.json"
+	pinned     = "2026-12-03T12:00:00.000Z"
+	openAPI    = "../../openapi.json"
 )
 
 func recordedHeaders() []string {
@@ -140,47 +136,6 @@ func (c *capture) take() []tapeEmit {
 	return out
 }
 
-// logBuffer holds the door's request log: with no broker the witness records
-// land on the log stream.
-type logBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *logBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	return b.buf.Write(p)
-}
-
-func (b *logBuffer) records() []map[string]any {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	var out []map[string]any
-	for line := range strings.SplitSeq(strings.TrimSpace(b.buf.String()), "\n") {
-		var entry struct {
-			Msg    string `json:"msg"`
-			Record string `json:"record"`
-		}
-		if json.Unmarshal([]byte(line), &entry) != nil || entry.Msg != "request_log" {
-			continue
-		}
-		var rec map[string]any
-		if json.Unmarshal([]byte(entry.Record), &rec) == nil {
-			out = append(out, rec)
-		}
-	}
-
-	return out
-}
-
-func (b *logBuffer) reset() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.buf.Reset()
-}
-
 // tapeFaultError is a failure whose text the tape recorded.
 type tapeFaultError string
 
@@ -200,35 +155,23 @@ func (j *jtiFault) ClaimJti(ctx context.Context, jti string, exp int64) (bool, e
 	return j.JtiStore.ClaimJti(ctx, jti, exp)
 }
 
-func freePort(t *testing.T) string {
-	t.Helper()
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	asserts.NoErr(t, err)
-	defer func() { _ = listener.Close() }()
-
-	var addr *net.TCPAddr
-	asserts.As(t, listener.Addr(), &addr)
-
-	return strconv.Itoa(addr.Port)
-}
-
 // running is one case's fresh door.
 type running struct {
 	base     string
 	emitted  *capture
-	logs     *logBuffer
 	be       *backend
 	focus    *bus.FocusRegister
 	opID     string
 	jtiFault *string
 }
 
-func startDoor(t *testing.T, client tapeCase, logs *logBuffer) *running {
+// startDoor serves calliope through star.Run on the case's fixture: Boot
+// wires the seeded backend, the capturing producers and the pinned clock in
+// place of the database and the bus; the door, the gate and the verbs are the
+// star's own.
+func startDoor(t *testing.T, client tapeCase) *running {
 	t.Helper()
-	port := freePort(t)
-	env := map[string]string{rest.EnvPlaintextPort: port}
-	maps.Copy(env, client.Env)
-	getenv := func(name string) string { return env[name] }
+	getenv := func(name string) string { return client.Env[name] }
 	backend := fixtureBackend(getenv)
 	ctx := context.Background()
 	for _, row := range client.Setup.Seed.Revisions {
@@ -247,44 +190,29 @@ func startDoor(t *testing.T, client tapeCase, logs *logBuffer) *running {
 	if client.Setup.Faults.Telemetry != nil {
 		telemetry = &capture{fault: tapeFaultError(*client.Setup.Faults.Telemetry)}
 	}
-	deps := verbs.Deps{
-		Revisions: backend.revisions, Chaos: backend.chaos, Tags: backend.tags, Containers: backend.containers,
-		Focus: focus, Telemetry: telemetry, Getenv: getenv,
-		Consciousness: bus.NewConsciousnessPublisher(emitted, func() time.Time { return now }),
-	}
 	jtiMessage := ""
-	reader := &running{
-		base:     "http://127.0.0.1:" + port,
-		emitted:  emitted,
-		logs:     logs,
-		be:       backend,
-		focus:    focus,
-		jtiFault: &jtiMessage,
+	reader := &running{emitted: emitted, be: backend, focus: focus, jtiFault: &jtiMessage}
+	wiring := &wired{}
+	served := spec(wiring, Seams{})
+	served.Version = "test"
+	served.Jobs = nil
+	served.Boot = func(context.Context, *star.Env) error {
+		wiring.deps = verbs.Deps{
+			Revisions: backend.revisions, Chaos: backend.chaos, Tags: backend.tags, Containers: backend.containers,
+			Focus: focus, Telemetry: telemetry, Getenv: getenv,
+			Consciousness: bus.NewConsciousnessPublisher(emitted, func() time.Time { return now }),
+		}
+		wiring.gate = actGate{
+			jti:         &jtiFault{JtiStore: backend.revisions, message: &jtiMessage},
+			trustDomain: notes.ActConfigFromEnv(getenv).TrustDomain,
+		}
+		wiring.booted = true
+
+		return nil
 	}
-	gate := &actGate{
-		jti:         &jtiFault{JtiStore: backend.revisions, message: &jtiMessage},
-		trustDomain: notes.ActConfigFromEnv(getenv).TrustDomain,
-	}
-	reg := ops.Registry(ops.RegistryOpts{Star: Star, Version: "test"})
-	mux := http.NewServeMux()
-	probes(mux, readyOn())
-	mux.Handle("/metrics", unvaried(ops.HandlerForRegistry(reg)))
-	dctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	err = mountDoor(dctx, mux, verbs.NewServer("test", deps), reg, nil, getenv, gate, logger)
-	if err != nil {
-		t.Fatalf("mountDoor: %v", err)
-	}
+	reader.base = startest.Run(t, served, append(options(wiring), star.WithEnv(client.Env))...).URL
 
 	return reader
-}
-
-func readyOn() *ops.Ready {
-	r := &ops.Ready{}
-	r.Set(true)
-
-	return r
 }
 
 func loadTapes(t *testing.T) []tapeFile {
@@ -507,8 +435,7 @@ func responseDiff(want *tapeResponse, got observed) []string {
 		expected[testBody] = got.Body
 		extra = metricsDiff(names, got.Body)
 	case isOpenAPIFile(want.Body):
-		expected[testBody] = got.Body
-		extra = openapiDiff(body, got.Body, nil)
+		expected[testBody] = committedDocument()
 	}
 	actual := map[string]any{
 		testStatus:      float64(got.Status),
@@ -521,43 +448,30 @@ func responseDiff(want *tapeResponse, got observed) []string {
 }
 
 // isOpenAPIFile reports whether a recorded body stands for the committed
-// openapi.json, which the replay holds to the served document semantically.
+// openapi.json, which the served document must equal.
 func isOpenAPIFile(body any) bool {
 	m, ok := body.(map[string]any)
 
 	return ok && len(m) == 1 && m["$file"] == "openapi.json"
 }
 
-func (r *running) emits() []tapeEmit {
-	got := r.emitted.take()
-	for _, rec := range r.logs.records() {
-		verb, _ := rec["verb"].(string)
-		if strings.HasPrefix(verb, "rest.") {
-			continue
-		}
-		pinnedWitnessTS(rec, time.Now())
-		got = append(got, tapeEmit{Topic: witnessTopic, Value: rec})
+// committedDocument is the committed openapi.json, parsed; nil when it will
+// not read, which no served document equals.
+func committedDocument() any {
+	raw, err := os.ReadFile(openAPI)
+	if err != nil {
+		return nil
 	}
-	r.logs.reset()
+	var doc any
+	if json.Unmarshal(raw, &doc) != nil {
+		return nil
+	}
 
-	return got
+	return doc
 }
 
 func emitsDiff(want, got []tapeEmit) []string {
-	witnessed := false
-	for _, e := range want {
-		if e.Topic == witnessTopic {
-			witnessed = true
-		}
-	}
-	var actual []tapeEmit
-	for _, e := range got {
-		if witnessed || e.Topic != witnessTopic {
-			actual = append(actual, e)
-		}
-	}
-
-	return diff(toAny(want), toAny(actual), "emits")
+	return diff(toAny(want), toAny(got), "emits")
 }
 
 func toAny(emits []tapeEmit) any {
@@ -619,7 +533,7 @@ func TestContractTape(t *testing.T) {
 			cases++
 			t.Run(c.ID, func(t *testing.T) {
 				t.Parallel()
-				replay(t, c, &logBuffer{})
+				replay(t, c)
 			})
 		}
 	}
@@ -677,10 +591,9 @@ func TestHeldStepsExist(t *testing.T) {
 	}
 }
 
-func replayRequest(t *testing.T, running *running, caseID string, idx int, step tapeStep, logs *logBuffer) {
+func replayRequest(t *testing.T, running *running, caseID string, idx int, step tapeStep) {
 	t.Helper()
 	running.emitted.take()
-	logs.reset()
 	got := running.observe(t, step.Request)
 	if h, ok := unreproducible()[fmt.Sprintf("%s#%d", caseID, idx)]; ok {
 		if h.status != 0 && got.Status != h.status {
@@ -693,7 +606,7 @@ func replayRequest(t *testing.T, running *running, caseID string, idx int, step 
 	if step.Emits == nil {
 		issues = append(issues, "emits: the step carries none: unrecorded")
 	} else {
-		issues = append(issues, emitsDiff(*step.Emits, running.emits())...)
+		issues = append(issues, emitsDiff(*step.Emits, running.emitted.take())...)
 	}
 	if got.Status == http.StatusAccepted {
 		running.opID = opIDOf(got.Body, running.opID)
@@ -715,9 +628,9 @@ func opIDOf(body any, current string) string {
 	return current
 }
 
-func replay(t *testing.T, client tapeCase, logs *logBuffer) {
+func replay(t *testing.T, client tapeCase) {
 	t.Helper()
-	running := startDoor(t, client, logs)
+	running := startDoor(t, client)
 	for idx, step := range client.Steps {
 		switch {
 		case len(step.FocusMessage) > 0:
@@ -734,7 +647,7 @@ func replay(t *testing.T, client tapeCase, logs *logBuffer) {
 				t.Fatalf("step %d: chaos admit: %v", idx, err)
 			}
 		case step.Request != nil:
-			replayRequest(t, running, client.ID, idx, step, logs)
+			replayRequest(t, running, client.ID, idx, step)
 		default:
 			t.Fatalf("step %d is none of request, focus_message, fault or chaos", idx)
 		}

@@ -48,8 +48,8 @@
                 "status": 200,
                 "isError": false,
                 "star": "calliope",
-                "contentType": "application/vnd.stellar.result+json",
-                "body": "{\"text\":\"0 tag(s).\",\"structuredContent\":{\"tags\":[]},\"isError\":false}"
+                "contentType": "application/json",
+                "body": "{\"tags\":[]}"
               }
             }
           },
@@ -74,8 +74,8 @@
                 "status": 200,
                 "isError": false,
                 "star": "calliope",
-                "contentType": "application/vnd.stellar.result+json",
-                "body": "{\"text\":\"0 tag(s).\",\"structuredContent\":{\"tags\":[]},\"isError\":false}"
+                "contentType": "application/json",
+                "body": "{\"tags\":[]}"
               }
             }
           },
@@ -100,8 +100,8 @@
                 "status": 200,
                 "isError": false,
                 "star": "calliope",
-                "contentType": "application/vnd.stellar.result+json",
-                "body": "{\"text\":\"0 tag(s).\",\"structuredContent\":{\"tags\":[]},\"isError\":false}"
+                "contentType": "application/json",
+                "body": "{\"tags\":[]}"
               }
             }
           },

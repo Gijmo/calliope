@@ -13,3 +13,5 @@ const title2 = "title"
 const createNote = "create_note"
 
 const writeContainer = "write_container"
+
+const emptyObject = "{}"

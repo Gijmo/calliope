@@ -17,13 +17,9 @@ type Config struct {
 	Backend string
 	// DatabaseURL is the sovereign store's DSN (DATABASE_URL).
 	DatabaseURL string
-	// Brokers are the Redpanda seeds (KAFKA_BOOTSTRAP).
-	Brokers []string
-	// OTLPEndpoint is where telemetry is exported.
-	OTLPEndpoint string
 	// Getenv reads the environment the verbs, the gate and the door read.
 	Getenv func(string) string
-	// Seams are the process's reach to the database, the broker and telemetry.
+	// Seams are the process's reach to the database and the broker.
 	Seams Seams
 }
 
@@ -35,18 +31,12 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		getenv = os.Getenv
 	}
 	cfg := Config{
-		Backend:      "pg",
-		DatabaseURL:  strings.TrimSpace(getenv("DATABASE_URL")),
-		OTLPEndpoint: strings.TrimSpace(getenv("OTEL_EXPORTER_OTLP_ENDPOINT")),
-		Getenv:       getenv,
+		Backend:     "pg",
+		DatabaseURL: strings.TrimSpace(getenv("DATABASE_URL")),
+		Getenv:      getenv,
 	}
 	if getenv("CALLIOPE_MCP_BACKEND") == fixture {
 		cfg.Backend = fixture
-	}
-	for seed := range strings.SplitSeq(getenv("KAFKA_BOOTSTRAP"), ",") {
-		if seed = strings.TrimSpace(seed); seed != "" {
-			cfg.Brokers = append(cfg.Brokers, seed)
-		}
 	}
 	if cfg.Backend == "pg" && cfg.DatabaseURL == "" {
 		return cfg, errCalliopeDatabaseURLIsRequired

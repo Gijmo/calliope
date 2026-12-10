@@ -13,13 +13,12 @@ import (
 	"git.notusmi.com/rob/calliope/internal/chaosdial"
 	"git.notusmi.com/rob/calliope/internal/notes"
 	"git.notusmi.com/rob/calliope/internal/tree"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // typed is a handler over arguments read into an A; a call that does not
 // decode is a bad_args refusal.
-func typed[A any](handle func(ctx context.Context, a A) *mcp.CallToolResult) handler {
-	return func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
+func typed[A any](handle func(ctx context.Context, a A) *reply) handler {
+	return func(ctx context.Context, raw json.RawMessage) *reply {
 		var arg A
 		err := json.Unmarshal(raw, &arg)
 		if err != nil {

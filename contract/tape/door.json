@@ -44,7 +44,9 @@
             "status": 200,
             "content_type": "text/plain",
             "body": {
-              "$metric_names": ["rest_plaintext_listener"]
+              "$metric_names": [
+                "rest_plaintext_listener"
+              ]
             }
           },
           "emits": []
@@ -122,33 +124,12 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 tag(s).",
-              "structuredContent": {
-                "tags": []
-              },
-              "isError": false
+              "tags": []
             }
           },
-          "emits": [
-            {
-              "topic": "calliope._ops.calls",
-              "key": null,
-              "value": {
-                "caller_class": "unidentified",
-                "latency_ms": "<<number>>",
-                "listener": "<<listener>>",
-                "outcome": "ok",
-                "path": "unknown",
-                "peer_ip": "<<ip>>",
-                "star": "calliope",
-                "transport": "rest",
-                "ts": "2026-12-03T07:00:00-05:00",
-                "verb": "list_tags"
-              }
-            }
-          ]
+          "emits": []
         },
         {
           "request": {
@@ -162,34 +143,13 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
-          "emits": [
-            {
-              "topic": "calliope._ops.calls",
-              "key": null,
-              "value": {
-                "caller_class": "unidentified",
-                "latency_ms": "<<number>>",
-                "listener": "<<listener>>",
-                "outcome": "ok",
-                "path": "unknown",
-                "peer_ip": "<<ip>>",
-                "star": "calliope",
-                "transport": "rest",
-                "ts": "2026-12-03T07:00:00-05:00",
-                "verb": "create_note"
-              }
-            }
-          ]
+          "emits": []
         },
         {
           "request": {
@@ -201,34 +161,13 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: required: title",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "required: title"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "required: title"
             }
           },
-          "emits": [
-            {
-              "topic": "calliope._ops.calls",
-              "key": null,
-              "value": {
-                "caller_class": "unidentified",
-                "latency_ms": "<<number>>",
-                "listener": "<<listener>>",
-                "outcome": "star_error",
-                "path": "unknown",
-                "peer_ip": "<<ip>>",
-                "star": "calliope",
-                "transport": "rest",
-                "ts": "2026-12-03T07:00:00-05:00",
-                "verb": "create_note"
-              }
-            }
-          ]
+          "emits": []
         },
         {
           "request": {
@@ -478,14 +417,10 @@
           },
           "response": {
             "status": 400,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "bad_args: required: title",
-              "structuredContent": {
-                "code": "bad_args",
-                "detail": "required: title"
-              },
-              "isError": true
+              "code": "bad_args",
+              "detail": "required: title"
             }
           },
           "emits": []
@@ -558,14 +493,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -584,25 +515,21 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "suppressed 0 note(s), 0 already suppressed, 1 not found.",
-              "structuredContent": {
-                "mode": "suppress",
-                "dry_run": false,
-                "notes": [
-                  {
-                    "node_id": "0000000000000000000000000000000000000000000000000000000000000009",
-                    "status": "not_found"
-                  }
-                ],
-                "totals": {
-                  "suppressed": 0,
-                  "already_suppressed": 0,
-                  "not_found": 1
+              "mode": "suppress",
+              "dry_run": false,
+              "notes": [
+                {
+                  "node_id": "0000000000000000000000000000000000000000000000000000000000000009",
+                  "status": "not_found"
                 }
-              },
-              "isError": false
+              ],
+              "totals": {
+                "suppressed": 0,
+                "already_suppressed": 0,
+                "not_found": 1
+              }
             }
           },
           "emits": [
@@ -644,13 +571,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 tag(s).",
-              "structuredContent": {
-                "tags": []
-              },
-              "isError": false
+              "tags": []
             }
           },
           "emits": []
@@ -690,14 +613,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -716,17 +635,13 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "headers": {
               "idempotent-replayed": "true"
             },
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -767,14 +682,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+              "created": true
             }
           },
           "emits": []
@@ -797,13 +708,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 tag(s).",
-              "structuredContent": {
-                "tags": []
-              },
-              "isError": false
+              "tags": []
             }
           },
           "emits": []
@@ -1010,13 +917,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 tag(s).",
-              "structuredContent": {
-                "tags": []
-              },
-              "isError": false
+              "tags": []
             }
           },
           "emits": []
@@ -1033,13 +936,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 tag(s).",
-              "structuredContent": {
-                "tags": []
-              },
-              "isError": false
+              "tags": []
             }
           },
           "emits": []
@@ -1053,13 +952,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 tag(s).",
-              "structuredContent": {
-                "tags": []
-              },
-              "isError": false
+              "tags": []
             }
           },
           "emits": []
@@ -1085,13 +980,9 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "0 tag(s).",
-              "structuredContent": {
-                "tags": []
-              },
-              "isError": false
+              "tags": []
             }
           },
           "emits": []
@@ -1138,14 +1029,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -1164,14 +1051,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+              "created": true
             }
           },
           "emits": []
@@ -1192,14 +1075,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000006 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000006",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000006",
+              "created": true
             }
           },
           "emits": []
@@ -1220,14 +1099,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000008 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000008",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000008",
+              "created": true
             }
           },
           "emits": []
@@ -1281,14 +1156,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -1311,14 +1182,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000004 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000004",
+              "created": true
             }
           },
           "emits": []
@@ -1343,26 +1210,22 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "suppressed 1 note(s), 0 already suppressed, 0 not found.",
-              "structuredContent": {
-                "mode": "suppress",
-                "dry_run": false,
-                "notes": [
-                  {
-                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                    "status": "suppressed"
-                  }
-                ],
-                "totals": {
-                  "suppressed": 1,
-                  "already_suppressed": 0,
-                  "not_found": 0
-                },
-                "tx": 5
+              "mode": "suppress",
+              "dry_run": false,
+              "notes": [
+                {
+                  "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "status": "suppressed"
+                }
+              ],
+              "totals": {
+                "suppressed": 1,
+                "already_suppressed": 0,
+                "not_found": 0
               },
-              "isError": false
+              "tx": 5
             }
           },
           "emits": [
@@ -1393,25 +1256,21 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "would suppress 0 note(s), 1 already suppressed, 0 not found.",
-              "structuredContent": {
-                "mode": "suppress",
-                "dry_run": true,
-                "notes": [
-                  {
-                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                    "status": "already_suppressed"
-                  }
-                ],
-                "totals": {
-                  "suppressed": 0,
-                  "already_suppressed": 1,
-                  "not_found": 0
+              "mode": "suppress",
+              "dry_run": true,
+              "notes": [
+                {
+                  "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "status": "already_suppressed"
                 }
-              },
-              "isError": false
+              ],
+              "totals": {
+                "suppressed": 0,
+                "already_suppressed": 1,
+                "not_found": 0
+              }
             }
           },
           "emits": []
@@ -1436,24 +1295,20 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "restored 1 note(s), 0 not suppressed, 0 not found.",
-              "structuredContent": {
-                "notes": [
-                  {
-                    "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                    "status": "restored"
-                  }
-                ],
-                "totals": {
-                  "restored": 1,
-                  "not_suppressed": 0,
-                  "not_found": 0
-                },
-                "tx": 6
+              "notes": [
+                {
+                  "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+                  "status": "restored"
+                }
+              ],
+              "totals": {
+                "restored": 1,
+                "not_suppressed": 0,
+                "not_found": 0
               },
-              "isError": false
+              "tx": 6
             }
           },
           "emits": []
@@ -1483,14 +1338,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
@@ -1982,14 +1833,10 @@
           },
           "response": {
             "status": 200,
-            "content_type": "application/vnd.stellar.result+json",
+            "content_type": "application/json",
             "body": {
-              "text": "note 0000000000000000000000000000000000000000000000000000000000000002 (created)",
-              "structuredContent": {
-                "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "created": true
-              },
-              "isError": false
+              "node_id": "0000000000000000000000000000000000000000000000000000000000000002",
+              "created": true
             }
           },
           "emits": []
