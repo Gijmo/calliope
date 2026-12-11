@@ -337,3 +337,28 @@ func TestObserveCountsACoreThatCannotAnswerAsOneFault(t *testing.T) {
 const testNote = "Note"
 
 var errNoCore = errors.New("no core")
+
+func TestANilConvergerAsksNoCoreAndALandStillLands(t *testing.T) {
+	t.Parallel()
+	var none *Converger
+	none.Observe(bg(), bObs(func(o *Observation) { o.Holders = []string{bNode()} }), witnessEnv)
+}
+
+func TestAConvergerOverACoreThatCannotBeMadeCountsAFaultOnEveryObserve(t *testing.T) {
+	t.Parallel()
+	witness := convergerOver(bg(), func(context.Context) (*converge.Core, error) { return nil, errNoCore })
+	witness.Observe(bg(), bObs(func(o *Observation) { o.Holders = []string{bNode()} }), witnessEnv)
+	witness.Observe(bg(), bObs(func(o *Observation) { o.Holders = []string{bNode()} }), witnessEnv)
+	bEq(t, "faults", witness.Metrics()["calliope_converge_core_faults_total"], int64(2))
+}
+
+func TestTheOneConvergerKeepsTheFaultCountOfItsOneCore(t *testing.T) {
+	t.Parallel()
+	witness := NewConverger(bg())
+	core, err := witness.core()
+	asserts.NoErr(t, err)
+	core.Close(bg())
+	witness.Observe(bg(), bObs(func(o *Observation) { o.Holders = []string{bNode()} }), witnessEnv)
+	witness.Observe(bg(), bObs(func(o *Observation) { o.Holders = []string{bNode()} }), witnessEnv)
+	bEq(t, "core faults", core.Faults(), uint64(2))
+}

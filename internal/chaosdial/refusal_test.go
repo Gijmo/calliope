@@ -64,7 +64,7 @@ func TestRefusalBodyFoldsTheExtras(t *testing.T) {
 func TestRefusalErrIsAResultRefusal(t *testing.T) {
 	t.Parallel()
 	err := RefusalLike{Code: testAdmitRefused, Detail: "d", Violations: []any{1}}.Err()
-	var ref result.Refusal
+	var ref result.RefusalError
 	if !errors.As(err, &ref) || ref.Code != testAdmitRefused || ref.Detail != "d (violations: [1])" {
 		t.Errorf("err = %#v", err)
 	}
@@ -72,7 +72,7 @@ func TestRefusalErrIsAResultRefusal(t *testing.T) {
 		t.Errorf("text = %q", err.Error())
 	}
 	two := Refuse("not_found", "gone")
-	var gone result.Refusal
+	var gone result.RefusalError
 	if !errors.As(two, &gone) || gone.Code != "not_found" || gone.Detail != "gone" || two.Error() != "not_found: gone" {
 		t.Errorf("Refuse = %#v", two)
 	}

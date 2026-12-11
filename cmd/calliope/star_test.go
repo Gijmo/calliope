@@ -19,7 +19,6 @@ import (
 	"git.notusmi.com/rob/calliope/internal/verbs"
 	"git.notusmi.com/rob/stellar-core-go/dbauth"
 	"git.notusmi.com/rob/stellar-core-go/healthcheck"
-	"git.notusmi.com/rob/stellar-core-go/mcpserve"
 	"git.notusmi.com/rob/stellar-core-go/mcpserve/rest"
 	"git.notusmi.com/rob/stellar-core-go/observe"
 	"git.notusmi.com/rob/stellar-core-go/star"
@@ -88,16 +87,6 @@ func TestServesProbesAndDrains(t *testing.T) {
 	}
 	if code := served.Drain(); code != 0 {
 		t.Errorf("drain exited %d, want 0", code)
-	}
-}
-
-// TestThisStarIsPersonalHistory: the star declares the mark under the name its
-// REST door serves as, before the door mounts.
-func TestThisStarIsPersonalHistory(t *testing.T) {
-	t.Parallel()
-	_ = options(&wired{})
-	if !mcpserve.PersonalHistory(Star) {
-		t.Fatalf("%s did not declare itself a personal-history star", Star)
 	}
 }
 
@@ -255,5 +244,43 @@ func TestBootRefusesToServeWhenAStepFails(t *testing.T) {
 				t.Errorf("Boot over %s served; it must refuse", c.name)
 			}
 		})
+	}
+}
+
+// TestTheDoorMarksTheVerbsThatWriteRobsNotes: the declared step-up rows ride
+// restdoor.Opts to the document the door serves, which marks each of the six
+// verbs x-rob-tier and the star x-personal-history.
+func TestTheDoorMarksTheVerbsThatWriteRobsNotes(t *testing.T) {
+	t.Parallel()
+	served := serveStar(t, fixtureEnv(), Seams{})
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, served.URL+"/openapi.json", http.NoBody)
+	asserts.NoErr(t, err)
+	req.Header.Set("X-Kairos-Sub", "spiffe://notusmi.com/human/robfischer1")
+	req.Header.Set("X-Kairos-Class", "human")
+	resp, err := http.DefaultClient.Do(req)
+	asserts.NoErr(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	var doc struct {
+		PersonalHistory bool `json:"x-personal-history"`
+		Paths           map[string]map[string]struct {
+			RobTier bool `json:"x-rob-tier"`
+		} `json:"paths"`
+	}
+	asserts.NoErr(t, json.NewDecoder(resp.Body).Decode(&doc))
+	if !doc.PersonalHistory {
+		t.Error("the document does not publish x-personal-history")
+	}
+	gated := map[string]bool{}
+	for path, methods := range doc.Paths {
+		for _, op := range methods {
+			if op.RobTier {
+				gated[strings.TrimPrefix(path, "/v1/")] = true
+			}
+		}
+	}
+	for verb := range robTierRows() {
+		if !gated[verb] {
+			t.Errorf("%s carries no x-rob-tier mark", verb)
+		}
 	}
 }

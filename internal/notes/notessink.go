@@ -240,9 +240,6 @@ func landAttrs(
 ) error {
 	additive := opts.AdditiveAttrs
 	witness := opts.Converge
-	if witness == nil {
-		witness = NewConverger()
-	}
 	observation := Observation{Name: name, Scope: scope, One: attrs, Additive: additive}
 	if minted.Created {
 		observation.Holders = []string{}
@@ -375,7 +372,7 @@ type SinkOptions struct {
 	// retracted: the document_id handles that outlive the table (multi-valued).
 	AdditiveAttrs []Attr
 	// Converge is the witness counting what the converge core says about the
-	// land; nil is a fresh one.
+	// land; nil asks no core.
 	Converge *Converger
 }
 
@@ -450,6 +447,9 @@ type DissolveContainerInput struct {
 	// RawHash is the local file's own content hash; it defaults to sha256 of the
 	// blocks joined with a blank line (the markdown projection separator).
 	RawHash *string
+	// Converge is the witness the dissolve asks the converge core through; nil
+	// asks no core.
+	Converge *Converger
 }
 
 // DissolveContainer is F9 Dissolve: it promotes one container (its blocks,
@@ -476,5 +476,7 @@ func DissolveContainer(
 		FilePath:   input.FilePath,
 	}, nil)
 
-	return landContainer(ctx, bodies, dial, scope, tags, input.SourcePath, input.Blocks, attrs, SinkOptions{})
+	return landContainer(
+		ctx, bodies, dial, scope, tags, input.SourcePath, input.Blocks, attrs, SinkOptions{Converge: input.Converge},
+	)
 }

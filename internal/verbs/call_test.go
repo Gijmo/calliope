@@ -36,7 +36,7 @@ func invoke(t *testing.T, d Deps, name string, args json.RawMessage) outcome {
 func outcomeOf(t *testing.T, out any, err error) outcome {
 	t.Helper()
 	if err != nil {
-		refused, ok := errors.AsType[*verb.Refused](err)
+		refused, ok := errors.AsType[*verb.RefusedError](err)
 		if !ok {
 			t.Fatalf("a failure that is not a refusal: %v", err)
 		}

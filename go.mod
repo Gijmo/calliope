@@ -3,8 +3,8 @@ module git.notusmi.com/rob/calliope
 go 1.27.3
 
 require (
-	git.notusmi.com/rob/aiws-lib v0.0.0-20261210041207-9fd20cd31e35
-	git.notusmi.com/rob/stellar-core-go v0.419.0
+	git.notusmi.com/rob/aiws-lib v0.0.0-20261211160641-2ec20e14d084
+	git.notusmi.com/rob/stellar-core-go v0.458.0
 	github.com/exaring/otelpgx v0.13.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/google/jsonschema-go v0.4.3

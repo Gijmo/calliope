@@ -218,6 +218,7 @@ func (r *registry) dissolve() {
 		res, err := notes.DissolveContainer(ctx, bodies, chaos.Dial, chaos.Scope, r.deps.Tags, notes.DissolveContainerInput{
 			SourcePath: arg.SourcePath, Blocks: blocks, Title: arg.Title, SchemaType: arg.SchemaType,
 			SourceKind: arg.SourceKind, Mtime: arg.Mtime, Ctime: arg.Ctime, FilePath: arg.FilePath, RawHash: arg.RawHash,
+			Converge: r.deps.Converge,
 		})
 		if err != nil {
 			return noteFailure(err)

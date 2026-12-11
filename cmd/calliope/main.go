@@ -14,6 +14,7 @@ import (
 	"git.notusmi.com/rob/calliope/internal/notes"
 	"git.notusmi.com/rob/calliope/internal/verbs"
 	"git.notusmi.com/rob/stellar-core-go/star"
+	"git.notusmi.com/rob/stellar-core-go/star/restdoor"
 	"git.notusmi.com/rob/stellar-core-go/star/verb"
 )
 
@@ -51,11 +52,13 @@ func spec(wiring *wired, seams Seams) star.Spec {
 
 // options are calliope's only listener, the REST door on
 // STELLAR_REST_PLAINTEXT_PORT, with the authorship gate and the body check
-// every request passes. calliope is a personal-history star.
+// every request passes. calliope is a personal-history star and declares its
+// step-up rows: both are security gates the door carries (restdoor.Opts).
 func options(wiring *wired) []star.Option {
-	declarePersonalHistory()
-
-	return []star.Option{star.WithWrap(wiring.wrap)}
+	return []star.Option{
+		star.WithDoor(restdoor.New(restdoor.Opts{PersonalHistory: true, RobTier: robTierRows()})),
+		star.WithWrap(wiring.wrap),
+	}
 }
 
 // verbs are the verbs Boot's facets allow. Before Boot (the surface word) they
@@ -101,7 +104,7 @@ func (w *wired) boot(ctx context.Context, env *star.Env, seams Seams) error {
 	if err != nil {
 		return err
 	}
-	deps, closeBus, err := busDeps(cfg, backing, env.Log)
+	deps, closeBus, err := busDeps(ctx, cfg, backing, env.Log)
 	env.OnClose("bus", func(context.Context) error {
 		closeBus()
 
@@ -134,10 +137,10 @@ func focusJob(wiring *wired) star.Job {
 }
 
 // busDeps wires the verbs' facets over the backend and the bus.
-func busDeps(cfg Config, backing *backend, log *slog.Logger) (verbs.Deps, func(), error) {
+func busDeps(ctx context.Context, cfg Config, backing *backend, log *slog.Logger) (verbs.Deps, func(), error) {
 	deps := verbs.Deps{
 		Revisions: backing.revisions, Chaos: backing.chaos, Tags: backing.tags, Containers: backing.containers,
-		Focus: &bus.FocusRegister{}, Getenv: cfg.Getenv,
+		Focus: &bus.FocusRegister{}, Getenv: cfg.Getenv, Converge: notes.NewConverger(ctx),
 	}
 	newProducer := cfg.Seams.newProducer()
 	closers := make([]func(), 0, busProducers)
