@@ -260,20 +260,18 @@ func TestTheDoorMarksTheVerbsThatWriteRobsNotes(t *testing.T) {
 	resp, err := http.DefaultClient.Do(req)
 	asserts.NoErr(t, err)
 	defer func() { _ = resp.Body.Close() }()
-	var doc struct {
-		PersonalHistory bool `json:"x-personal-history"`
-		Paths           map[string]map[string]struct {
-			RobTier bool `json:"x-rob-tier"`
-		} `json:"paths"`
-	}
+	var doc map[string]any
 	asserts.NoErr(t, json.NewDecoder(resp.Body).Decode(&doc))
-	if !doc.PersonalHistory {
+	if marked, _ := doc["x-personal-history"].(bool); !marked {
 		t.Error("the document does not publish x-personal-history")
 	}
 	gated := map[string]bool{}
-	for path, methods := range doc.Paths {
-		for _, op := range methods {
-			if op.RobTier {
+	paths, _ := doc["paths"].(map[string]any)
+	for path, methods := range paths {
+		operations, _ := methods.(map[string]any)
+		for _, operation := range operations {
+			fields, _ := operation.(map[string]any)
+			if marked, _ := fields["x-rob-tier"].(bool); marked {
 				gated[strings.TrimPrefix(path, "/v1/")] = true
 			}
 		}

@@ -100,7 +100,7 @@ func TestBuildQueryStatesOwnedSlotsWantedFactsAndOnlyOwnedHeld(t *testing.T) {
 	bEq(t, "author", factsQuery.Author, "calliope")
 	bEq(t, "dry", factsQuery.Dry, false)
 	bEq(t, "reach", factsQuery.Reach, converge.Reach{WriteGraph: scope, DrainGraphs: []string{}})
-	bEq(t, "consent", factsQuery.Consent, converge.Consent(converge.ConsentOff))
+	bEq(t, "consent", factsQuery.Consent, converge.ConsentOff)
 	bEq(
 		t,
 		"subjects",
@@ -132,11 +132,11 @@ func TestBuildQueryForAMintNamesItsWantedLabelAndHoldsNothing(t *testing.T) {
 
 func TestClassify(t *testing.T) {
 	t.Parallel()
-	created, updated := converge.Outcome(converge.OutcomeCreated), converge.Outcome(converge.OutcomeUpdated)
-	unchanged := converge.Outcome(converge.OutcomeUnchanged)
-	holds := converge.FindingVerdict(converge.FindingVerdictHolds)
-	add, retract := converge.OpKind(converge.OpKindAdd), converge.OpKind(converge.OpKindRetract)
-	relabel := converge.OpKind(converge.OpKindRelabel)
+	created, updated := converge.OutcomeCreated, converge.OutcomeUpdated
+	unchanged := converge.OutcomeUnchanged
+	holds := converge.FindingVerdictHolds
+	add, retract := converge.OpKindAdd, converge.OpKindRetract
+	relabel := converge.OpKindRelabel
 	withOps := func(ops ...FactOp) Observation {
 		return bObs(func(o *Observation) { o.LegacyOps = ops })
 	}
@@ -178,9 +178,9 @@ func TestClassify(t *testing.T) {
 
 func TestClassifyNamesTheDifferingOps(t *testing.T) {
 	t.Parallel()
-	created := converge.Outcome(converge.OutcomeCreated)
-	holds := converge.FindingVerdict(converge.FindingVerdictHolds)
-	add, retract := converge.OpKind(converge.OpKindAdd), converge.OpKind(converge.OpKindRetract)
+	created := converge.OutcomeCreated
+	holds := converge.FindingVerdictHolds
+	add, retract := converge.OpKindAdd, converge.OpKindRetract
 	withOps := func(ops ...FactOp) Observation {
 		return bObs(func(o *Observation) { o.LegacyOps = ops })
 	}
