@@ -465,7 +465,7 @@ No exported identifiers.
     - `func (a *Attrs) Pairs() []Attr`
     - `func (a *Attrs) Set(predicate, value string)`
 - `type Converger`
-    - `func NewConverger() *Converger`
+    - `func NewConverger(ctx context.Context) *Converger`
     - `func (c *Converger) Metrics() map[string]int64`
     - `func (c *Converger) Observe(ctx context.Context, observation Observation, getenv func(string) string)`
 - `type CreateNoteError`

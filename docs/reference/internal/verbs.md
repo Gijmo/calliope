@@ -38,6 +38,8 @@ type Deps struct {
     Containers    *tree.Facet
     Consciousness bus.NotePublisher
     Telemetry     bus.Producer
+    // Converge is the process's one converge witness; nil asks no core.
+    Converge *notes.Converger
     // Getenv reads the environment; os.Getenv when nil.
     Getenv func(string) string
 }
