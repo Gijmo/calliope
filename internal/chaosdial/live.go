@@ -387,7 +387,7 @@ func mintedOf(raw map[string]any) []string {
 }
 
 func detailOf(err error) string {
-	if ref, ok := errors.AsType[result.Refusal](err); ok {
+	if ref, ok := errors.AsType[result.RefusalError](err); ok {
 		return ref.Detail
 	}
 

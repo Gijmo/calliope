@@ -384,7 +384,7 @@ func TestReconcileAttrsFallsBackToEdgesAndSurfacesFailures(t *testing.T) {
 
 func TestSinkWitnessAsksTheCoreAndAgreesWithLegacy(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, "witness")
-	witness := NewConverger()
+	witness := NewConverger(bg())
 	r, bodies := newBRig(t), newMemBodies()
 	opts := SinkOptions{AdditiveAttrs: []Attr{{Predicate: documentID, Value: "d1"}}, Converge: witness}
 	sink := func(body string) {
@@ -404,7 +404,7 @@ func TestSinkWitnessAsksTheCoreAndAgreesWithLegacy(t *testing.T) {
 
 func TestSinkRefusedAttributeBatchIsNotWitnessed(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, "witness")
-	witness := NewConverger()
+	witness := NewConverger(bg())
 	bRig, bodies := newBRig(t), newMemBodies()
 	opts := SinkOptions{Converge: witness}
 	first, err := SinkNoteVersion(bg(), bodies, bRig.fx, scope, bRig.tags, bPaths("W/e.md", "v1"), nil, opts)
@@ -420,7 +420,7 @@ func TestSinkRefusedAttributeBatchIsNotWitnessed(t *testing.T) {
 
 func TestSinkLegacyModeNeverCallsTheCore(t *testing.T) {
 	t.Setenv(ConvergeModeEnv, legacy)
-	witness := NewConverger()
+	witness := NewConverger(bg())
 	rig, bodies := newBRig(t), newMemBodies()
 	opts := SinkOptions{Converge: witness}
 	_, err := SinkNoteVersion(bg(), bodies, rig.fx, scope, rig.tags, bPaths("W/l.md", "v1"), nil, opts)

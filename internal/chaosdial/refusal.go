@@ -64,12 +64,12 @@ func (r RefusalLike) Body() RefusalBody {
 	return RefusalBody{Code: r.Code, Detail: detail}
 }
 
-// Err is the refusal as the error a verb returns: a result.Refusal carrying the
+// Err is the refusal as the error a verb returns: a result.RefusalError carrying the
 // folded body.
 func (r RefusalLike) Err() error {
 	b := r.Body()
 
-	return result.Refusal{Code: b.Code, Detail: b.Detail}
+	return result.RefusalError{Code: b.Code, Detail: b.Detail}
 }
 
 // Refuse refuses a call: Refuse("bad_args", "send exactly one of ops or

@@ -100,7 +100,7 @@ func TestBuildQueryStatesOwnedSlotsWantedFactsAndOnlyOwnedHeld(t *testing.T) {
 	bEq(t, "author", factsQuery.Author, "calliope")
 	bEq(t, "dry", factsQuery.Dry, false)
 	bEq(t, "reach", factsQuery.Reach, converge.Reach{WriteGraph: scope, DrainGraphs: []string{}})
-	bEq(t, "consent", factsQuery.Consent, converge.Consent(converge.ConsentOff))
+	bEq(t, "consent", factsQuery.Consent, converge.ConsentOff)
 	bEq(
 		t,
 		"subjects",
@@ -132,11 +132,11 @@ func TestBuildQueryForAMintNamesItsWantedLabelAndHoldsNothing(t *testing.T) {
 
 func TestClassify(t *testing.T) {
 	t.Parallel()
-	created, updated := converge.Outcome(converge.OutcomeCreated), converge.Outcome(converge.OutcomeUpdated)
-	unchanged := converge.Outcome(converge.OutcomeUnchanged)
-	holds := converge.FindingVerdict(converge.FindingVerdictHolds)
-	add, retract := converge.OpKind(converge.OpKindAdd), converge.OpKind(converge.OpKindRetract)
-	relabel := converge.OpKind(converge.OpKindRelabel)
+	created, updated := converge.OutcomeCreated, converge.OutcomeUpdated
+	unchanged := converge.OutcomeUnchanged
+	holds := converge.FindingVerdictHolds
+	add, retract := converge.OpKindAdd, converge.OpKindRetract
+	relabel := converge.OpKindRelabel
 	withOps := func(ops ...FactOp) Observation {
 		return bObs(func(o *Observation) { o.LegacyOps = ops })
 	}
@@ -178,9 +178,9 @@ func TestClassify(t *testing.T) {
 
 func TestClassifyNamesTheDifferingOps(t *testing.T) {
 	t.Parallel()
-	created := converge.Outcome(converge.OutcomeCreated)
-	holds := converge.FindingVerdict(converge.FindingVerdictHolds)
-	add, retract := converge.OpKind(converge.OpKindAdd), converge.OpKind(converge.OpKindRetract)
+	created := converge.OutcomeCreated
+	holds := converge.FindingVerdictHolds
+	add, retract := converge.OpKindAdd, converge.OpKindRetract
 	withOps := func(ops ...FactOp) Observation {
 		return bObs(func(o *Observation) { o.LegacyOps = ops })
 	}
@@ -337,3 +337,28 @@ func TestObserveCountsACoreThatCannotAnswerAsOneFault(t *testing.T) {
 const testNote = "Note"
 
 var errNoCore = errors.New("no core")
+
+func TestANilConvergerAsksNoCoreAndALandStillLands(t *testing.T) {
+	t.Parallel()
+	var none *Converger
+	none.Observe(bg(), bObs(func(o *Observation) { o.Holders = []string{bNode()} }), witnessEnv)
+}
+
+func TestAConvergerOverACoreThatCannotBeMadeCountsAFaultOnEveryObserve(t *testing.T) {
+	t.Parallel()
+	witness := convergerOver(bg(), func(context.Context) (*converge.Core, error) { return nil, errNoCore })
+	witness.Observe(bg(), bObs(func(o *Observation) { o.Holders = []string{bNode()} }), witnessEnv)
+	witness.Observe(bg(), bObs(func(o *Observation) { o.Holders = []string{bNode()} }), witnessEnv)
+	bEq(t, "faults", witness.Metrics()["calliope_converge_core_faults_total"], int64(2))
+}
+
+func TestTheOneConvergerKeepsTheFaultCountOfItsOneCore(t *testing.T) {
+	t.Parallel()
+	witness := NewConverger(bg())
+	core, err := witness.core()
+	asserts.NoErr(t, err)
+	core.Close(bg())
+	witness.Observe(bg(), bObs(func(o *Observation) { o.Holders = []string{bNode()} }), witnessEnv)
+	witness.Observe(bg(), bObs(func(o *Observation) { o.Holders = []string{bNode()} }), witnessEnv)
+	bEq(t, "core faults", core.Faults(), uint64(2))
+}

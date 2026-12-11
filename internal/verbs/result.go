@@ -18,7 +18,7 @@ import (
 // refusal it answers as {code, detail}.
 type reply struct {
 	value   any
-	refused *verb.Refused
+	refused *verb.RefusedError
 }
 
 // answer is a verb's success: its result, answered as JSON.
@@ -29,7 +29,7 @@ func answer(result any) *reply { return &reply{value: result} }
 func refusalResult(r chaosdial.RefusalLike) *reply {
 	body := r.Body()
 
-	return &reply{refused: &verb.Refused{Code: body.Code, Detail: body.Detail}}
+	return &reply{refused: &verb.RefusedError{Code: body.Code, Detail: body.Detail}}
 }
 
 func refuse(code, detail string) *reply {

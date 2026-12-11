@@ -62,10 +62,18 @@ type Converger struct {
 	outcome, ops, refusal atomic.Int64
 }
 
-// NewConverger is a witness over the process-wide core, logging to the default
-// logger.
-func NewConverger() *Converger {
-	return &Converger{core: converge.Shared, log: slog.Default()}
+// NewConverger is a witness over a core of its own, made once here and asked on
+// every Observe, logging to the default logger. The core counts its own faults,
+// so a star makes one Converger at boot and hands it down. A core that cannot
+// be made is a counted fault on every Observe, as for any core that cannot
+// answer.
+func NewConverger(ctx context.Context) *Converger { return convergerOver(ctx, converge.NewCore) }
+
+// convergerOver is the witness over the core build makes.
+func convergerOver(ctx context.Context, build func(context.Context) (*converge.Core, error)) *Converger {
+	core, err := build(ctx)
+
+	return &Converger{core: func() (*converge.Core, error) { return core, err }, log: slog.Default()}
 }
 
 // Metrics are the counters as heartbeat metrics: always present, zero until
@@ -267,9 +275,10 @@ func Classify(observation Observation, receipt *converge.Receipt, refusal *conve
 }
 
 // Observe asks the core and compares. It never changes the caller's answer and
-// never fails: a core that cannot answer is a counted fault.
+// never fails: a core that cannot answer is a counted fault. A nil Converger
+// asks no core.
 func (c *Converger) Observe(ctx context.Context, observation Observation, getenv func(string) string) {
-	if ConvergeMode(getenv) == legacy {
+	if c == nil || ConvergeMode(getenv) == legacy {
 		return
 	}
 	c.calls.Add(1)
