@@ -37,7 +37,7 @@ Package notes is the note\-grain half of calliope: the tag grammar and its mirro
   - [func \(a \*Attrs\) Pairs\(\) \[\]Attr](<#Attrs.Pairs>)
   - [func \(a \*Attrs\) Set\(predicate, value string\)](<#Attrs.Set>)
 - [type Converger](<#Converger>)
-  - [func NewConverger\(\) \*Converger](<#NewConverger>)
+  - [func NewConverger\(ctx context.Context\) \*Converger](<#NewConverger>)
   - [func \(c \*Converger\) Metrics\(\) map\[string\]int64](<#Converger.Metrics>)
   - [func \(c \*Converger\) Observe\(ctx context.Context, observation Observation, getenv func\(string\) string\)](<#Converger.Observe>)
 - [type CreateNoteError](<#CreateNoteError>)
@@ -566,10 +566,10 @@ type Converger struct {
 ### func NewConverger
 
 ```go
-func NewConverger() *Converger
+func NewConverger(ctx context.Context) *Converger
 ```
 
-NewConverger is a witness over the process\-wide core, logging to the default logger.
+NewConverger is a witness over a core of its own, made once here and asked on every Observe, logging to the default logger. The core counts its own faults, so a star makes one Converger at boot and hands it down. A core that cannot be made is a counted fault on every Observe, as for any core that cannot answer.
 
 <a name="Converger.Metrics"></a>
 ### func \(\*Converger\) Metrics
@@ -587,7 +587,7 @@ Metrics are the counters as heartbeat metrics: always present, zero until counte
 func (c *Converger) Observe(ctx context.Context, observation Observation, getenv func(string) string)
 ```
 
-Observe asks the core and compares. It never changes the caller's answer and never fails: a core that cannot answer is a counted fault.
+Observe asks the core and compares. It never changes the caller's answer and never fails: a core that cannot answer is a counted fault. A nil Converger asks no core.
 
 <a name="CreateNoteError"></a>
 ## type CreateNoteError
@@ -799,6 +799,9 @@ type DissolveContainerInput struct {
     // RawHash is the local file's own content hash; it defaults to sha256 of the
     // blocks joined with a blank line (the markdown projection separator).
     RawHash *string
+    // Converge is the witness the dissolve asks the converge core through; nil
+    // asks no core.
+    Converge *Converger
 }
 ```
 
@@ -1640,7 +1643,7 @@ type SinkOptions struct {
     // retracted: the document_id handles that outlive the table (multi-valued).
     AdditiveAttrs []Attr
     // Converge is the witness counting what the converge core says about the
-    // land; nil is a fresh one.
+    // land; nil asks no core.
     Converge *Converger
 }
 ```

@@ -1296,7 +1296,7 @@ Body folds a refusal's extras into its detail, in a fixed order: the refused ids
 func (r RefusalLike) Err() error
 ```
 
-Err is the refusal as the error a verb returns: a result.Refusal carrying the folded body.
+Err is the refusal as the error a verb returns: a result.RefusalError carrying the folded body.
 
 <a name="RefusedItem"></a>
 ## type RefusedItem
