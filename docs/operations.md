@@ -2,13 +2,13 @@
 
 ## Deploy path
 
-Flux manifest: `prime/star-calliope.yaml` in the `flux` repo (ServiceAccount, Deployment, Service, and the `calliope-tag-seed` ExternalSecret). The image is built by the door's lanes on the push to `main`; the Dockerfile only copies the prebuilt `release/calliope` binary onto the fleet Go base (distroless static). There is no deploy workflow in this repo.
+The manifest is the HelmRelease `prime/calliope/helmrelease.yaml` in the `flux` repo; the StarChart chart renders the ServiceAccount, Deployment and Service from it. The `calliope-tag-seed` ExternalSecret is `prime/calliope-tag-seed.yaml`. The image pin is `images/calliope.yaml` in the `deploy/pins` repo, which Flux's image automation moves. The image is built by the door's lanes on the push to `main`; the Dockerfile only copies the prebuilt `release/calliope` binary onto the fleet Go base (distroless static). There is no deploy workflow in this repo.
 
 The pod runs non-root (uid 65532), with a read-only root filesystem, all capabilities dropped, requests `10m` CPU and `152Mi`, limit `384Mi` memory.
 
 ## Configuration
 
-Set by flux; unlisted variables use their defaults.
+The HelmRelease and the StarChart chart set what production needs; a variable neither sets uses its default.
 
 | Variable | Meaning |
 | :--- | :--- |
@@ -38,10 +38,10 @@ Set by flux; unlisted variables use their defaults.
 
 | Signal | Where |
 | :--- | :--- |
-| Liveness / readiness | `httpGet` on `/live` and `/ready`, port `8207`; once the Go image is live, `exec` of `/calliope healthcheck` (liveness) and `/calliope readycheck` (readiness) |
-| Also served by the door | `/ready`, `/metrics` |
+| Liveness / readiness | `httpGet` on `/live` and `/ready`, port `8207` |
+| Also served by the door | `/metrics`, `/openapi.json` |
 | Traces | OpenTelemetry, service name `calliope`, one span per request |
-| Call log | `calliope._ops.calls` on Redpanda, or stdout |
+| Logs | JSON on stderr |
 
 ## Operator CLIs
 
@@ -75,10 +75,10 @@ go run ./cmd/calliope-payload --platform windows --out dist/babychaos-windows --
 
 | Symptom | Cause | Action |
 | :--- | :--- | :--- |
-| Pod refuses to start, "port unset" | `STELLAR_REST_PLAINTEXT_PORT` missing | restore the env in the flux manifest |
+| Pod refuses to start and the log names `STELLAR_REST_PLAINTEXT_PORT` | the port variable is missing | restore `port` in the flux HelmRelease |
 | Start fails with `DATABASE_URL is required` | pg backend selected without a DSN | set `DATABASE_URL` |
 | Readiness fails, DB TLS errors | the `aether-db-server-ca` mount or SVID auth broke | check the Secret and the spire CSI socket |
-| Write verbs answer 401 or 403 | missing, expired (over 120 s) or replayed act assertion | re-issue the assertion through charon |
+| Write verbs answer 401 or 403 | the act assertion is malformed, already used, or names another verb or other arguments | re-issue the assertion through charon |
 | Writes fail with a conflict | the container changed since the caller read it | re-read, then retry |
 | `search` returns nothing | eros unreachable or the source is empty | check `CALLIOPE_EROS_URL` and eros health |
 | Tags uncoloured | `calliope-tag-seed` Secret missing | check the ExternalSecret sync |

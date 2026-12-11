@@ -2,7 +2,7 @@
 
 ## Surface
 
-The served surface is the REST door on port `8207`. The machine-readable contract is [`openapi.json`](https://git.notusmi.com/rob/calliope/src/branch/main/openapi.json), also served live at `/openapi.json`. The verb set is pinned by the contract tape (`contract/tape/`) and `internal/verbs` tests (`TestToolsAnswerTheTape`); change it only alongside the plan that licenses it. `openapi.json` is the TypeScript build's document; the Go-served document is held to it semantically with a named allow-list.
+The served surface is the REST door on port `8207`. The machine-readable contract is [`openapi.json`](https://git.notusmi.com/rob/calliope/src/branch/main/openapi.json), also served live at `/openapi.json`. The verb set is pinned by the contract tape (`contract/tape/`) and its replayer (`TestContractTape`); change it only alongside the plan that licenses it. `TestOpenAPI` holds the served document to the committed `openapi.json` byte for byte.
 
 ## REST routes
 

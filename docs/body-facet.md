@@ -1,7 +1,7 @@
 # The Body Facet — definition and ownership (C2, 2026-07-04)
 
 !!! note "Historical record"
-    This page records the C2 carve. The `sections` table and the five verbs it names were later migrated to the blob and tree model and dropped. Ownership still holds: Calliope owns every body. For the current model see [Architecture](architecture.md).
+    This page records the C2 carve. The `sections` table and the five verbs it names were later migrated to the blob and tree model and dropped. Ownership still holds: Calliope owns every body, and `athena` (called clotho in this page's last note) owns graph structure. For the current model see [Architecture](architecture.md).
 
 The Wave-2 dissolution carve (`specs/002-facet-carve-sovereign-store`), binding
 Rob's two build-gate decisions.
@@ -63,5 +63,5 @@ lineage. That model was migrated to the blob store + tree (7,416
 containers, two-sided parity, 0 mismatches) and the three tables were
 dropped from production by the gated cut (spec `047`). The OWNERSHIP decision recorded here — bodies
 are Calliope's facet, graph structure is clotho's — still stands; only
-the storage substrate beneath it changed. Current model: the README's
-"Body model" section.
+the storage substrate beneath it changed. Current model:
+[Architecture](architecture.md).

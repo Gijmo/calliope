@@ -34,7 +34,7 @@ The stream is compacted on the key above, so a note leaves the index by a
 
 Retracting the already-gone ids is deliberate: a tombstone for a row eros never
 held reaps nothing, and it heals rows left by deletes made before this sync.
-The heartbeat counts tombstones as `calliope_consciousness_retracted_total`.
+The publisher counts tombstones as `calliope_consciousness_retracted_total`.
 
 ## `metadata` — the vocabulary
 
@@ -60,10 +60,11 @@ reads them — which is why they are written down here rather than discovered.
 
 ## Not publishing is visible
 
-The heartbeat carries `calliope_consciousness_published_total`,
+`ConsciousnessPublisher.Metrics()` holds `calliope_consciousness_published_total`,
 `calliope_consciousness_retracted_total`,
 `calliope_consciousness_publish_failed_total` and
-`calliope_consciousness_publisher_wired` (1 when a producer exists). A refusal
+`calliope_consciousness_publisher_wired` (1 when a producer exists); the star does
+not export them, so the log is what an operator reads. A refusal
 never fails the write; it is counted and logged on the 1-2-5 series. Publishing is
 ON whenever `KAFKA_BOOTSTRAP` is set; `CALLIOPE_CONSCIOUSNESS_EMIT=0` turns it off
 and says so at boot.

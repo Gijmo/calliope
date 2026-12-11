@@ -13,16 +13,16 @@ The same engine also ships as the Grace desktop sidecar (`calliope-sidecar`, ove
 | Listener | the REST door on port `8207` (Service port `80` forwards to it). There is no `/mcp` listener. |
 | Store | database `calliope` on the `aether` Postgres, authenticated with the pod's SPIFFE SVID |
 | Image | `registry.notusmi.com/rob/calliope` |
-| Catalog | Component `calliope`, System `memory`, owner `group:default/rob` |
+| Catalog | Component `calliope`, owner `group:default/rob` |
 
 ## Who calls it, what it calls
 
 | Direction | Peer | Why |
 | :--- | :--- | :--- |
 | In | `hades`, `charon` | the gateway and the act-assertion front door for human writes |
-| In | `demeter`, `glaucus`, `mnemosyne`, `nomos`, `ourea`, `proteus` | write verbs |
-| Out | `chaos` (`CALLIOPE_CHAOS_REST_URL`) | tree and history facts |
-| Out | `themis` (`CALLIOPE_THEMIS_REST_URL`) | graph `admit` |
+| In | `athena`, `demeter`, `glaucus`, `mnemosyne`, `nomos`, `ourea`, `proteus` | read and write verbs |
+| Out | `chaos` (`CALLIOPE_CHAOS_REST_URL`) | tree and history facts; graph writes go as one `capture` |
+| Out | `themis` (`CALLIOPE_THEMIS_REST_URL`) | graph `admit`, when `CALLIOPE_DIRECT_CAPTURE` is not `on` |
 | Out | `eros` (`CALLIOPE_EROS_URL`) | the `search` verb's ranked results |
 | Out | Redpanda | the `consciousness` and `aglaia.writing.deltas.v1` topics, and the focus telemetry topic it consumes |
 
