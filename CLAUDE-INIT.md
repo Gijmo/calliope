@@ -8,8 +8,7 @@ this file is the repo-specific map, read on demand.
 stores and serves node **bodies** (ordered prose blocks) behind a REST door,
 and is the direct peer of `athena`, the **work/graph** facet: athena owns graph
 structure (parent/dependsOn/status/...), Calliope owns every body (prose notes
-and work-node plan prose) [Rob's decision, 2026-07-04, `docs/body-facet.md`,
-which calls the work facet by its old name, clotho].
+and work-node plan prose) [Rob's decision, 2026-07-04, `docs/body-facet.md`].
 
 It is a Go star (go-repo-template, variant `star`, `mcp: true`), ported
 in place from TypeScript. Module `git.notusmi.com/rob/calliope`,

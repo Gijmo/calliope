@@ -12,11 +12,11 @@ No agent builds, tests or lints on a workstation: no `go build`, `go test`, `go 
 
 The gate lane formats, vets, tests (`go test -race`) and scans (opengrep rules in `rules/sast`, vulnerability check); a diff-coverage check fails changed lines that no test executes. The build lane compiles `./cmd/calliope` and stages it at `release/` for the Dockerfile.
 
-CI adds bot commits after a push (the rendered changelog, the SAST ruleset copy): fetch and fast-forward before pushing again.
+CI adds bot commits after a push (`style: gofmt`, the ruleset copies): fetch and rebase before pushing again.
 
 For a safe local run of the server (by a human), `CALLIOPE_MCP_BACKEND=fixture STELLAR_REST_PLAINTEXT_PORT=8207 go run ./cmd/calliope` is in-memory.
 
-Docs: `uvx --with mkdocs-techdocs-core mkdocs build --strict`.
+There is no `mkdocs.yml`: CI derives the site configuration from the `docs/` tree, builds it strict and publishes it to Backstage on landing.
 
 ## Tests
 
@@ -24,12 +24,12 @@ Standard `testing`, table tests next to the code they pin. They use the fixture 
 
 The tape is the contract:
 
-| Replayer | Door | Cases |
+| Replayer | Door | Files |
 | :--- | :--- | :--- |
-| `cmd/calliope/replay_test.go` (`TestContractTape`) | rest, on the Go fixture backend | the fleet files (72 cases; one recorded hand-back, `door/routing-refusals` step 16) |
-| `internal/desktop/tape_test.go` | sidecar | `sidecar.json` (8 cases) |
+| `cmd/calliope/replay_test.go` (`TestContractTape`) | rest, on the Go fixture backend | every file but `sidecar.json`; the steps the Go door answers differently are named, with reasons, in `unreproducible()` |
+| `internal/desktop/tape_test.go` | sidecar | `sidecar.json` |
 
-Every tape file is validated against `contract/tape/tape.schema.json`. Where a replay fails, the Go code changes to reproduce the recorded value, never the tape. `openapi.json` is the TypeScript build's document; `cmd/calliope/openapi_compare_test.go` holds the served document to it with a named allow-list.
+Each replayer pins its case count (`restCases`, `sidecarCases`). Every tape file is validated against `contract/tape/tape.schema.json`. Where a replay fails, the Go code changes to reproduce the recorded value, never the tape. `openapi.json` is the committed copy of the document the star serves; `TestOpenAPI` in `cmd/calliope/star_test.go` holds the two byte for byte.
 
 ## How a change lands
 
